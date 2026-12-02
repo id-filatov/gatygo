@@ -83,10 +83,21 @@ assert_eq '[{"ip":"192.168.1.30","name":"","online":true,"shared":true},{"ip":"1
     "$(_q '[.devices[] | select(.mac == "00:11:22:33:44:55") | {ip, name, online, shared}] | sort_by(.ip)')" \
     "one MAC with two addresses (a repeater): one entry per address, named by the lease of that address"
 assert_eq '[]' "$(_q '[.devices[] | select(.mac == "00:aa:00:00:00:31")]')" "a lease whose address the neighbour table holds under another MAC: that MAC never reaches the router"
-assert_eq '["Kindle","Samsung-TV","tv-behind-repeater","work-laptop","work-laptop","",""]' "$(_q '[.devices[].name]')" \
+assert_eq '[{"ip":"192.168.1.71","name":"phone-c","online":true,"shared":false}]' \
+    "$(_q '[.devices[] | select(.mac == "00:22:33:44:55:66") | {ip, name, online, shared}]')" \
+    "two addresses of one MAC and no lease of another MAC among them (the old one still in the table): one device, by its lease"
+assert_eq '{"ip":"192.168.1.80","online":true}' "$(_q '.devices[] | select(.mac == "00:33:44:55:66:77") | {ip, online}')" \
+    "a permanent neighbour entry: online"
+assert_eq '["Kindle","phone-c","Samsung-TV","tv-behind-repeater","work-laptop","work-laptop","","",""]' "$(_q '[.devices[].name]')" \
     "by name, then the nameless by address"
-assert_eq '["","192.168.1.60","192.168.1.30","192.168.1.118"]' "$(_q '[.devices[3:][].ip]')" "the same name and the nameless by address, as numbers"
-assert_eq '7' "$(_q '.devices | length')" "no IPv6 lease, no zero MAC"
+assert_eq '["","192.168.1.60","192.168.1.30","192.168.1.80","192.168.1.118"]' "$(_q '[.devices[4:][].ip]')" "the same name and the nameless by address, as numbers"
+assert_eq '9' "$(_q '.devices | length')" "no IPv6 lease, no zero MAC"
+# a static lease LuCI offers to deny DHCP: ip 'ignore' — no address, the list stays whole
+uci set 'dhcp.@host[2]=host'; uci set 'dhcp.@host[2].mac=00:44:55:66:77:88'; uci set 'dhcp.@host[2].name=no-dhcp'; uci set 'dhcp.@host[2].ip=ignore'
+assert_eq '{"mac":"00:44:55:66:77:88","ip":"","name":"no-dhcp","online":false,"private":false,"shared":false}' \
+    "$(gatygo_devices_json | jq -c '.devices[] | select(.mac == "00:44:55:66:77:88")')" "a static lease with ip ignore: listed without an address"
+assert_eq '10' "$(gatygo_devices_json | jq '.devices | length')" "and the rest of the list stays"
+uci -q delete 'dhcp.@host[2]'
 assert_eq '{"devices":[]}' "$(GATYGO_SYSROOT=/nonexistent; : > "$UCI_STUB_FILE"; gatygo_devices_json)" "nothing known: an empty list"
 
 report

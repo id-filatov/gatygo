@@ -23,14 +23,10 @@ gatygo_device_mac_norm() {
     printf '%s\n' "$_gatygo_m"
 }
 
-# gatygo_device_ip_norm IP — print IP in its canonical form (addr.sh) when it is the IPv4 address
-# of one device: no subnet (a /32 is one address), not in 0.0.0.0/8, 127.0.0.0/8 or 224.0.0.0/3
-# (multicast and the reserved block above it); exit 1 otherwise, nothing printed
+# gatygo_device_ip_norm IP — print IP in its canonical form when it is the IPv4 address of one
+# device (addr.sh's gatygo_addr_host4); exit 1 otherwise, nothing printed
 gatygo_device_ip_norm() {
-    _gatygo_a=$(gatygo_addr_norm "$1") || return 1
-    case $_gatygo_a in */* | *:* | 0.* | 127.*) return 1 ;; esac
-    [ "${_gatygo_a%%.*}" -lt 224 ] || return 1
-    printf '%s\n' "$_gatygo_a"
+    gatygo_addr_host4 "$1"
 }
 
 # gatygo_devices_direct — print `mac <mac>` or `ip <address>` for each valid device section, in the
@@ -66,12 +62,14 @@ gatygo_devices_direct() {
 # gatygo_devices_json — the devices the router knows, for the page to choose from:
 # {devices: [{mac, ip, name, online, private, shared}]}. From dnsmasq's leases, the static leases
 # (dhcp host sections: their name comes first) and the neighbour table of the LAN interfaces
-# (online: a complete entry there). Not the router's own MACs, nothing past the WAN, IPv4 only.
-# The neighbour table says which MAC an address really comes from: a MAC with several addresses
-# at once (a repeater that puts its own MAC on the devices behind it, a router behind the router)
-# is one entry per address, named by the lease of that address (shared: a rule for it goes by the
-# address), and a lease whose address the table holds under another MAC is left out (its MAC never
-# reaches the router). Sorted by name, the nameless last, then by address.
+# (online: a complete or permanent entry there). Not the router's own MACs, nothing past the WAN,
+# IPv4 only. The neighbour table says which MAC an address really comes from. A MAC with several
+# addresses one of which is leased to another MAC stands for several devices (a repeater that puts
+# its own MAC on the devices behind it): one entry per address, named by the lease of that address
+# (shared: a rule for it goes by the address); a lease whose address the table holds under another
+# MAC is left out (its MAC never reaches the router). Several addresses and no such lease is one
+# device whose old address the table still holds: one entry, by its lease. Sorted by name, the
+# nameless last, then by address.
 gatygo_devices_json() {
     _gatygo_lf=$(uci -q get 'dhcp.@dnsmasq[0].leasefile' 2>/dev/null)
     _gatygo_own=$(cat "$GATYGO_SYSROOT"/sys/class/net/*/address 2>/dev/null | tr 'ABCDEF' 'abcdef' | tr '\n' ' ')
@@ -86,7 +84,7 @@ gatygo_devices_json() {
             _gatygo_n=$((_gatygo_n + 1))
         done
         awk '{ print "L", tolower($2), $3, ($4 == "*" || $4 == "" ? "-" : $4) }' "$GATYGO_SYSROOT${_gatygo_lf:-/tmp/dhcp.leases}" 2>/dev/null
-        awk -v ifs=" $GATYGO_LAN_IFACES " 'NR > 1 && $3 == "0x2" && index(ifs, " " $6 " ") { print "A", tolower($4), $1, "-" }' \
+        awk -v ifs=" $GATYGO_LAN_IFACES " 'NR > 1 && ($3 == "0x2" || $3 == "0x6") && index(ifs, " " $6 " ") { print "A", tolower($4), $1, "-" }' \
             "$GATYGO_SYSROOT/proc/net/arp" 2>/dev/null
     } | awk -v own=" $_gatygo_own" '
         function mac(m) {
@@ -97,15 +95,28 @@ gatygo_devices_json() {
         function priv(m) { return index("2367abef", substr(m, 2, 1)) > 0 }
         !mac($2) { next }
         $1 == "A" && v4($3) { if (!(($2, $3) in seen)) { seen[$2, $3] = 1; ips[$2]++; at[$3] = $2; nmac++; amac[nmac] = $2; aip[nmac] = $3 } }
-        $1 == "H" { if (!($2 in hn)) { hn[$2] = $4; hip[$2] = $3; n++; order[n] = $2 } }
-        $1 == "L" && v4($3) { if (!($2 in ln)) { ln[$2] = $4; lip[$2] = $3; byip[$3] = $4; n++; order[n] = $2 } }
+        # a static lease may hold no address (ip ignore: no DHCP for the device)
+        $1 == "H" { if (!($2 in hn)) { hn[$2] = $4; hip[$2] = v4($3) ? $3 : "-"; n++; order[n] = $2 } }
+        $1 == "L" && v4($3) { if (!($2 in ln)) { ln[$2] = $4; lip[$2] = $3; byip[$3] = $4; lmac[$3] = $2; n++; order[n] = $2 } }
         END {
             for (i = 1; i <= nmac; i++) {
                 m = amac[i]; a = aip[i]
-                if (ips[m] > 1) { nm = (a in byip) ? byip[a] : "-"; sh = 1 }
-                else { nm = (m in hn && hn[m] != "-") ? hn[m] : ((m in ln) ? ln[m] : "-"); sh = 0 }
-                printf "%s\t%s\t%s\t1\t%d\t%d\n", m, a, nm, priv(m), sh
+                if (!(m in sh)) {
+                    sh[m] = 0
+                    if (ips[m] > 1)
+                        for (j = 1; j <= nmac; j++)
+                            if (amac[j] == m && (aip[j] in lmac) && lmac[aip[j]] != m) sh[m] = 1
+                }
+                if (sh[m]) {
+                    printf "%s\t%s\t%s\t1\t%d\t1\n", m, a, (a in byip) ? byip[a] : "-", priv(m)
+                    done[m] = 1
+                    continue
+                }
+                if (m in done) continue
                 done[m] = 1
+                if (ips[m] > 1 && (m in lip) && ((m, lip[m]) in seen)) a = lip[m]
+                nm = (m in hn && hn[m] != "-") ? hn[m] : ((m in ln) ? ln[m] : "-")
+                printf "%s\t%s\t%s\t1\t%d\t0\n", m, a, nm, priv(m)
             }
             for (i = 1; i <= n; i++) {
                 m = order[i]
