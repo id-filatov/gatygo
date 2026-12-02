@@ -28,8 +28,10 @@
 # (tproxy, the caps, the closed DNS), and their IPv6 is not blocked. Their DNS cannot go through
 # dnsmasq, which asks xray: a query to the router's address on port 53 goes to the direct resolver
 # (dns.sh's gatygo_direct_dns) instead, one over IPv6 is refused at once (there is no direct IPv6
-# resolver) so the device asks over IPv4 without waiting. A device by its address is matched over
-# IPv4 only. Without devices the ruleset is as before.
+# resolver) so the device asks over IPv4 without waiting. A direct resolver in the home network
+# itself (a Pi-hole) would answer the device straight, from an address it never asked: such a
+# query is masqueraded, its answer comes back through the router. A device by its address is
+# matched over IPv4 only. Without devices the ruleset is as before.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
@@ -51,10 +53,11 @@ gatygo_nft_ruleset() {
     _gatygo_dev=$(gatygo_devices_direct)
     _gatygo_dmac=$(printf '%s\n' "$_gatygo_dev" | awk '$1 == "mac" { printf "%s%s", (n++ ? ", " : ""), $2 }')
     _gatygo_dip=$(printf '%s\n' "$_gatygo_dev" | awk '$1 == "ip" { printf "%s%s", (n++ ? ", " : ""), $2 }')
-    _gatygo_sets='' _gatygo_pre='' _gatygo_dnsd='' _gatygo_f6=''
+    _gatygo_sets='' _gatygo_pre='' _gatygo_dnsd='' _gatygo_f6='' _gatygo_hairpin=''
     if [ -n "$_gatygo_dmac$_gatygo_dip" ]; then
         _gatygo_ddns=$(gatygo_direct_dns)
         _gatygo_d53="fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to $_gatygo_ddns"
+        _gatygo_hairpin=$(printf '\tchain dns_hairpin {\n\t\ttype nat hook postrouting priority srcnat - 1; policy accept;\n\t\tiifname @lan_ifaces oifname @lan_ifaces ct status dnat ip daddr %s meta l4proto { tcp, udp } th dport 53 counter masquerade\n\t}' "$_gatygo_ddns")
     fi
     if [ -n "$_gatygo_dmac" ]; then
         _gatygo_sets=$(printf '\tset direct_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dmac")
@@ -72,6 +75,7 @@ gatygo_nft_ruleset() {
     [ -z "$_gatygo_pre" ] || _gatygo_pre=$_gatygo_pre$GATYGO_NL
     [ -z "$_gatygo_dnsd" ] || _gatygo_dnsd=$_gatygo_dnsd$GATYGO_NL
     [ -z "$_gatygo_f6" ] || _gatygo_f6=$_gatygo_f6$GATYGO_NL
+    [ -z "$_gatygo_hairpin" ] || _gatygo_hairpin=$_gatygo_hairpin$GATYGO_NL
     cat <<RULES
 table inet gatygo
 delete table inet gatygo
@@ -114,6 +118,7 @@ ${_gatygo_dnsd}		fib daddr type local return
 		meta l4proto { tcp, udp } th dport 53 counter redirect to :$GATYGO_DNS_PORT
 	}
 RULES
+    printf '%s' "$_gatygo_hairpin"
     if [ "$GATYGO_IPV6_BLOCK" = 1 ]; then
         cat <<RULES
 	chain forward6 {

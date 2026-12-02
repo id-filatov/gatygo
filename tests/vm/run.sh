@@ -344,6 +344,15 @@ N1=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
 vm 'ip netns exec c2 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1; true'
 N2=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
 [ "$N2" = "$N1" ] && ok "devices: c2's DNS stays with xray" || bad "devices: c2's DNS stays with xray ($N1 -> $N2)"
+# a direct resolver at home (a Pi-hole; here dnsmasq in c2): its answer comes back through the router
+vm 'ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
+        --address=/hairpin.test/192.0.2.99 -C /dev/null --pid-file=/tmp/c2dns.pid
+    uci set gatygo.main.direct_dns=192.168.1.51; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5
+    i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
+check "devices: a direct resolver at home answers c1 through the router" \
+    'ip netns exec c1 /tmp/tmo 5 nslookup hairpin.test 192.168.1.1 2>/dev/null | grep -q 192.0.2.99'
+vm 'kill $(cat /tmp/c2dns.pid) 2>/dev/null; rm -f /tmp/c2dns.pid; uci delete gatygo.main.direct_dns; uci commit gatygo
+    /etc/init.d/gatygo reload; sleep 5; i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
 # IPv6 in a test ULA of our own and a route the router forwards to: DNS to the router is refused
 # at once (there is no direct IPv6 resolver), forwarded IPv6 passes the IPv6 block. The route goes
 # by the router itself: the lab's LAN is QEMU's user network too, whose announcements give c1 a

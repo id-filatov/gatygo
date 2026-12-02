@@ -39,6 +39,9 @@ assert_exit 0 "closed: the devices go out before the home network's DNS is refus
 uci set gatygo.main.direct_dns=9.9.9.9
 gatygo_load_config
 assert_eq "2" "$(gatygo_nft_ruleset | grep -c 'dnat ip to 9.9.9.9$')" "direct_dns answers the devices"
+# a resolver at home (a Pi-hole): its answer must come back through the router, as the query went
+assert_eq "1" "$(gatygo_nft_ruleset | grep -c 'oifname @lan_ifaces ct status dnat ip daddr 9.9.9.9 meta l4proto { tcp, udp } th dport 53 counter masquerade$')" \
+    "a query sent back into the home network is masqueraded"
 uci set gatygo.main.ipv6_block=0
 gatygo_load_config
 assert_eq "0 1" "$(gatygo_nft_ruleset | grep -c 'chain forward6') $(gatygo_nft_ruleset | grep -c 'set direct_mac')" \
