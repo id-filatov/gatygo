@@ -299,6 +299,78 @@ expect "caps: Save & Apply puts a new cap in place" "2 1000" 'echo $(nft list ch
 expect "caps: over the device's cap a new connection is refused at once" "7" 'ip netns exec c1 sh -c "(sleep 6 | nc 192.0.2.1 80 >/dev/null 2>&1 &); (sleep 6 | nc 192.0.2.1 80 >/dev/null 2>&1 &); sleep 1; curl -s -o /dev/null -m 3 http://192.0.2.1/; echo \$?"'
 vm 'uci set gatygo.main.conn_per_device=600; uci commit gatygo; reload_config; sleep 12'
 
+echo "== 8d. devices going direct"
+# c1 goes direct by its MAC; c2 (no rule) is the rest of the home. The lab's WAN (QEMU's user
+# network) completes a handshake with any address, so where a connection went is read from its
+# conntrack entry: xray's (tproxy hands it over untouched, the reply goes back to the LAN address)
+# or direct (masqueraded on the WAN). The counters of the device rules tell the rest. Updates are
+# waited for: a new ruleset zeroes them.
+vm 'ip netns add c2 && ip link add veth-c2 type veth peer name veth-c2p && ip link set veth-c2p netns c2 && ip link set veth-c2 master br-lan up &&
+    ip netns exec c2 sh -c "ip link set lo up; ip addr add 192.168.1.51/24 dev veth-c2p; ip link set veth-c2p up; ip route add default via 192.168.1.1"
+    ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; ip netns exec c2 ping -c1 -W2 192.168.1.1 >/dev/null; true'
+MAC1=$(vm 'ip netns exec c1 cat /sys/class/net/veth-c1p/address')
+check "devices: the router knows c1 ($MAC1), online" "gatygo devices | jq -e '.devices[] | select(.mac == \"$MAC1\" and .online)' >/dev/null"
+# path NS ADDR PORT — the command that tells where a connection of netns NS (address ADDR) from
+# local port PORT to 192.0.2.1 went: xray or direct. A connection refused on its way (xray
+# restarting after Save & Apply) leaves no entry: up to 5 tries, each from a port of its own, then
+# "none" with what may say why.
+path() {
+    echo "for t in 0 1 2 3 4; do p=\$(($3 + t * 100))
+            ip netns exec $1 curl -s -o /dev/null -m 4 --local-port \$p http://192.0.2.1/
+            l=\$(grep -F \"src=$2 dst=192.0.2.1 sport=\$p dport=80 \" /proc/net/nf_conntrack)
+            [ -n \"\$l\" ] && break; sleep 3
+        done
+        case \$l in
+            '') echo \"none: running \$(gatygo status | jq -r .running), refused \$(nft list chain inet gatygo prerouting | grep 'jump conn_refuse' | grep -o 'packets [0-9]*' | cut -d' ' -f2 | tr '\\n' ' ')\" ;;
+            *'dst=$2 sport=80 dport='*) echo xray ;;
+            *) echo direct ;;
+        esac"
+}
+counter() { vm "nft list chain inet gatygo $1 | grep -F '$2' | grep -o 'packets [0-9]*' | cut -d' ' -f2"; }
+expect "devices: before the rule c1 goes to xray" "xray" "$(path c1 192.168.1.50 41001)"
+vm "uci add gatygo device >/dev/null; uci set gatygo.@device[-1].mac=$MAC1; uci set gatygo.@device[-1].name=c1; uci commit gatygo
+    /etc/init.d/gatygo reload; sleep 5; i=0; while gatygo updating && [ \$i -lt 90 ]; do i=\$((i + 1)); sleep 1; done"
+check "devices: Save & Apply puts c1 in the set" "nft list set inet gatygo direct_mac | grep -q '$MAC1'"
+D0=$(counter prerouting 'ether saddr @direct_mac counter packets')
+expect "devices: c1 goes out directly, not to xray" "direct" "$(path c1 192.168.1.50 41002)"
+D1=$(counter prerouting 'ether saddr @direct_mac counter packets')
+[ "${D1:-0}" -gt "${D0:-0}" ] && ok "devices: c1's packets take the device rule ($D0 -> $D1)" || bad "devices: c1's packets take the device rule ($D0 -> $D1)"
+check "devices: c1 reaches the internet" "[ \"\$(ip netns exec c1 curl -s -o /dev/null -m 6 -w '%{http_code}' http://1.1.1.1/)\" != 000 ]"
+expect "devices: c2 still goes to xray" "xray" "$(path c2 192.168.1.51 41003)"
+N0=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
+check "devices: c1 resolves through the router" 'ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1'
+N1=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
+[ "${N1:-0}" -gt "${N0:-0}" ] && ok "devices: c1's query went to the direct resolver ($N0 -> $N1)" || bad "devices: c1's query went to the direct resolver ($N0 -> $N1)"
+vm 'ip netns exec c2 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1; true'
+N2=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
+[ "$N2" = "$N1" ] && ok "devices: c2's DNS stays with xray" || bad "devices: c2's DNS stays with xray ($N1 -> $N2)"
+# IPv6 in a test ULA of our own and a route the router forwards to: DNS to the router is refused
+# at once (there is no direct IPv6 resolver), forwarded IPv6 passes the IPv6 block. The route goes
+# by the router itself: the lab's LAN is QEMU's user network too, whose announcements give c1 a
+# default route of their own.
+vm 'ip -6 addr add fd00:aaaa::1/64 dev br-lan nodad; ip -6 route add 2001:db8:ffff::/48 dev eth1
+    ip netns exec c1 sh -c "ip -6 addr add fd00:aaaa::50/64 dev veth-c1p nodad; ip -6 route add 2001:db8:ffff::/48 via fd00:aaaa::1"; sleep 2'
+check "devices: c1's DNS over IPv6 to the router is refused at once" \
+    't0=$(date +%s); ip netns exec c1 /tmp/tmo 5 nslookup example.com fd00:aaaa::1 >/dev/null 2>&1 && exit 1; [ $(($(date +%s) - t0)) -lt 3 ]'
+F0=$(counter forward6 'ether saddr @direct_mac counter packets')
+vm 'ip netns exec c1 ping -6 -c3 -W2 2001:db8:ffff::1 >/dev/null 2>&1; true'
+F1=$(counter forward6 'ether saddr @direct_mac counter packets')
+[ "${F1:-0}" -gt "${F0:-0}" ] && ok "devices: the IPv6 block lets c1 through ($F0 -> $F1)" || bad "devices: the IPv6 block lets c1 through ($F0 -> $F1)"
+vm 'ip -6 route del 2001:db8:ffff::/48 dev eth1; ip -6 addr del fd00:aaaa::1/64 dev br-lan; ip netns exec c1 sh -c "ip -6 route del 2001:db8:ffff::/48; ip -6 addr del fd00:aaaa::50/64 dev veth-c1p"; true'
+# xray quits for good with on_crash=block (the default): the home network is closed, c1 is not
+vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
+check "devices: xray gave up, the home network stays closed" 'gatygo status | jq -e ".running == false" >/dev/null && nft list table inet gatygo >/dev/null'
+check "devices: closed, c1 still resolves and reaches the internet" \
+    'ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1 && [ "$(ip netns exec c1 curl -s -o /dev/null -m 6 -w "%{http_code}" http://1.1.1.1/)" != 000 ]'
+check "devices: closed, c2 gets nowhere" '! ip netns exec c2 /tmp/tmo 6 curl -s -o /dev/null -m 4 http://1.1.1.1/'
+vm '/etc/init.d/gatygo start; sleep 5'
+check "devices: start puts xray back" 'gatygo status | jq -e ".running == true and .crash == null" >/dev/null'
+vm 'uci -q delete gatygo.@device[0]; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5
+    i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
+check "devices: none left, no set of them" '! nft list set inet gatygo direct_mac >/dev/null 2>&1'
+expect "devices: c1 goes to xray again" "xray" "$(path c1 192.168.1.50 41004)"
+vm 'ip netns del c2; ip link del veth-c2 2>/dev/null; true'
+
 echo "== 8b. xray quits by itself"
 # procd restarts it 5 times, 5 s apart, then gives up: the instance stays, not running
 vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'

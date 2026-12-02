@@ -60,7 +60,7 @@ gatygo_nft_ruleset() {
         _gatygo_sets=$(printf '\tset direct_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dmac")
         _gatygo_pre=$(printf '\t\tether saddr @direct_mac meta nfproto ipv6 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @direct_mac counter return')
         _gatygo_dnsd=$(printf '\t\tether saddr @direct_mac meta nfproto ipv4 %s\n\t\tether saddr @direct_mac return' "$_gatygo_d53")
-        _gatygo_f6=$(printf '\t\tiifname @lan_ifaces ether saddr @direct_mac return')
+        _gatygo_f6=$(printf '\t\tiifname @lan_ifaces ether saddr @direct_mac counter return')
     fi
     if [ -n "$_gatygo_dip" ]; then
         _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset direct_ip {\n\t\ttype ipv4_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dip")"

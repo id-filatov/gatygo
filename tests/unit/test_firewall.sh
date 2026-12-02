@@ -32,7 +32,7 @@ assert_eq "$(cat "$FIXTURES/nft-devices.txt")" "$(gatygo_nft_ruleset)" "devices 
 _d 3 mac zz:79:f5:1a:22:0b
 assert_eq "$(cat "$FIXTURES/nft-devices.txt")" "$(gatygo_nft_ruleset)" "a bad device section changes nothing"
 _closed=$(gatygo_nft_ruleset closed)
-_direct=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @direct_mac counter return' | cut -d: -f1)
+_direct=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @direct_mac counter return' | head -n 1 | cut -d: -f1)
 _refuse=$(printf '%s\n' "$_closed" | grep -n 'th dport 53 counter jump conn_refuse' | cut -d: -f1)
 assert_exit 0 "closed: the devices go out before the home network's DNS is refused ($_direct < $_refuse)" \
     test "${_direct:-99}" -lt "${_refuse:-0}"

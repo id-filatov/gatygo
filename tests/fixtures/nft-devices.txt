@@ -55,7 +55,7 @@ table inet gatygo {
 	}
 	chain forward6 {
 		type filter hook forward priority filter - 1; policy accept;
-		iifname @lan_ifaces ether saddr @direct_mac return
+		iifname @lan_ifaces ether saddr @direct_mac counter return
 		iifname @lan_ifaces ip6 daddr != { fe80::/10, fc00::/7 } counter drop
 	}
 }
