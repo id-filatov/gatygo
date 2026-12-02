@@ -47,5 +47,24 @@ if (normAddr) {
 	// the page trims what is typed ('1.2.3.4 ' is fine there), the daemon gets it trimmed
 	for (const b of [...bad.filter((b) => b.trim() === b), ...badLinks]) check(null, normAddr(b), `not an address: '${b}'`);
 }
+// a MAC the page saves for a device that goes direct, the way gatygo/files/lib/devices.sh reads it:
+// the table and the bad cases of tests/unit/test_devices.sh (its first heredoc and `for bad in`)
+const dsh = readFileSync(join(root, 'tests/unit/test_devices.sh'), 'utf8');
+const mstart = js.indexOf('function normMac(');
+let normMac = null;
+if (mstart < 0) check('normMac in advanced.js', 'not found', 'normMac is defined');
+else normMac = new Function(js.slice(mstart, js.indexOf('\n}', mstart) + 2) + '\nreturn normMac;')();
+const mtable = dsh.slice(dsh.indexOf("<<'EOF'\n") + 8, dsh.indexOf('\nEOF\n'));
+const mgood = mtable.split('\n').map((l) => l.trim().split(/\s+/));
+const mwords = dsh.slice(dsh.indexOf('for bad in') + 10, dsh.indexOf('; do', dsh.indexOf('for bad in'))).replace(/\\\n/g, ' ');
+const mbad = [];
+for (const m of mwords.matchAll(/'([^']*)'|(\S+)/g)) mbad.push(m[1] ?? m[2]);
+check(true, mgood.length > 8 && mbad.length > 10, 'the MAC cases are read from test_devices.sh');
+if (normMac) {
+	for (const [i, w] of mgood) check(w, normMac(i), `mac: '${i}'`);
+	// the page trims what is typed, the daemon gets it trimmed
+	for (const b of mbad.filter((b) => b.trim() === b)) check(null, normMac(b), `not a MAC: '${b}'`);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

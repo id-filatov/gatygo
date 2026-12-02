@@ -14,6 +14,7 @@ var callLog = rpc.declare({ object: 'gatygo', method: 'log', params: [ 'lines' ]
 var callForget = rpc.declare({ object: 'gatygo', method: 'forget', expect: { } });
 var callRules = rpc.declare({ object: 'gatygo', method: 'rules', expect: { } });
 var callRoute = rpc.declare({ object: 'gatygo', method: 'route', params: [ 'domain' ], expect: { } });
+var callDevices = rpc.declare({ object: 'gatygo', method: 'devices', expect: { devices: [] } });
 // pending gatygo changes of this session (Save without Apply) would put the old link back
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
@@ -54,7 +55,19 @@ var CSS = [
 	'.gg-err:empty { display:none; }',
 	'.gg-check { margin-top:1.5em; }',
 	'.gg-check h4 { margin:0 0 .5em; }',
-	'.gg-check-res { margin-top:.5em; }'
+	'.gg-check-res { margin-top:.5em; }',
+	// the devices that go direct: a name, its address and MAC; offline ones greyed
+	'.gg-dev-sub { margin-left:.5em; font-family:monospace; font-size:11px; color:var(--gg-ink-3); white-space:nowrap; }',
+
+	'.gg-tag { display:inline-block; margin-left:6px; padding:0 5px; border-radius:3px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:11px; line-height:1.6; vertical-align:1px; }',
+	'.gg-on { color:var(--gg-ok-ink); } .gg-adv tr.gg-off td, .gg-adv tr.gg-off .gg-dev-n { color:var(--gg-ink-3); }',
+	'.gg-dev-n { font-weight:600; } .gg-noname { color:var(--gg-ink-3); font-weight:400; }',
+	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:28em; }',
+	// a narrow screen makes each row a card of fields side by side: the device takes the whole width
+	// (flex-basis means nothing to a table row on a wide screen; the theme's own rule for such
+	// fields is as specific as three classes), and so does the list of devices
+	'.gg-adv .td.cbi-value-field[data-name="_device"] { flex-basis:100%; }',
+	'@media (max-width:640px) { .gg-dev-sub { display:block; margin-left:0; white-space:normal; overflow-wrap:anywhere; } .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }'
 ].join('\n');
 
 // Tabler's download icon (MIT), as on the main page
@@ -214,6 +227,27 @@ function normAddr(s) {
 	return m < 128 ? out + '/' + m : out;
 }
 
+// "8C-79-F5-1A-22-0B" -> "8c:79:f5:1a:22:0b": a device's MAC in the one form the router stores
+// (lib/devices.sh): ':' or '-' (not both), any case; null for anything else, a multicast or an
+// all-zero MAC included
+function normMac(s) {
+	s = (s || '').trim();
+	if (/:.*-|-.*:/.test(s)) return null;
+	s = s.toLowerCase().replace(/-/g, ':');
+	if (!/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(s) || /^.[13579bdf]/.test(s) || s == '00:00:00:00:00:00') return null;
+	return s;
+}
+
+// a device's own IPv4 address as the router takes it (lib/devices.sh): one address, outside
+// 0.0.0.0/8, 127.0.0.0/8 and 224.0.0.0/3; null otherwise
+function deviceIp(s) {
+	var a = normAddr(s), o = a ? +a.split('.')[0] : 0;
+	return a && /^\d+\.\d+\.\d+\.\d+$/.test(a) && o > 0 && o != 127 && o < 224 ? a : null;
+}
+
+// a MAC its device set itself (a phone's private Wi-Fi address): it may change
+function privateMac(m) { return /^.[2367abef]/.test(m || ''); }
+
 // what is typed in the rules row or the check: {ip} for an address or subnet, else {domain}; null
 // when it is neither
 function normEntry(s) {
@@ -262,12 +296,26 @@ function logLine(line) {
 return view.extend({
 	logPre: null,
 	rules: null,
+	devices: [],
+
+	// The device of section SID as the router knows it now (lib/devices.sh): by its MAC (any of the
+	// entries of a MAC with several addresses), or by its address; null when the router has not
+	// seen it. {name, ip, mac, online}
+	deviceOf: function(sid) {
+		var x = uci.get('gatygo', sid) || {}, mac = normMac(x.mac), ip = deviceIp(x.ip);
+		var all = (this.devices || []).filter(function(d) { return mac ? d.mac == mac : (ip && d.ip == ip); });
+		if (!all.length) return null;
+		var one = all.length == 1 ? all[0] : null;
+		return { name: one ? one.name : '', ip: one ? one.ip : (ip || ''), mac: all[0].mac,
+			online: all.some(function(d) { return d.online; }) };
+	},
 
 	load: function() {
 		return Promise.all([
 			callStatus(),
 			L.resolveDefault(uci.load('gatygo'), null),
-			L.resolveDefault(callRules(), null)
+			L.resolveDefault(callRules(), null),
+			L.resolveDefault(callDevices(), [])
 		]);
 	},
 
@@ -450,7 +498,97 @@ return view.extend({
 				input, dir, E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
 		};
 
+		this.renderDevices(m);
 		return m.render();
+	},
+
+	// The devices that go direct (lib/devices.sh): a section of the rules' form, so one Save takes
+	// both. A device is saved by its MAC, or by its address when it was typed so or when its MAC
+	// stands for several devices (a repeater); its name as seen when it was added.
+	renderDevices: function(m) {
+		var self = this;
+		var d = m.section(form.GridSection, 'device', _('Devices going direct'),
+			_('These devices go around the VPN, as without gatygo: the rules above do not apply to them.'));
+		var o;
+		d.anonymous = true;
+		d.addremove = true;
+		d.nodescriptions = true;
+
+		var label = function(name, mac, ip) {
+			return [
+				name ? E('span', { 'class': 'gg-dev-n' }, name) : E('span', { 'class': 'gg-dev-n gg-noname' }, _('no name')),
+				privateMac(mac) ? E('span', { 'class': 'gg-tag' }, _('private MAC')) : '',
+				E('span', { 'class': 'gg-dev-sub' }, [ ip, mac ].filter(Boolean).join(' · '))
+			];
+		};
+
+		o = d.option(form.DummyValue, '_device', _('Device'));
+		o.textvalue = function(sid) {
+			var x = uci.get('gatygo', sid) || {}, live = self.deviceOf(sid) || {};
+			var mac = normMac(x.mac) || live.mac || '', ip = x.mac ? live.ip : (deviceIp(x.ip) || x.ip || '');
+			return E('span', {}, label(x.name || live.name, mac, ip));
+		};
+
+		o = d.option(form.DummyValue, '_now', _('Now'));
+		o.textvalue = function(sid) {
+			var live = self.deviceOf(sid);
+			return live && live.online ? E('span', { 'class': 'gg-on' }, _('online')) : E('span', {}, _('offline'));
+		};
+
+		// a device that is not online now: its row greyed
+		d.renderContents = function(cfgsections, nodes) {
+			var el = form.GridSection.prototype.renderContents.apply(this, arguments);
+			el.querySelectorAll('tr[data-sid]').forEach(function(tr) {
+				var live = self.deviceOf(tr.getAttribute('data-sid'));
+				if (!(live && live.online)) tr.classList.add('gg-off');
+			});
+			return el;
+		};
+
+		d.renderRowActions = function(sid) {
+			return E('td', { 'class': 'td cbi-section-table-cell nowrap cbi-section-actions' }, E('div', {},
+				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'),
+					'click': ui.createHandlerFn(this, 'handleRemove', sid) }, '×')));
+		};
+
+		// a row under the table: the devices the router knows and none listed yet, or a MAC or an
+		// address typed in the list's own field; then Add
+		d.renderSectionAdd = function() {
+			var map = this.map, devices = self.devices || [];
+			var listed = uci.sections('gatygo', 'device');
+			// listed already: by this MAC, or by this address
+			var has = function(mac, ip) {
+				return listed.some(function(x) { return (mac && normMac(x.mac) == mac) || (ip && deviceIp(x.ip) == ip); });
+			};
+			var keyOf = function(dv) { return dv.shared ? dv.ip : dv.mac; };
+			var choices = {}, keys = [];
+			devices.forEach(function(dv) {
+				var k = keyOf(dv);
+				if (!k || choices[k] || has(dv.mac, dv.ip)) return;
+				choices[k] = E('span', {}, label(dv.name, dv.mac, dv.ip));
+				keys.push(k);
+			});
+			var combo = new ui.Combobox('', choices, { sort: keys,
+				select_placeholder: _('choose a device or enter a MAC or IP'), custom_placeholder: _('Not listed? Enter its MAC or IP') });
+			var err = E('div', { 'class': 'gg-err' });
+			var add = function() {
+				var v = String(combo.getValue() || '').trim(), rec = null, mac, ip;
+				var dv = devices.filter(function(x) { return keyOf(x) == v; })[0];
+				// the router's own name for it; a typed address of a device it knows goes by its MAC
+				var known = function(f) { return devices.filter(function(x) { return !x.shared && f(x); })[0]; };
+				if (dv) rec = dv.shared ? { ip: dv.ip, name: dv.name } : { mac: dv.mac, ip: dv.ip, name: dv.name };
+				else if ((mac = normMac(v))) { dv = known(function(x) { return x.mac == mac; }); rec = { mac: mac, ip: dv && dv.ip, name: dv && dv.name }; }
+				else if ((ip = deviceIp(v))) { dv = known(function(x) { return x.ip == ip; }); rec = dv ? { mac: dv.mac, ip: ip, name: dv.name } : { ip: ip }; }
+				if (!rec) return dom.content(err, _('A device’s MAC or IP address is needed, for example 3c:22:fb:90:11:ae or 192.168.1.60'));
+				if (has(rec.mac, rec.ip)) return dom.content(err, _('This device is already listed'));
+				var sid = uci.add('gatygo', 'device');
+				if (rec.mac) uci.set('gatygo', sid, 'mac', rec.mac); else uci.set('gatygo', sid, 'ip', rec.ip);
+				if (rec.name) uci.set('gatygo', sid, 'name', rec.name);
+				return map.save(null, true);
+			};
+			return E('div', { 'class': 'cbi-section-create gg-rules-add gg-dev-add' }, [
+				combo.render(), E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
+		};
 	},
 
 	renderCheck: function() {
@@ -568,7 +706,7 @@ return view.extend({
 		o.datatype = 'range(1,65535)';
 		o.placeholder = '1000';
 
-		o = s.option(form.Value, 'direct_dns', _('Resolver for server names'), _("Used only to resolve the VPN servers' own host names, outside the tunnel. Empty: the WAN DNS."));
+		o = s.option(form.Value, 'direct_dns', _('Resolver outside the tunnel'), _("Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."));
 		o.datatype = 'ip4addr';
 		o.placeholder = _('WAN DNS');
 
@@ -591,6 +729,7 @@ return view.extend({
 	render: function(data) {
 		var st = data[0], haveUci = (data[1] !== null);
 		this.rules = data[2];
+		this.devices = Array.isArray(data[3]) ? data[3] : [];
 
 		this.logPre = E('pre', { 'class': 'gg-log' }, _('Loading…'));
 		var logPane = E('div', { 'data-tab': 'log', 'data-tab-title': _('Log') }, [

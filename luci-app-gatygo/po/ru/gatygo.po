@@ -149,6 +149,54 @@ msgid "Add"
 msgstr "Добавить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Devices going direct"
+msgstr "Устройства напрямую"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "These devices go around the VPN, as without gatygo: the rules above do not apply to them."
+msgstr "Эти устройства ходят мимо VPN, как без gatygo: правила выше на них не действуют."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "no name"
+msgstr "без имени"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "private MAC"
+msgstr "частный MAC"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Device"
+msgstr "Устройство"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Now"
+msgstr "Сейчас"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "online"
+msgstr "в сети"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "offline"
+msgstr "не в сети"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "choose a device or enter a MAC or IP"
+msgstr "выберите устройство или введите MAC/IP"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Not listed? Enter its MAC or IP"
+msgstr "Нет в списке — впишите MAC или IP"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "A device’s MAC or IP address is needed, for example 3c:22:fb:90:11:ae or 192.168.1.60"
+msgstr "Нужен MAC или IP-адрес устройства, например 3c:22:fb:90:11:ae или 192.168.1.60"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "This device is already listed"
+msgstr "Это устройство уже в списке"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "%s → IPv6 is off in the gatygo settings"
 msgstr "%s → IPv6 отключён в настройках gatygo"
 
@@ -293,12 +341,12 @@ msgid "At most this many connections of all devices together. Each one costs xra
 msgstr "Сколько соединений всех устройств вместе может быть одновременно. Каждое стоит xray 50–70 КБ памяти: 1000 подходит роутеру с 256 МБ."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Resolver for server names"
-msgstr "DNS для имён серверов"
+msgid "Resolver outside the tunnel"
+msgstr "DNS вне туннеля"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Used only to resolve the VPN servers' own host names, outside the tunnel. Empty: the WAN DNS."
-msgstr "Нужен только чтобы находить адреса самих VPN-серверов по их именам, вне туннеля. Пусто: DNS от WAN."
+msgid "Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."
+msgstr "Находит адреса самих VPN-серверов по их именам и отвечает устройствам напрямую, вне туннеля. Пусто: DNS от WAN."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "WAN DNS"
