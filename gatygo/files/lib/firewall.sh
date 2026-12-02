@@ -22,8 +22,22 @@
 # gatygo_nft_ruleset closed: the VPN waits for its geo files with on_crash=block, and the router's
 # DNS is the regular one for their download: the home network's DNS is refused as well (the
 # router's own lookups do not pass prerouting).
+#
+# The devices that go direct (devices.sh) live as if gatygo were not there, whether xray runs, waits
+# for its geo files or quit with on_crash=block: they leave prerouting before everything above
+# (tproxy, the caps, the closed DNS), and their IPv6 is not blocked. Their DNS cannot go through
+# dnsmasq, which asks xray: a query to the router's address on port 53 goes to the direct resolver
+# (dns.sh's gatygo_direct_dns) instead, one over IPv6 is refused at once (there is no direct IPv6
+# resolver) so the device asks over IPv4 without waiting. A device by its address is matched over
+# IPv4 only. Without devices the ruleset is as before.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/dns.sh"
+
+# a newline, for the blocks of the ruleset that may be left out
+GATYGO_NL='
+'
 
 gatygo_nft_ruleset() {
     _gatygo_dns53=''
@@ -34,6 +48,30 @@ gatygo_nft_ruleset() {
     _gatygo_ifs=$(printf '%s' "$GATYGO_LAN_IFACES" | tr -s ' ' | sed 's/ /, /g')
     _gatygo_res=$(printf '%s' "$GATYGO_RESERVED4" | sed 's/ /, /g')
     _gatygo_res6=$(printf '%s' "$GATYGO_LOCAL6" | sed 's/ /, /g')
+    _gatygo_dev=$(gatygo_devices_direct)
+    _gatygo_dmac=$(printf '%s\n' "$_gatygo_dev" | awk '$1 == "mac" { printf "%s%s", (n++ ? ", " : ""), $2 }')
+    _gatygo_dip=$(printf '%s\n' "$_gatygo_dev" | awk '$1 == "ip" { printf "%s%s", (n++ ? ", " : ""), $2 }')
+    _gatygo_sets='' _gatygo_pre='' _gatygo_dnsd='' _gatygo_f6=''
+    if [ -n "$_gatygo_dmac$_gatygo_dip" ]; then
+        _gatygo_ddns=$(gatygo_direct_dns)
+        _gatygo_d53="fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to $_gatygo_ddns"
+    fi
+    if [ -n "$_gatygo_dmac" ]; then
+        _gatygo_sets=$(printf '\tset direct_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dmac")
+        _gatygo_pre=$(printf '\t\tether saddr @direct_mac meta nfproto ipv6 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @direct_mac counter return')
+        _gatygo_dnsd=$(printf '\t\tether saddr @direct_mac meta nfproto ipv4 %s\n\t\tether saddr @direct_mac return' "$_gatygo_d53")
+        _gatygo_f6=$(printf '\t\tiifname @lan_ifaces ether saddr @direct_mac return')
+    fi
+    if [ -n "$_gatygo_dip" ]; then
+        _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset direct_ip {\n\t\ttype ipv4_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dip")"
+        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tip saddr @direct_ip counter return')"
+        _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tip saddr @direct_ip %s\n\t\tip saddr @direct_ip return' "$_gatygo_d53")"
+    fi
+    # each block, when there is one, ends its own lines in the heredoc below
+    [ -z "$_gatygo_sets" ] || _gatygo_sets=$_gatygo_sets$GATYGO_NL
+    [ -z "$_gatygo_pre" ] || _gatygo_pre=$_gatygo_pre$GATYGO_NL
+    [ -z "$_gatygo_dnsd" ] || _gatygo_dnsd=$_gatygo_dnsd$GATYGO_NL
+    [ -z "$_gatygo_f6" ] || _gatygo_f6=$_gatygo_f6$GATYGO_NL
     cat <<RULES
 table inet gatygo
 delete table inet gatygo
@@ -52,11 +90,11 @@ table inet gatygo {
 		size 4096
 		flags dynamic
 	}
-	chain prerouting {
+${_gatygo_sets}	chain prerouting {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname != @lan_ifaces return
 		meta mark $GATYGO_MARK return
-${_gatygo_dns53}		fib daddr type local return
+${_gatygo_pre}${_gatygo_dns53}		fib daddr type local return
 		ip daddr @reserved4 return
 		meta l4proto { tcp, udp } th dport 53 return
 		meta l4proto { tcp, udp } ct state new add @conn_dev { ip saddr ct count over $GATYGO_CONN_PER_DEVICE } counter jump conn_refuse
@@ -71,7 +109,7 @@ ${_gatygo_dns53}		fib daddr type local return
 	chain dns_redirect {
 		type nat hook prerouting priority dstnat - 1; policy accept;
 		iifname != @lan_ifaces return
-		fib daddr type local return
+${_gatygo_dnsd}		fib daddr type local return
 		ip daddr @reserved4 return
 		meta l4proto { tcp, udp } th dport 53 counter redirect to :$GATYGO_DNS_PORT
 	}
@@ -80,7 +118,7 @@ RULES
         cat <<RULES
 	chain forward6 {
 		type filter hook forward priority filter - 1; policy accept;
-		iifname @lan_ifaces ip6 daddr != { $_gatygo_res6 } counter drop
+${_gatygo_f6}		iifname @lan_ifaces ip6 daddr != { $_gatygo_res6 } counter drop
 	}
 RULES
     fi
