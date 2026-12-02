@@ -58,7 +58,12 @@ assert_eq '[{"domain":"rare.example","to":"block"},{"ip":"203.0.113.0/24","to":"
 assert_eq "1 1 1" "$(grep -c 'listed twice' "$SYSLOG_STUB_FILE") $(grep -c 'not a domain' "$SYSLOG_STUB_FILE") $(grep -c 'not both' "$SYSLOG_STUB_FILE")" "each skip is logged with why"
 uci set "gatygo.@block[0].to=proxy"
 assert_eq '{"domain":"rare.example","to":"block"}' "$(gatygo_rules_json quiet | jq -c '.[0]')" "a block section's own direction is not read"
+# the devices that go direct are settings of the same kind: Forget takes them too
+uci set "gatygo.@device[0]=device"; uci set "gatygo.@device[0].mac=8c:79:f5:1a:22:0b"
+uci set "gatygo.@device[1]=device"; uci set "gatygo.@device[1].ip=192.168.1.60"
 gatygo_rules_clear
+assert_exit 1 "no device section is left" uci -q get 'gatygo.@device[0]'
+assert_exit 1 "not even the last one" uci -q get 'gatygo.@device[1].ip'
 assert_exit 1 "no block section is left" uci -q get 'gatygo.@block[0]'
 assert_exit 1 "no rule section is left" uci -q get 'gatygo.@rule[0]'
 assert_eq "gatygo" "$(uci -q get gatygo.main)" "the main section stays"

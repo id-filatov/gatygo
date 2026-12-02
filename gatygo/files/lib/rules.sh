@@ -73,10 +73,11 @@ gatygo_rules_json() {
     done | jq -Rnc '[inputs | split(" ") | {(.[1]): .[2], to: .[0]}]'
 }
 
-# gatygo_rules_clear — delete every rule and block section (no commit). From the last one back:
-# deleting the first would renumber the rest.
+# gatygo_rules_clear — delete every rule and block section, and the devices that go direct
+# (devices.sh: settings of the same kind), no commit. From the last one back: deleting the first
+# would renumber the rest.
 gatygo_rules_clear() {
-    for _gatygo_type in rule block; do
+    for _gatygo_type in rule block device; do
         _gatygo_n=$(_gatygo_rules_count "$_gatygo_type")
         while [ "$_gatygo_n" -gt 0 ]; do
             _gatygo_n=$((_gatygo_n - 1))
