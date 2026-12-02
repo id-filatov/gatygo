@@ -23,6 +23,21 @@ uci set gatygo.main.direct_dns=9.9.9.9; gatygo_load_config
 assert_eq "9.9.9.9" "$(gatygo_direct_dns)" "UCI direct_dns wins"
 uci delete gatygo.main.direct_dns; gatygo_load_config
 assert_eq "1.1.1.1" "$(GATYGO_SYSROOT=/nonexistent gatygo_direct_dns)" "fallback when no WAN DNS"
+# it goes into the firewall's ruleset (devices going direct): one IPv4 address of a resolver or none
+mkdir -p "$tmp/sr6/tmp/resolv.conf.d"
+printf '# Interface wan6\nnameserver 2a02:6b8::feed:ff\n# Interface wan\nnameserver 192.0.2.53\n' > "$tmp/sr6/tmp/resolv.conf.d/resolv.conf.auto"
+assert_eq "192.0.2.53" "$(GATYGO_SYSROOT=$tmp/sr6 gatygo_direct_dns)" "the WAN's first IPv4 DNS, past an IPv6 one"
+printf 'nameserver 2a02:6b8::feed:ff\n' > "$tmp/sr6/tmp/resolv.conf.d/resolv.conf.auto"
+assert_eq "1.1.1.1" "$(GATYGO_SYSROOT=$tmp/sr6 gatygo_direct_dns)" "an IPv6-only WAN DNS: the fallback"
+for bad in '8.8.8.8 1.1.1.1' dns.google 9.9.9.9/24 127.0.0.1 224.0.0.251 2001:db8::53; do
+    : > "$SYSLOG_STUB_FILE"
+    uci set "gatygo.main.direct_dns=$bad"; gatygo_load_config
+    assert_eq "10.0.2.3" "$(gatygo_direct_dns)" "direct_dns '$bad' is not one resolver's IPv4 address: the WAN DNS"
+    assert_eq "1" "$(grep -c "direct_dns '$bad' is not" "$SYSLOG_STUB_FILE")" "and the log says so: '$bad'"
+done
+uci set gatygo.main.direct_dns=9.9.9.9/32; gatygo_load_config
+assert_eq "9.9.9.9" "$(gatygo_direct_dns)" "a /32 is one address"
+uci delete gatygo.main.direct_dns; gatygo_load_config
 
 # --- apply: backup once, server list, noresolv, reload
 uci add_list 'dhcp.@dnsmasq[0].server=8.8.8.8'

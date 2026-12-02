@@ -177,3 +177,13 @@ gatygo_addr_holder() {
         print best
     }'
 }
+
+# gatygo_addr_host4 ADDR — print ADDR in its canonical form when it is one IPv4 address of a host
+# (a device at home, a resolver): no subnet (a /32 is one address), not in 0.0.0.0/8, 127.0.0.0/8
+# or 224.0.0.0/3 (multicast and the reserved block above it); exit 1 otherwise, nothing printed
+gatygo_addr_host4() {
+    _gatygo_h4=$(gatygo_addr_norm "$1") || return 1
+    case $_gatygo_h4 in */* | *:* | 0.* | 127.*) return 1 ;; esac
+    [ "${_gatygo_h4%%.*}" -lt 224 ] || return 1
+    printf '%s\n' "$_gatygo_h4"
+}

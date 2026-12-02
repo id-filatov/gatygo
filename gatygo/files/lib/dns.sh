@@ -4,6 +4,7 @@
 # outbound servers with the system resolver, which would otherwise loop back into xray.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/addr.sh"
 
 # gatygo_relay_hosts XRAY_JSON — unique outbound server host names (IP literals skipped), one per line.
 # No jq regex functions: OpenWrt's `jq` package is built without oniguruma (only `jq-full` has it).
@@ -14,11 +15,20 @@ gatygo_relay_hosts() {
             | select(contains(":") | not)] | unique | .[]' "$1"
 }
 
-# gatygo_direct_dns — resolver for relay names: UCI direct_dns, else the WAN's first IPv4 DNS, else 1.1.1.1
+# gatygo_direct_dns — the resolver outside the tunnel, for relay names and for the devices going
+# direct (firewall.sh DNATs their queries to it): UCI direct_dns, else the WAN's first IPv4 DNS,
+# else 1.1.1.1. It goes into the firewall's ruleset, which a bad value would make nft refuse
+# whole: always one IPv4 address of a host (addr.sh); a direct_dns that is not one is logged and
+# passed over, and an IPv6 WAN DNS is skipped.
 gatygo_direct_dns() {
-    if [ -n "$GATYGO_DIRECT_DNS" ]; then printf '%s\n' "$GATYGO_DIRECT_DNS"; return 0; fi
-    _gatygo_ns=$(sed -n 's/^nameserver[[:space:]]*\([0-9][0-9.]*\).*/\1/p' \
-        "$GATYGO_SYSROOT/tmp/resolv.conf.d/resolv.conf.auto" 2>/dev/null | head -n 1)
+    if [ -n "$GATYGO_DIRECT_DNS" ]; then
+        gatygo_addr_host4 "$GATYGO_DIRECT_DNS" && return 0
+        gatygo_log warn "direct_dns '$GATYGO_DIRECT_DNS' is not the IPv4 address of a resolver: the WAN DNS is used"
+    fi
+    _gatygo_ns=$(awk '$1 == "nameserver" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }' \
+        "$GATYGO_SYSROOT/tmp/resolv.conf.d/resolv.conf.auto" 2>/dev/null | while read -r _gatygo_n4; do
+            gatygo_addr_host4 "$_gatygo_n4" && break
+        done)
     printf '%s\n' "${_gatygo_ns:-1.1.1.1}"
 }
 

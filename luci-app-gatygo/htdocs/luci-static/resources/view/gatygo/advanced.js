@@ -707,7 +707,8 @@ return view.extend({
 		o.placeholder = '1000';
 
 		o = s.option(form.Value, 'direct_dns', _('Resolver outside the tunnel'), _("Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."));
-		o.datatype = 'ip4addr';
+		// one address, no mask: it goes into the firewall's rules (lib/dns.sh)
+		o.datatype = 'ip4addr("nomask")';
 		o.placeholder = _('WAN DNS');
 
 		o = s.option(form.ListValue, 'loglevel', _('Log level'));
