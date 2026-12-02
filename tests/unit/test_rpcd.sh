@@ -6,7 +6,7 @@ export GATYGO_BIN=/src/tests/stubs/gatygo-cli GATYGO_CLI_LOG="$tmp/calls" GATYGO
 : > "$GATYGO_CLI_LOG"
 call() { _m=$1; shift; printf '%s' "${1:-{\}}" | sh "$RPCD" call "$_m"; }
 
-assert_eq '["check","connect","forget","log","newurl_dismiss","ping","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names twelve methods"
+assert_eq '["check","connect","devices","forget","log","newurl_dismiss","ping","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names thirteen methods"
 assert_eq '{}' "$(call newurl_dismiss)" "newurl_dismiss answers an empty object"
 assert_eq "1" "$(grep -c '^newurl dismiss$' "$GATYGO_CLI_LOG")" "and hides the notice through the CLI"
 assert_eq "true" "$(jq '.["luci-app-gatygo"].write.ubus.gatygo | index("newurl_dismiss") != null' /src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json)" "the page may call it"
@@ -71,6 +71,9 @@ assert_eq "direct" "$(call route '{"domain":"rare.example"}' | jq -r .to)" "rout
 assert_eq "1" "$(grep -c '^route rare.example$' "$GATYGO_CLI_LOG")" "route passed the domain verbatim"
 assert_eq "domain required" "$(call route '{}' | jq -r .error)" "route without a domain"
 assert_exit 0 "ACL: rules and route are read methods" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("rules") and index("route")' "$ACL"
+# --- the devices the router knows: read-only
+assert_eq "8c:79:f5:1a:22:0b" "$(call devices | jq -r '.devices[0].mac')" "devices passes the CLI JSON through"
+assert_exit 0 "ACL: devices is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("devices")' "$ACL"
 assert_eq "unknown method" "$(call bogus | jq -r .error)" "unknown method"
 
 # --- upgrade: one detached runner; the page's status call looks for a new release once a day

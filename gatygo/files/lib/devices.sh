@@ -62,3 +62,63 @@ gatygo_devices_direct() {
         printf '%s %s\n' "$_gatygo_k" "$_gatygo_v"
     done
 }
+
+# gatygo_devices_json — the devices the router knows, for the page to choose from:
+# {devices: [{mac, ip, name, online, private, shared}]}. From dnsmasq's leases, the static leases
+# (dhcp host sections: their name comes first) and the neighbour table of the LAN interfaces
+# (online: a complete entry there). Not the router's own MACs, nothing past the WAN, IPv4 only.
+# The neighbour table says which MAC an address really comes from: a MAC with several addresses
+# at once (a repeater that puts its own MAC on the devices behind it, a router behind the router)
+# is one entry per address, named by the lease of that address (shared: a rule for it goes by the
+# address), and a lease whose address the table holds under another MAC is left out (its MAC never
+# reaches the router). Sorted by name, the nameless last, then by address.
+gatygo_devices_json() {
+    _gatygo_lf=$(uci -q get 'dhcp.@dnsmasq[0].leasefile' 2>/dev/null)
+    _gatygo_own=$(cat "$GATYGO_SYSROOT"/sys/class/net/*/address 2>/dev/null | tr 'ABCDEF' 'abcdef' | tr '\n' ' ')
+    {
+        _gatygo_n=0
+        while uci -q get "dhcp.@host[$_gatygo_n]" >/dev/null 2>&1; do
+            _gatygo_hip=$(uci -q get "dhcp.@host[$_gatygo_n].ip" 2>/dev/null)
+            _gatygo_hn=$(uci -q get "dhcp.@host[$_gatygo_n].name" 2>/dev/null)
+            for _gatygo_m in $(uci -q get "dhcp.@host[$_gatygo_n].mac" 2>/dev/null); do
+                _gatygo_m=$(gatygo_device_mac_norm "$_gatygo_m") && printf 'H %s %s %s\n' "$_gatygo_m" "${_gatygo_hip:--}" "${_gatygo_hn:--}"
+            done
+            _gatygo_n=$((_gatygo_n + 1))
+        done
+        awk '{ print "L", tolower($2), $3, ($4 == "*" || $4 == "" ? "-" : $4) }' "$GATYGO_SYSROOT${_gatygo_lf:-/tmp/dhcp.leases}" 2>/dev/null
+        awk -v ifs=" $GATYGO_LAN_IFACES " 'NR > 1 && $3 == "0x2" && index(ifs, " " $6 " ") { print "A", tolower($4), $1, "-" }' \
+            "$GATYGO_SYSROOT/proc/net/arp" 2>/dev/null
+    } | awk -v own=" $_gatygo_own" '
+        function mac(m) {
+            return m ~ /^[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]$/ \
+                && index("13579bdf", substr(m, 2, 1)) == 0 && m != "00:00:00:00:00:00" && index(own, " " m " ") == 0
+        }
+        function v4(a) { return a ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ }
+        function priv(m) { return index("2367abef", substr(m, 2, 1)) > 0 }
+        !mac($2) { next }
+        $1 == "A" && v4($3) { if (!(($2, $3) in seen)) { seen[$2, $3] = 1; ips[$2]++; at[$3] = $2; nmac++; amac[nmac] = $2; aip[nmac] = $3 } }
+        $1 == "H" { if (!($2 in hn)) { hn[$2] = $4; hip[$2] = $3; n++; order[n] = $2 } }
+        $1 == "L" && v4($3) { if (!($2 in ln)) { ln[$2] = $4; lip[$2] = $3; byip[$3] = $4; n++; order[n] = $2 } }
+        END {
+            for (i = 1; i <= nmac; i++) {
+                m = amac[i]; a = aip[i]
+                if (ips[m] > 1) { nm = (a in byip) ? byip[a] : "-"; sh = 1 }
+                else { nm = (m in hn && hn[m] != "-") ? hn[m] : ((m in ln) ? ln[m] : "-"); sh = 0 }
+                printf "%s\t%s\t%s\t1\t%d\t%d\n", m, a, nm, priv(m), sh
+                done[m] = 1
+            }
+            for (i = 1; i <= n; i++) {
+                m = order[i]
+                if (m in done) continue
+                done[m] = 1
+                a = (m in hip && hip[m] != "-") ? hip[m] : ((m in lip) ? lip[m] : "-")
+                if (a != "-" && (a in at)) continue
+                nm = (m in hn && hn[m] != "-") ? hn[m] : ((m in ln) ? ln[m] : "-")
+                printf "%s\t%s\t%s\t0\t%d\t0\n", m, a, nm, priv(m)
+            }
+        }' | jq -Rnc '[inputs | split("\t")
+            | { mac: .[0], ip: (if .[1] == "-" then "" else .[1] end), name: (if .[2] == "-" then "" else .[2] end),
+                online: (.[3] == "1"), private: (.[4] == "1"), shared: (.[5] == "1") }]
+        | sort_by([(.name == ""), (.name | ascii_downcase), (if .ip == "" then [] else .ip | split(".") | map(tonumber) end)])
+        | { devices: . }'
+}

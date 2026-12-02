@@ -6,7 +6,7 @@ GATYGO=${GATYGO_BIN:-/usr/bin/gatygo}
 
 case $1 in
 	list)
-		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
+		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"devices":{},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
 		;;
 	call)
 		case $2 in
@@ -79,6 +79,8 @@ case $1 in
 				;;
 			# the user's rules and what each does now: a call to xray per rule, about 10 ms each
 			rules) "$GATYGO" rules ;;
+			# the devices the router knows, for the page's list of devices that go direct
+			devices) "$GATYGO" devices ;;
 			route)
 				_d=$(jq -r '.domain // empty' 2>/dev/null)
 				[ -n "$_d" ] || {

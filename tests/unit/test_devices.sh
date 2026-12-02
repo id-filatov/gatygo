@@ -59,4 +59,34 @@ assert_eq "2 1 1 1 1" "$(grep -c 'listed twice' "$SYSLOG_STUB_FILE") $(grep -c '
     "each skip says why"
 assert_eq "1" "$(grep -c "device 'zz:79:f5:1a:22:0b' skipped: not a MAC address" "$SYSLOG_STUB_FILE")" "the skip names the device as written"
 
+# --- the devices the router knows, for the page: leases, static leases and the neighbours on the LAN
+export GATYGO_SYSROOT="$FIXTURES/sysroot"
+: > "$UCI_STUB_FILE"
+uci set gatygo.main=gatygo
+uci set 'dhcp.@host[0]=host'; uci set 'dhcp.@host[0].mac=F0:4F:7C:3A:9E:12'; uci set 'dhcp.@host[0].name=Kindle'
+uci set 'dhcp.@host[1]=host'; uci set 'dhcp.@host[1].mac=00:1b:21:aa:01:60 3c:22:fb:90:11:ae'; uci set 'dhcp.@host[1].name=work-laptop'
+gatygo_load_config
+J=$(gatygo_devices_json)
+_q() { printf '%s' "$J" | jq -c "$1"; }
+assert_eq '[]' "$(_q '[.devices[] | select(.mac == "52:54:00:12:34:56" or .mac == "52:55:0a:00:02:02")]')" "not the router itself, nothing past the WAN"
+assert_eq '{"mac":"f0:4f:7c:3a:9e:12","ip":"192.168.1.150","name":"Kindle","online":false,"private":false,"shared":false}' \
+    "$(_q '.devices[] | select(.mac == "f0:4f:7c:3a:9e:12")')" "a static lease names the device; its lease gives the address; offline"
+assert_eq '{"mac":"8c:79:f5:1a:22:0b","ip":"192.168.1.140","name":"Samsung-TV","online":true,"private":false,"shared":false}' \
+    "$(_q '.devices[] | select(.mac == "8c:79:f5:1a:22:0b")')" "a lease names the device; in the neighbour table: online"
+assert_eq '{"mac":"6a:3e:91:c4:05:7d","ip":"192.168.1.118","name":"","online":false,"private":true,"shared":false}' \
+    "$(_q '.devices[] | select(.mac == "6a:3e:91:c4:05:7d")')" "a lease without a name; an incomplete neighbour is offline; a private MAC"
+assert_eq '{"mac":"00:1b:21:aa:01:60","ip":"192.168.1.60","name":"work-laptop","online":true,"private":false,"shared":false}' \
+    "$(_q '.devices[] | select(.mac == "00:1b:21:aa:01:60")')" "no lease (an address set on the device): seen in the neighbour table, named by a static lease of two MACs"
+assert_eq '{"mac":"3c:22:fb:90:11:ae","ip":"","name":"work-laptop","online":false,"private":false,"shared":false}' \
+    "$(_q '.devices[] | select(.mac == "3c:22:fb:90:11:ae")')" "the other MAC of that static lease: no address known"
+assert_eq '[{"ip":"192.168.1.30","name":"","online":true,"shared":true},{"ip":"192.168.1.31","name":"tv-behind-repeater","online":true,"shared":true}]' \
+    "$(_q '[.devices[] | select(.mac == "00:11:22:33:44:55") | {ip, name, online, shared}] | sort_by(.ip)')" \
+    "one MAC with two addresses (a repeater): one entry per address, named by the lease of that address"
+assert_eq '[]' "$(_q '[.devices[] | select(.mac == "00:aa:00:00:00:31")]')" "a lease whose address the neighbour table holds under another MAC: that MAC never reaches the router"
+assert_eq '["Kindle","Samsung-TV","tv-behind-repeater","work-laptop","work-laptop","",""]' "$(_q '[.devices[].name]')" \
+    "by name, then the nameless by address"
+assert_eq '["","192.168.1.60","192.168.1.30","192.168.1.118"]' "$(_q '[.devices[3:][].ip]')" "the same name and the nameless by address, as numbers"
+assert_eq '7' "$(_q '.devices | length')" "no IPv6 lease, no zero MAC"
+assert_eq '{"devices":[]}' "$(GATYGO_SYSROOT=/nonexistent; : > "$UCI_STUB_FILE"; gatygo_devices_json)" "nothing known: an empty list"
+
 report
