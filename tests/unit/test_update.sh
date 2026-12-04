@@ -34,7 +34,7 @@ assert_eq "1" "$(grep -c '\[info\] update skipped: no subscription link$' "$SYSL
 uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub
 _mark
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "first update succeeds"
-assert_eq "/sub $MX" "$(_asked)" "first update: one request, under the mixed name"
+assert_eq "/sub gatygo/dev;/sub $MX" "$(_asked)" "first update: gatygo's own name first, then the mixed one"
 assert_eq "mixed" "$(_way)" "the way that worked is kept"
 assert_eq "-rw-------" "$(ls -l "$GATYGO_STATE/sub-way.env" | cut -c1-10)" "sub-way.env is 0600"
 assert_eq "ok" "$(_last RESULT)" "RESULT=ok"
@@ -59,7 +59,7 @@ _sha1=$(sha256sum < "$GATYGO_STATE/xray.json")
 : > "$GATYGO_INIT_LOG"
 _mark; _i0=$(_ino)
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "unchanged update succeeds"
-assert_eq "/sub $MX" "$(_asked)" "the second update: one request, the saved way"
+assert_eq "/sub gatygo/dev;/sub $MX" "$(_asked)" "the second update: gatygo's name, then the saved way"
 assert_eq "$_i0" "$(_ino)" "unchanged way: the file is not rewritten"
 assert_eq "0" "$(_last RESTARTED)" "unchanged -> no restart"
 assert_eq "" "$(cat "$GATYGO_INIT_LOG")" "init not called when nothing changed"
@@ -428,7 +428,7 @@ printf "GATYGO_URLS_FOR='http://127.0.0.1:1/sub'\nGATYGO_URLS_FALLBACK='$P/sub-b
 uci set gatygo.main.sub_url=http://127.0.0.1:1/sub
 _b0=$(curl -fs $P/log | jq '[.[] | select(.path == "/sub-broken")] | length')
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "the link and the fallback fail"
-assert_eq "1" "$(( $(curl -fs $P/log | jq '[.[] | select(.path == "/sub-broken")] | length') - _b0 ))" "the fallback is asked once, without retries"
+assert_eq "2" "$(( $(curl -fs $P/log | jq '[.[] | select(.path == "/sub-broken")] | length') - _b0 ))" "the fallback is asked twice (gatygo's name, the mixed one), without retries"
 
 # a failed update moves nothing
 uci set gatygo.main.sub_url=$P/sub-move-maxdev
@@ -458,10 +458,10 @@ uci set gatygo.main.sub_url=$M/sub; uci set gatygo.main.profile=""
 gatygo_update 2>>"$tmp/stderr.log"
 printf "GATYGO_WAY='v2rayn'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' http://127.0.0.1:9/x | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"
-assert_eq "/sub $MX" "$(_asked)" "another link: the saved way is not used"
+assert_eq "/sub gatygo/dev;/sub $MX" "$(_asked)" "another link: the saved way is not used"
 uci set gatygo.main.user_agent=Happ/3.0.0
 _mark; gatygo_update 2>>"$tmp/stderr.log"
-assert_eq "/sub $MX" "$(_asked)" "a user_agent left in UCI is ignored"
+assert_eq "/sub gatygo/dev;/sub $MX" "$(_asked)" "a user_agent left in UCI is ignored"
 assert_eq "Happ/3.0.0" "$(uci get gatygo.main.user_agent)" "and stays there (an older version reads it after a rollback)"
 uci delete gatygo.main.user_agent
 
@@ -469,27 +469,27 @@ uci set gatygo.main.sub_url=$M/sub-closed
 _e0=$(grep -c '\[error\] fetch: HTTP 403' "$SYSLOG_STUB_FILE")
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "/json closed, only an exact name: the update succeeds"
 assert_eq "$_e0" "$(grep -c '\[error\] fetch: HTTP 403' "$SYSLOG_STUB_FILE")" "a closed /json is not logged as an error"
-assert_eq "/sub-closed $MX;/sub-closed/json $MX;/sub-closed gatygo/dev;/sub-closed Happ/3.0.0" "$(_asked)" "the ways in turn until one works"
+assert_eq "/sub-closed gatygo/dev;/sub-closed $MX;/sub-closed/json $MX;/sub-closed Happ/3.0.0" "$(_asked)" "the ways in turn until one works"
 assert_eq "happ" "$(_way)" "and that one is kept"
 assert_eq "1" "$(grep -c '\[info\] subscription: the panel gives a Xray JSON list to the happ request$' "$SYSLOG_STUB_FILE")" "the log says which way works now"
 _mark; gatygo_update 2>>"$tmp/stderr.log"
-assert_eq "/sub-closed Happ/3.0.0" "$(_asked)" "the next update starts with it"
+assert_eq "/sub-closed gatygo/dev;/sub-closed Happ/3.0.0" "$(_asked)" "the next update: gatygo's name, then the saved one"
 assert_eq "1" "$(grep -c '\[info\] subscription: the panel gives a Xray JSON list to the happ request$' "$SYSLOG_STUB_FILE")" "the same way again: no second log line"
 
 uci set gatygo.main.sub_url=$M/sub-own
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a server with a rule for gatygo's name"
-assert_eq "/sub-own $MX;/sub-own/json $MX;/sub-own gatygo/dev" "$(_asked)" "gatygo's own name comes third"
+assert_eq "/sub-own gatygo/dev" "$(_asked)" "gatygo's own name is asked first"
 assert_eq "gatygo" "$(_way)" "gatygo's own name is kept"
 
 uci set gatygo.main.sub_url=$M/sub
 printf "GATYGO_WAY='mixed-json'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a saved /json way"
-assert_eq "/sub/json $MX" "$(_asked)" "goes straight to /json"
+assert_eq "/sub gatygo/dev;/sub/json $MX" "$(_asked)" "gatygo's name, then straight to the saved /json"
 
 _xr=$(sha256sum < "$GATYGO_STATE/xray.json")
 uci set gatygo.main.sub_url=$M/sub-refuse
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "a server that refuses gatygo's name"
-assert_eq "/sub-refuse $MX;/sub-refuse/json $MX;/sub-refuse gatygo/dev" "$(_asked)" "after the refusal no other name is tried"
+assert_eq "/sub-refuse gatygo/dev;/sub-refuse $MX;/sub-refuse/json $MX;/sub-refuse Happ/3.0.0;/sub-refuse v2rayNG/1.10.5;/sub-refuse v2rayN/7.13.2;/sub-refuse Streisand/1.6.40" "$(_asked)" "a refusal of gatygo's name: the other names follow"
 assert_eq "not_recognised" "$(_last CODE)" "CODE=not_recognised"
 assert_eq "the panel answered, but none of the ways gatygo asks gave a Xray JSON list; keeping the current config" "$(_last MESSAGE)" "the message says so"
 assert_eq "$_xr" "$(sha256sum < "$GATYGO_STATE/xray.json")" "the config is untouched"
@@ -501,33 +501,43 @@ assert_eq "not_recognised" "$(_last CODE)" "CODE=not_recognised"
 
 uci set gatygo.main.sub_url=$M/sub-maxdev
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "device limit"
-assert_eq "/sub-maxdev $MX|device_limit" "$(_asked)|$(_last CODE)" "the device limit stops at the first answer"
+assert_eq "/sub-maxdev gatygo/dev;/sub-maxdev $MX|device_limit" "$(_asked)|$(_last CODE)" "the device limit stops at the first answer that has it"
 
 uci set gatygo.main.sub_url=$M/sub-broken
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "HTTP 500 and no spares"
 # (curl itself retries a 500 on the link's first request)
-assert_eq "/sub-broken $MX|fetch_failed" "$(_asked | tr ';' '\n' | sort -u)|$(_last CODE)" "a refusal of the link is not met with other names"
+assert_eq "/sub-broken $MX;/sub-broken gatygo/dev|fetch_failed" "$(_asked | tr ';' '\n' | sort -u | tr '\n' ';' | sed 's/;$//')|$(_last CODE)" "the link's refusal: gatygo's name, then the mixed one, nothing more"
 case $(_last MESSAGE) in *"HTTP 500"*) _t_ok ;; *) _t_bad "the message has the link's status: $(_last MESSAGE)" ;; esac
 
-# a saved way that gets a refusal is forgotten: no other name in this update, the next one starts over
+# an expired subscription: the message has the main way's status, not that of gatygo's name
+uci set gatygo.main.sub_url=$M/sub-expired
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "an expired subscription"
+case $(_last MESSAGE) in *"HTTP 403"*) _t_ok ;; *) _t_bad "the message has the mixed request's status: $(_last MESSAGE)" ;; esac
+
+# a server that drops the connection to gatygo's name is no dead address
+uci set gatygo.main.sub_url=$M/sub-dropown; rm -f "$GATYGO_STATE/sub-way.env"
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "gatygo's name dropped: the update goes on"
+assert_eq "/sub-dropown gatygo/dev;/sub-dropown $MX|mixed" "$(_asked)|$(_way)" "and the mixed name gets it"
+
+# a saved way that gets a refusal is forgotten: no other name after it in this update, the next one starts over
 uci set gatygo.main.sub_url=$M/sub-picky
 printf "GATYGO_WAY='v2rayn'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub-picky" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "the saved name refused"
-assert_eq "/sub-picky v2rayN/7.13.2" "$(_asked)" "no other name in this update"
+assert_eq "/sub-picky gatygo/dev;/sub-picky v2rayN/7.13.2" "$(_asked)" "gatygo's name, then the saved one, refused"
 assert_exit 1 "the refused way is forgotten" test -e "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the next update"
-assert_eq "/sub-picky $MX|mixed" "$(_asked)|$(_way)" "starts over with the first way"
+assert_eq "/sub-picky gatygo/dev;/sub-picky $MX|mixed" "$(_asked)|$(_way)" "starts over with gatygo's name"
 
 # a /json that drops the connection is passed over like a closed one
 uci set gatygo.main.sub_url=$M/sub-jsondrop; rm -f "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "/json without an answer"
-assert_eq "/sub-jsondrop $MX;/sub-jsondrop/json $MX;/sub-jsondrop gatygo/dev;/sub-jsondrop Happ/3.0.0" "$(_asked)" "the other names are still tried"
+assert_eq "/sub-jsondrop gatygo/dev;/sub-jsondrop $MX;/sub-jsondrop/json $MX;/sub-jsondrop Happ/3.0.0" "$(_asked)" "the other names are still tried"
 
 # the status in fetch_failed is the link's own, not that of a /json that is not there
 uci set gatygo.main.sub_url=$M/sub-gone
 printf "GATYGO_WAY='mixed-json'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub-gone" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "/json 404, the link 403"
-assert_eq "/sub-gone/json $MX;/sub-gone $MX|fetch_failed" "$(_asked)|$(_last CODE)" "fetch_failed after /json and the link"
+assert_eq "/sub-gone gatygo/dev;/sub-gone/json $MX;/sub-gone $MX|fetch_failed" "$(_asked)|$(_last CODE)" "fetch_failed after gatygo's name, /json and the link"
 case $(_last MESSAGE) in *"HTTP 403"*) _t_ok ;; *) _t_bad "the link's status in the message: $(_last MESSAGE)" ;; esac
 
 # a saved way that answers, but not with Xray JSON: the rest follow, without it
@@ -536,20 +546,20 @@ printf "GATYGO_WAY='gatygo'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub" | sh
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a saved way that no longer gives Xray JSON"
 assert_eq "/sub gatygo/dev;/sub $MX|mixed" "$(_asked)|$(_way)" "the others follow, the saved one is not asked twice"
 
-# a link that does not answer at all: one request to it (curl retries inside), then the spare
+# a link that does not answer at all: gatygo's name and one more request to it (curl retries inside), then the spare
 mkdir -p "$tmp/bin"
 printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u" >> "%s/curl.urls"\nexec /usr/bin/curl "$@"\n' "$tmp" > "$tmp/bin/curl"; chmod +x "$tmp/bin/curl"
 printf "GATYGO_URLS_FOR='http://127.0.0.1:1/sub'\nGATYGO_URLS_FALLBACK='$M/sub'\nGATYGO_URLS_PREVIOUS=''\nGATYGO_URLS_MOVED=''\n" > "$GATYGO_STATE/sub-urls.env"
 uci set gatygo.main.sub_url=http://127.0.0.1:1/sub; : > "$tmp/curl.urls"
 _mark; PATH="$tmp/bin:$PATH" gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a dead link with a spare"
-assert_eq "1" "$(grep -c '^http://127.0.0.1:1/' "$tmp/curl.urls")" "dead link: one request to it, then the spare"
-assert_eq "/sub $MX" "$(_asked)" "the spare is asked with the first way"
+assert_eq "2" "$(grep -c '^http://127.0.0.1:1/' "$tmp/curl.urls")" "dead link: gatygo's name and one more request to it, then the spare"
+assert_eq "/sub gatygo/dev;/sub $MX" "$(_asked)" "the spare is asked with the first ways"
 printf "GATYGO_WAY='mixed-json'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' http://127.0.0.1:1/sub | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
 # (the good answer above kept its own fallback-url, none: the spare is written again)
 printf "GATYGO_URLS_FOR='http://127.0.0.1:1/sub'\nGATYGO_URLS_FALLBACK='$M/sub'\nGATYGO_URLS_PREVIOUS=''\nGATYGO_URLS_MOVED=''\n" > "$GATYGO_STATE/sub-urls.env"
 : > "$tmp/curl.urls"
 _mark; PATH="$tmp/bin:$PATH" gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a dead link, /json saved, a spare"
-assert_eq "1|/sub/json $MX" "$(grep -c '^http://127.0.0.1:1/' "$tmp/curl.urls")|$(_asked)" "one request to the dead link, the spare's /json first"
+assert_eq "2|/sub gatygo/dev;/sub/json $MX" "$(grep -c '^http://127.0.0.1:1/' "$tmp/curl.urls")|$(_asked)" "two requests to the dead link, then the spare: gatygo's name, its /json"
 uci set gatygo.main.sub_url="$_sub"
 
 # --- updates only by hand (update_interval off): Save & Apply runs `gatygo update settings`,

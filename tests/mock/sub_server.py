@@ -22,6 +22,8 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-picky    403 to "v2rayN/...", the rest like /sub
   GET /sub-jsondrop /json drops the connection; the subscription only to "Happ/3.0.0" exactly
   GET /sub-gone     /json 404, the link itself 403
+  GET /sub-expired  404 to "gatygo/...", 403 to the rest (and to /json): an expired subscription
+  GET /sub-dropown  drops the connection to "gatygo/...", the rest like /sub
   GET <any of the above>/json  that path asked for Xray JSON
   GET /redirect     302 to /sub
   GET /geo/<file>   file from GEO_DIR with Last-Modified; 304 when If-Modified-Since matches
@@ -86,7 +88,7 @@ VARIANTS = {
 }
 
 SUBS = ("/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
-        "/sub-picky", "/sub-jsondrop", "/sub-gone")
+        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown")
 
 def answer(path, ua, json_path):
     """True: the subscription; False: the base64 list; a number: that HTTP status; "drop": no answer"""
@@ -96,6 +98,10 @@ def answer(path, ua, json_path):
         return "drop" if json_path else ua == "Happ/3.0.0"
     if path == "/sub-gone":
         return 404 if json_path else 403
+    if path == "/sub-expired":
+        return 404 if ua.startswith("gatygo/") and not json_path else 403
+    if path == "/sub-dropown" and ua.startswith("gatygo/"):
+        return "drop"
     if path in ("/sub-closed", "/sub-own", "/sub-refuse", "/sub-never") and json_path:
         return 403
     if path == "/sub-closed":

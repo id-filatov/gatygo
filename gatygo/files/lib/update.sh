@@ -150,7 +150,9 @@ _gatygo_reload() {
 
 # _gatygo_sub_download SAVED_WAY HWID DIR — download the subscription into DIR/body, DIR/hdr and
 # DIR/headers.env. The addresses: the link, then the spares kept for it (lib/suburl.sh). On each,
-# the ways of asking (lib/fetch.sh), SAVED_WAY first. An answer is one of:
+# the ways of asking (lib/fetch.sh): gatygo's own name, SAVED_WAY, the rest. An answer is one of:
+#   no 200 to gatygo's name            not a failure of the address (a server may refuse or drop
+#                                      a name it does not know): the next way
 #   none (curl failed)                 the address is down: the next address; to mixed-json after
 #                                      the address answered 200, only its /json is: the next way
 #   not 200, to mixed-json             the server has no /json: the next way
@@ -159,33 +161,44 @@ _gatygo_reload() {
 #   200, the device limit reached      stop
 #   200, a Xray JSON list              done
 #   200, anything else                 the next way
-# An address that answered 200 is the last one tried. Only the link's first request retries: the
-# page stays locked while an update runs. Sets _gatygo_used (the address), _gatygo_got (the way),
-# _gatygo_code (the status of the link's first request without /json) and _gatygo_refused (1 when
-# SAVED_WAY was refused, or its /json did not answer: the next update starts over). exit 0 done,
-# 1 no address answered 200, 2 the device limit, 3 an address answered, but no way gave a Xray
-# JSON list.
+# An address that answered 200 is the last one tried. Only the link's first request retries (the
+# page stays locked while an update runs); gatygo's name is no such request unless it is
+# SAVED_WAY. Sets _gatygo_used (the address), _gatygo_got (the way), _gatygo_code (the status of
+# the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
+# and _gatygo_refused (1 when SAVED_WAY was refused, or its /json did not answer: the next update
+# starts over). exit 0 done, 1 no address answered 200, 2 the device limit, 3 an address answered,
+# but no way gave a Xray JSON list.
 _gatygo_sub_download() {
-    _gatygo_code='' _gatygo_coded=0 _gatygo_used='' _gatygo_got='' _gatygo_refused=0 _gatygo_tries=3
+    _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
     _gatygo_addrs=$(printf 'link %s\n' "$GATYGO_SUB_URL"; gatygo_suburl_spares "$GATYGO_SUB_URL")
     while read -r _gatygo_kind _gatygo_addr; do
         [ -n "$_gatygo_addr" ] || continue
         _gatygo_answered=0
         for _gatygo_k in $(gatygo_way_list "$1"); do
-            # a /json the server does not have is no error
+            # gatygo's name, not saved: a probe — no retries, and its failure is no error
+            _gatygo_probe=0
+            [ "$_gatygo_k" = gatygo ] && [ "$1" != gatygo ] && _gatygo_probe=1
+            # a /json the server does not have is no error either
             _gatygo_lvl=error
-            [ "$_gatygo_k" != mixed-json ] || _gatygo_lvl=info
+            { [ "$_gatygo_k" != mixed-json ] && [ "$_gatygo_probe" = 0 ]; } || _gatygo_lvl=info
+            _gatygo_tries=0
+            if [ "$_gatygo_retry" = 1 ] && [ "$_gatygo_probe" = 0 ]; then _gatygo_tries=3 _gatygo_retry=0; fi
             _gatygo_c=$(gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$_gatygo_addr")" "$(gatygo_way_ua "$_gatygo_k")" \
                 "$2" "$3/body" "$3/hdr" "$_gatygo_tries" "$_gatygo_lvl")
             _gatygo_rc=$?
-            _gatygo_tries=0
-            if [ "$_gatygo_kind" = link ] && [ "$_gatygo_k" != mixed-json ] && [ "$_gatygo_coded" = 0 ]; then
-                _gatygo_code=$_gatygo_c _gatygo_coded=1
+            if [ "$_gatygo_kind" = link ]; then
+                if [ "$_gatygo_k" = gatygo ]; then
+                    [ -n "$_gatygo_pcode" ] || _gatygo_pcode=$_gatygo_c
+                elif [ "$_gatygo_k" != mixed-json ] && [ "$_gatygo_coded" = 0 ]; then
+                    _gatygo_code=$_gatygo_c _gatygo_coded=1
+                fi
             fi
             if [ "$_gatygo_k" = "$1" ] && { [ "$_gatygo_rc" -eq 1 ] || [ "$_gatygo_k" = mixed-json ]; } \
                 && [ "$_gatygo_rc" -ne 0 ]; then
                 _gatygo_refused=1
             fi
+            # gatygo's name refused or dropped: the next way
+            [ "$_gatygo_rc" -eq 0 ] || [ "$_gatygo_k" != gatygo ] || continue
             if [ "$_gatygo_rc" -eq 2 ]; then
                 [ "$_gatygo_k" = mixed-json ] && [ "$_gatygo_answered" = 1 ] && continue
                 break
@@ -208,6 +221,7 @@ _gatygo_sub_download() {
     done <<EOF
 $_gatygo_addrs
 EOF
+    [ "$_gatygo_coded" = 1 ] || _gatygo_code=$_gatygo_pcode
     return 1
 }
 

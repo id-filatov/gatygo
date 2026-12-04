@@ -68,10 +68,11 @@ case " $(cat "$tmp/curl.args") " in *" --connect-timeout 10 "*) _t_ok ;; *) _t_b
 # --- the ways of asking for the subscription, in the order they are tried
 export GATYGO_STATE="$tmp/state"; mkdir -p "$GATYGO_STATE"
 GATYGO_VERSION=0.1.0
-assert_eq "mixed mixed-json gatygo happ v2rayng v2rayn streisand" "$(gatygo_way_list | tr '\n' ' ' | sed 's/ $//')" "the ways in order"
-assert_eq "v2rayn mixed mixed-json gatygo happ v2rayng streisand" "$(gatygo_way_list v2rayn | tr '\n' ' ' | sed 's/ $//')" "the saved way first, not twice"
-assert_eq "mixed mixed-json gatygo happ v2rayng v2rayn streisand" "$(gatygo_way_list nope | tr '\n' ' ' | sed 's/ $//')" "an unknown saved way is left out"
-assert_eq "Happ/3.0.0 (gatygo/0.1.0)|Happ/3.0.0 (gatygo/0.1.0)|gatygo/0.1.0|Happ/3.0.0|v2rayNG/1.10.5|v2rayN/7.13.2|Streisand/1.6.40" \
+assert_eq "gatygo mixed mixed-json happ v2rayng v2rayn streisand" "$(gatygo_way_list | tr '\n' ' ' | sed 's/ $//')" "the ways in order: gatygo's own name first"
+assert_eq "gatygo v2rayn mixed mixed-json happ v2rayng streisand" "$(gatygo_way_list v2rayn | tr '\n' ' ' | sed 's/ $//')" "the saved way right after gatygo's name"
+assert_eq "gatygo mixed mixed-json happ v2rayng v2rayn streisand" "$(gatygo_way_list gatygo | tr '\n' ' ' | sed 's/ $//')" "gatygo saved: not twice"
+assert_eq "gatygo mixed mixed-json happ v2rayng v2rayn streisand" "$(gatygo_way_list nope | tr '\n' ' ' | sed 's/ $//')" "an unknown saved way is left out"
+assert_eq "gatygo/0.1.0|Happ/3.0.0 (gatygo/0.1.0)|Happ/3.0.0 (gatygo/0.1.0)|Happ/3.0.0|v2rayNG/1.10.5|v2rayN/7.13.2|Streisand/1.6.40" \
     "$(for k in $(gatygo_way_list); do gatygo_way_ua "$k"; done | tr '\n' '|' | sed 's/|$//')" "each way's User-Agent"
 assert_exit 1 "an unknown way has no User-Agent" gatygo_way_ua nope
 assert_eq "https://h.example/p/t" "$(gatygo_way_url mixed https://h.example/p/t)" "a way without /json: the link as is"

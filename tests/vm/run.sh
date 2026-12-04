@@ -69,6 +69,8 @@ expect "update result ok" "ok updated" 'gatygo status | jq -r "\"\(.last_update.
 expect "the way of asking is kept: mixed" "mixed" '. /etc/gatygo/sub-way.env && echo "$GATYGO_WAY"'
 if [ "$(ssh "$LAB_HOST" 'curl -s localhost:8787/log' | jq -r '[.[] | select(.path | startswith("/sub"))][-1].headers["user-agent"]')" = "Happ/3.0.0 (gatygo/$(sed -n 's/^PKG_VERSION:=//p' "$ROOT/gatygo/Makefile"))" ]; then
     ok "the subscription is asked for under the mixed name"; else bad "the subscription is asked for under the mixed name"; fi
+if [ "$(ssh "$LAB_HOST" 'curl -s localhost:8787/log' | jq -r '[.[] | select(.path | startswith("/sub"))][-2].headers["user-agent"]')" = "gatygo/$(sed -n 's/^PKG_VERSION:=//p' "$ROOT/gatygo/Makefile")" ]; then
+    ok "the update asks under gatygo's own name first"; else bad "the update asks under gatygo's own name first"; fi
 check "xray.json installed 0600" 'test "$(ls -l /etc/gatygo/xray.json | cut -c1-10)" = -rw-------'
 check "geo files installed" 'test -s /usr/share/xray/geosite.dat && test -s /usr/share/xray/geoip.dat'
 check "foreign geo files replaced" 'test "$(wc -c < /usr/share/xray/geosite.dat)" -gt 100 && test -s /etc/gatygo/geo-source.env'

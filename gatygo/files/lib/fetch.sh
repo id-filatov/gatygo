@@ -36,20 +36,25 @@ gatygo_fetch() {
 
 # The ways of asking for the subscription, in the order they are tried. A provider's server picks
 # the format of its answer by the request, and gatygo needs Xray JSON:
+#   gatygo      gatygo's own name, for a server with a rule for it; asked first on every update,
+#               so a provider who adds the rule is seen at once (any failure of it: the next way)
 #   mixed       an app name servers commonly answer with Xray JSON and server descriptions, with
 #               gatygo's own name in it, so the provider sees which client asks
 #   mixed-json  the same name on <link>/json, where many servers give Xray JSON to any name
-#   gatygo      gatygo's own name, for a server with a rule for it
 #   happ, v2rayng, v2rayn, streisand
 #               names of apps that take Xray JSON, for servers that match them exactly
-GATYGO_WAYS='mixed mixed-json gatygo happ v2rayng v2rayn streisand'
+GATYGO_WAYS='gatygo mixed mixed-json happ v2rayng v2rayn streisand'
 
-# gatygo_way_list [FIRST] — the ways, one per line; FIRST (a known way) first, not twice
+# gatygo_way_list [SAVED] — the ways, one per line: gatygo first, then SAVED (a known way), then
+# the rest; none twice
 gatygo_way_list() {
     _gatygo_wf=''
     for _gatygo_wk in $GATYGO_WAYS; do [ "$_gatygo_wk" = "${1:-}" ] && _gatygo_wf=$1; done
-    [ -z "$_gatygo_wf" ] || printf '%s\n' "$_gatygo_wf"
-    for _gatygo_wk in $GATYGO_WAYS; do [ "$_gatygo_wk" = "$_gatygo_wf" ] || printf '%s\n' "$_gatygo_wk"; done
+    printf '%s\n' gatygo
+    [ -z "$_gatygo_wf" ] || [ "$_gatygo_wf" = gatygo ] || printf '%s\n' "$_gatygo_wf"
+    for _gatygo_wk in $GATYGO_WAYS; do
+        [ "$_gatygo_wk" = gatygo ] || [ "$_gatygo_wk" = "$_gatygo_wf" ] || printf '%s\n' "$_gatygo_wk"
+    done
 }
 
 # gatygo_way_ua WAY — the User-Agent of WAY; exit 1 for an unknown one
