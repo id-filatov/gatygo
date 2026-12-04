@@ -31,14 +31,17 @@ gatygo_hwid_ensure() {
     printf '%s\n' "$_gatygo_h"
 }
 
+# gatygo_hwid_always — exit 0 when the provider of the link in use wants the device ID on every
+# request: its last good answer said so (subscription-always-hwid-enable, kept in headers.env), and
+# that answer was for this link, not for one changed by hand since. Requires gatygo_load_config.
+gatygo_hwid_always() {
+    [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HWID_ALWAYS 2>/dev/null)" = 1 ] || return 1
+    [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR 2>/dev/null)" \
+        = "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" ]
+}
+
 # gatygo_hwid_send — 1 when the device ID goes with the subscription requests: Send device ID is on,
-# or the provider's last answer asked for it on every request (subscription-always-hwid-enable,
-# kept in headers.env); else 0. Requires gatygo_load_config.
+# or the provider wants it always (gatygo_hwid_always); else 0. Requires gatygo_load_config.
 gatygo_hwid_send() {
-    if [ "$GATYGO_SEND_HWID" = 1 ] \
-        || [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HWID_ALWAYS 2>/dev/null)" = 1 ]; then
-        echo 1
-    else
-        echo 0
-    fi
+    if [ "$GATYGO_SEND_HWID" = 1 ] || gatygo_hwid_always; then echo 1; else echo 0; fi
 }

@@ -305,11 +305,12 @@ assert_eq "true" "$(curl -fs $M/log | jq -r --argjson m "$_m" '[.[$m:][] | selec
 uci set gatygo.main.send_hwid=1; gatygo_load_config
 assert_exit 1 "send_hwid flipped under the flag: no new download" gatygo_fetched_changed "$M/sub-alwayshwid" "$(gatygo_hwid_send)"
 uci set gatygo.main.send_hwid=0; gatygo_load_config
-# the flag gone: one update still sends it (the kept flag), the one after does not
-uci set gatygo.main.sub_url=$M/sub-nohwid
-gatygo_update 2>>"$tmp/stderr.log"
+# the flag is the provider's of that link: a link changed by hand does not inherit it
+uci set gatygo.main.sub_url=$M/sub-nohwid; gatygo_load_config
+assert_eq "0" "$(gatygo_hwid_send)" "another link: send_hwid=0 counts again"
+assert_eq "0" "$(sh /src/gatygo/files/gatygo status | jq -r .hwid_flags.always)" "status: not for this link"
 _mark; gatygo_update 2>>"$tmp/stderr.log"
-assert_eq "false" "$(curl -fs $M/log | jq -r --argjson m "$_m" '[.[$m:][] | select(.path == "/sub-nohwid")][-1].headers | has("x-hwid")')" "no flag any more: send_hwid=0 counts again"
+assert_eq "false" "$(curl -fs $M/log | jq -r --argjson m "$_m" '[.[$m:][] | select(.path == "/sub-nohwid")][0].headers | has("x-hwid")')" "the new link's first request goes without x-hwid"
 assert_eq "0" "$(sh /src/gatygo/files/gatygo status | jq -r .hwid_flags.always)" "status: no flag"
 # the flag in a base64 answer (no Xray JSON without the device ID): repeated with it
 rm -f "$GATYGO_STATE/headers.env"; uci set gatygo.main.sub_url=$M/sub-alwayshwid-strict

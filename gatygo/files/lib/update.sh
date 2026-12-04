@@ -334,6 +334,8 @@ gatygo_update() {
     # the subscription names no geo data any more and gives no geo files: the default ones go
     [ -n "$_gatygo_urls" ] || ! gatygo_geo_source_default || gatygo_geo_drop_default
     _gatygo_install "$_gatygo_w/body" "$GATYGO_STATE/subscription.json" 600
+    # the link these headers are of (its sha256: the link is a secret): the provider's flags hold for it alone
+    printf "GATYGO_HEADERS_FOR='%s'\n" "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" >> "$_gatygo_w/headers.env"
     _gatygo_install "$_gatygo_w/headers.env" "$GATYGO_STATE/headers.env" 600
     rm -rf "$_gatygo_w"
     # the spares for next time, and a move of the subscription to a new address

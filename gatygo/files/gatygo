@@ -380,6 +380,8 @@ cmd_status() {
 	. "$GATYGO_LIB/geo.sh"
 	gatygo_load_config
 	_running=false _updating=false _configured=false _enabled=false _send_hwid=false _uptime='' _next=''
+	_always=0
+	gatygo_hwid_always && _always=1
 	gatygo_xray_running && _running=true
 	gatygo_updating && _updating=true
 	[ -n "$GATYGO_SUB_URL" ] && _configured=true
@@ -443,7 +445,7 @@ cmd_status() {
 			--arg info_btext "${GATYGO_INFO_BUTTON_TEXT:-}" --arg info_blink "${GATYGO_INFO_BUTTON_LINK:-}" \
 			--arg expire_notice "${GATYGO_EXPIRE_NOTICE:-}" --arg expire_link "${GATYGO_EXPIRE_LINK:-}" \
 			--arg maxdev "${GATYGO_HWID_MAX_DEVICES:-0}" --arg notsup "${GATYGO_HWID_NOT_SUPPORTED:-0}" \
-			--arg always "${GATYGO_HWID_ALWAYS:-0}" \
+			--arg always "$_always" \
 			--arg geosite "$(date -r "$GATYGO_ASSETS/geosite.dat" +%s 2>/dev/null)" \
 			--arg geoip "$(date -r "$GATYGO_ASSETS/geoip.dat" +%s 2>/dev/null)" \
 			'def nonempty: if . == "" then null else . end;
