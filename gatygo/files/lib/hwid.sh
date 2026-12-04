@@ -30,3 +30,15 @@ gatygo_hwid_ensure() {
     fi
     printf '%s\n' "$_gatygo_h"
 }
+
+# gatygo_hwid_send — 1 when the device ID goes with the subscription requests: Send device ID is on,
+# or the provider's last answer asked for it on every request (subscription-always-hwid-enable,
+# kept in headers.env); else 0. Requires gatygo_load_config.
+gatygo_hwid_send() {
+    if [ "$GATYGO_SEND_HWID" = 1 ] \
+        || [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HWID_ALWAYS 2>/dev/null)" = 1 ]; then
+        echo 1
+    else
+        echo 0
+    fi
+}

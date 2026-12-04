@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 _reset() {
     unset GATYGO_CONTENT_TYPE GATYGO_PROFILE_TITLE GATYGO_UPDATE_INTERVAL \
         GATYGO_USERINFO_UPLOAD GATYGO_USERINFO_DOWNLOAD GATYGO_USERINFO_TOTAL GATYGO_USERINFO_EXPIRE \
-        GATYGO_GEOSITE_URL GATYGO_GEOIP_URL GATYGO_HWID_MAX_DEVICES GATYGO_HWID_NOT_SUPPORTED \
+        GATYGO_GEOSITE_URL GATYGO_GEOIP_URL GATYGO_HWID_MAX_DEVICES GATYGO_HWID_NOT_SUPPORTED GATYGO_HWID_ALWAYS \
         GATYGO_ANNOUNCE GATYGO_SITE_URL GATYGO_SUPPORT_URL GATYGO_INFO_TEXT GATYGO_INFO_COLOR \
         GATYGO_INFO_BUTTON_TEXT GATYGO_INFO_BUTTON_LINK GATYGO_EXPIRE_NOTICE GATYGO_EXPIRE_LINK \
         GATYGO_NEW_URL GATYGO_NEW_DOMAIN GATYGO_FALLBACK_URL GATYGO_ROUTING_OFF
@@ -28,6 +28,7 @@ assert_eq "https://geo.example.com/geosite.dat" "$GATYGO_GEOSITE_URL" "Geositeur
 assert_eq "https://geo.example.com/geoip.dat" "$GATYGO_GEOIP_URL" "Geoipurl from routing header"
 assert_eq "0" "$GATYGO_HWID_MAX_DEVICES" "max-devices flag absent -> 0"
 assert_eq "0" "$GATYGO_HWID_NOT_SUPPORTED" "not-supported flag absent -> 0"
+assert_eq "0" "$GATYGO_HWID_ALWAYS" "always-hwid flag absent -> 0"
 assert_eq "Planned maintenance — use code 'GO' ✓" "$GATYGO_ANNOUNCE" "announce is base64-decoded"
 assert_eq "https://example.com" "$GATYGO_SITE_URL" "profile-web-page-url"
 assert_eq "https://support.example.com/chat" "$GATYGO_SUPPORT_URL" "support-url"
@@ -41,8 +42,8 @@ assert_eq "https://sub.example.net/s/abc" "$GATYGO_NEW_URL" "new-url as sent"
 assert_eq "sub.example.org" "$GATYGO_NEW_DOMAIN" "new-domain as sent"
 assert_eq "https://backup.example.com/s/abc" "$GATYGO_FALLBACK_URL" "fallback-url as sent"
 assert_eq "0" "$GATYGO_ROUTING_OFF" "routing add -> not off"
-assert_eq "24" "$(grep -c "^GATYGO_[A-Z_]*='" "$tmp/full.env")" "24 quoted assignments"
-assert_eq "24" "$(wc -l < "$tmp/full.env" | tr -d ' ')" "and nothing else"
+assert_eq "25" "$(grep -c "^GATYGO_[A-Z_]*='" "$tmp/full.env")" "25 quoted assignments"
+assert_eq "25" "$(wc -l < "$tmp/full.env" | tr -d ' ')" "and nothing else"
 
 # --- minimal response: optional headers missing
 _reset
@@ -75,6 +76,13 @@ assert_eq "" "$GATYGO_GEOSITE_URL" "undecodable routing -> empty url, no crash"
 assert_eq "" "$GATYGO_USERINFO_UPLOAD" "partial userinfo: missing field empty"
 assert_eq "5" "$GATYGO_USERINFO_DOWNLOAD" "partial userinfo: present field parsed"
 assert_eq "1" "$GATYGO_HWID_NOT_SUPPORTED" "X-HWID-Not-Supported: true -> 1"
+
+# --- subscription-always-hwid-enable: the provider wants the device ID on every request
+for _v in '1:1' 'TRUE:1' 'true:1' '0:0' 'false:0'; do
+    printf 'HTTP/2 200 \r\nsubscription-always-hwid-enable: %s\r\n\r\n' "${_v%%:*}" > "$tmp/always.txt"
+    _reset; gatygo_parse_headers "$tmp/always.txt" > "$tmp/always.env"; . "$tmp/always.env"
+    assert_eq "${_v#*:}" "$GATYGO_HWID_ALWAYS" "subscription-always-hwid-enable: ${_v%%:*} -> ${_v#*:}"
+done
 
 # --- non-numeric interval and repeated header (last wins)
 printf 'HTTP/2 200 \r\nprofile-update-interval: soon\r\nprofile-title: first\r\nprofile-title: second\r\n\r\n' > "$tmp/dup.txt"

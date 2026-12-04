@@ -239,7 +239,7 @@ gatygo_update() {
         return 1
     }
     _gatygo_hwid=''
-    [ "$GATYGO_SEND_HWID" = 1 ] && _gatygo_hwid=$(gatygo_hwid_ensure)
+    [ "$(gatygo_hwid_send)" = 1 ] && _gatygo_hwid=$(gatygo_hwid_ensure)
     _gatygo_w=$(mktemp -d)
     mkdir -p "$_gatygo_w/geo"
 
@@ -248,6 +248,15 @@ gatygo_update() {
     _gatygo_way=$(gatygo_way_saved "$GATYGO_SUB_URL")
     _gatygo_sub_download "$_gatygo_way" "$_gatygo_hwid" "$_gatygo_w"
     _gatygo_dl=$?
+    # the provider wants the device ID on every request and this one went without it: at once again
+    # with it (the subscription may be given only to it, the device limit counts it from now on)
+    if [ -z "$_gatygo_hwid" ] && { [ "$_gatygo_dl" = 0 ] || [ "$_gatygo_dl" = 3 ]; } \
+        && [ "$(_gatygo_env_get "$_gatygo_w/headers.env" GATYGO_HWID_ALWAYS 2>/dev/null)" = 1 ]; then
+        gatygo_log info "subscription: the provider wants the device ID on every request; asking again with it"
+        _gatygo_hwid=$(gatygo_hwid_ensure)
+        _gatygo_sub_download "${_gatygo_got:-$_gatygo_way}" "$_gatygo_hwid" "$_gatygo_w"
+        _gatygo_dl=$?
+    fi
     # a saved way that failed is not kept: with no settings to change, it would stay stuck
     if [ "$_gatygo_dl" != 0 ] && [ "$_gatygo_refused" = 1 ]; then
         rm -f "$GATYGO_STATE/sub-way.env"
@@ -328,7 +337,7 @@ gatygo_update() {
     _gatygo_install "$_gatygo_w/headers.env" "$GATYGO_STATE/headers.env" 600
     rm -rf "$_gatygo_w"
     # the spares for next time, and a move of the subscription to a new address
-    gatygo_fetched_note "$GATYGO_SUB_URL" "$GATYGO_SEND_HWID"
+    gatygo_fetched_note "$GATYGO_SUB_URL" "$(gatygo_hwid_send)"
     gatygo_suburl_record "$GATYGO_SUB_URL" "$_gatygo_used" "$GATYGO_STATE/headers.env"
     _gatygo_restarted=0
     # a replaced core restarts xray too: the init script makes the core a part of the instance

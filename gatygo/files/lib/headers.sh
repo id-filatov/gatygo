@@ -114,6 +114,7 @@ gatygo_parse_headers() {
     echo "GATYGO_ROUTING_OFF=$(gatygo_shquote "$(_gatygo_routing_off "$_gatygo_routing")")"
     echo "GATYGO_HWID_MAX_DEVICES=$(gatygo_shquote "$(_gatygo_flag x-hwid-max-devices-reached "$_gatygo_f")")"
     echo "GATYGO_HWID_NOT_SUPPORTED=$(gatygo_shquote "$(_gatygo_flag x-hwid-not-supported "$_gatygo_f")")"
+    echo "GATYGO_HWID_ALWAYS=$(gatygo_shquote "$(_gatygo_on subscription-always-hwid-enable "$_gatygo_f")")"
     echo "GATYGO_ANNOUNCE=$(gatygo_shquote "$(_gatygo_b64text "$(_gatygo_hdr announce "$_gatygo_f")")")"
     echo "GATYGO_SITE_URL=$(gatygo_shquote "$(_gatygo_link profile-web-page-url "$_gatygo_f")")"
     echo "GATYGO_SUPPORT_URL=$(gatygo_shquote "$(_gatygo_link support-url "$_gatygo_f")")"

@@ -376,7 +376,7 @@ function confirmForget() {
 		});
 		ui.showModal(_('Delete the subscription?'), [
 			live ? E('p', {}, _('The VPN stops and your devices go online directly, without the VPN.')) : '',
-			st.send_hwid ? E('p', {}, _('Your provider still counts this router as a device: remove it in your account if you need the slot back.')) : '',
+			(st.send_hwid || (st.hwid_flags && st.hwid_flags.always == '1')) ? E('p', {}, _('Your provider still counts this router as a device: remove it in your account if you need the slot back.')) : '',
 			note,
 			E('div', { 'class': 'right' }, [ cancel, ' ', go ])
 		]);
@@ -1015,6 +1015,13 @@ return view.extend({
 		o = named(s.option(form.Flag, 'send_hwid', _('Send device ID'), _('Sent as the x-hwid header. Panels with a device limit count this router as one device.')));
 		o.default = '1';
 		o.rmempty = false;
+		// the provider wants it on every request (subscription-always-hwid-enable): shown on and
+		// locked; the user's own send_hwid is left as it is
+		if (st && st.hwid_flags && st.hwid_flags.always == '1') {
+			o.readonly = true;
+			o.cfgvalue = function() { return '1'; };
+			o.write = o.remove = function() {};
+		}
 
 		o = s.option(form.DummyValue, 'hwid', _('Device ID'));
 		o.depends('send_hwid', '1');

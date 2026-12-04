@@ -285,6 +285,35 @@ uci delete gatygo.main.hwid; uci set gatygo.main.send_hwid=0; uci set gatygo.mai
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "update succeeds without a hwid"
 assert_eq "" "$(uci -q get gatygo.main.hwid)" "no hwid generated when send_hwid=0"
 assert_eq "false" "$(curl -fs http://127.0.0.1:8789/log | jq '[.[] | select(.path == "/sub-nohwid")][-1].headers | has("x-hwid")')" "request carried no x-hwid"
+
+# --- subscription-always-hwid-enable: the provider wants the device ID on every request, whatever
+#     send_hwid says (send_hwid itself is left as the user set it)
+GATYGO_STATE="$tmp/state-always" GATYGO_ASSETS="$tmp/assets-always"; mkdir -p "$GATYGO_ASSETS"
+uci delete gatygo.main.hwid; uci set gatygo.main.send_hwid=0; uci set gatygo.main.profile=""
+# the flag arrives in the answer to a request without the device ID: asked again with it at once
+uci set gatygo.main.sub_url=$M/sub-alwayshwid
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the provider wants the device ID always"
+assert_eq "false true" "$(curl -fs $M/log | jq -r --argjson m "$_m" '[.[$m:][] | select(.path == "/sub-alwayshwid")] | "\(.[0].headers | has("x-hwid")) \(.[-1].headers | has("x-hwid"))"')" "first without x-hwid, the repeat with it"
+assert_exit 0 "a hwid is generated" test -n "$(uci -q get gatygo.main.hwid)"
+assert_eq "1" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HWID_ALWAYS)" "the flag is kept"
+assert_eq "0" "$(uci get gatygo.main.send_hwid)" "the user's send_hwid stays as it was"
+assert_eq "1" "$(sh /src/gatygo/files/gatygo status | jq -r .hwid_flags.always)" "status reports it"
+# the next update sends it from the first request
+_mark; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "true" "$(curl -fs $M/log | jq -r --argjson m "$_m" '[.[$m:][] | select(.path == "/sub-alwayshwid")][0].headers | has("x-hwid")')" "the flag kept: x-hwid from the first request"
+# the effective value is what is noted: send_hwid flipped while the flag is on changes nothing
+uci set gatygo.main.send_hwid=1; gatygo_load_config
+assert_exit 1 "send_hwid flipped under the flag: no new download" gatygo_fetched_changed "$M/sub-alwayshwid" "$(gatygo_hwid_send)"
+uci set gatygo.main.send_hwid=0; gatygo_load_config
+# the flag gone: one update still sends it (the kept flag), the one after does not
+uci set gatygo.main.sub_url=$M/sub-nohwid
+gatygo_update 2>>"$tmp/stderr.log"
+_mark; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "false" "$(curl -fs $M/log | jq -r --argjson m "$_m" '[.[$m:][] | select(.path == "/sub-nohwid")][-1].headers | has("x-hwid")')" "no flag any more: send_hwid=0 counts again"
+assert_eq "0" "$(sh /src/gatygo/files/gatygo status | jq -r .hwid_flags.always)" "status: no flag"
+# the flag in a base64 answer (no Xray JSON without the device ID): repeated with it
+rm -f "$GATYGO_STATE/headers.env"; uci set gatygo.main.sub_url=$M/sub-alwayshwid-strict
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the flag in a base64 answer: the repeat with x-hwid gets the subscription"
 uci set gatygo.main.send_hwid=1
 
 # --- the xray core: an update makes sure the pinned one is in place before anything runs it.

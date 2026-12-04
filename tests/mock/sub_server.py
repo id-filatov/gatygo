@@ -24,6 +24,9 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-gone     /json 404, the link itself 403
   GET /sub-expired  404 to "gatygo/...", 403 to the rest (and to /json): an expired subscription
   GET /sub-dropown  drops the connection to "gatygo/...", the rest like /sub
+  GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
+                    "subscription-always-hwid-enable: 1"
+  GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
   GET <any of the above>/json  that path asked for Xray JSON
   GET /redirect     302 to /sub
   GET /geo/<file>   file from GEO_DIR with Last-Modified; 304 when If-Modified-Since matches
@@ -88,7 +91,8 @@ VARIANTS = {
 }
 
 SUBS = ("/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
-        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown")
+        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown",
+        "/sub-alwayshwid", "/sub-alwayshwid-strict")
 
 def answer(path, ua, json_path):
     """True: the subscription; False: the base64 list; a number: that HTTP status; "drop": no answer"""
@@ -141,9 +145,10 @@ class H(BaseHTTPRequestHandler):
             if a is not True and a is not False:
                 self._send(a, b"refused", [("Content-Type", "text/plain")])
                 return
-            if not a or (path != "/sub-nohwid" and not self.headers.get("x-hwid")):
+            always = [("subscription-always-hwid-enable", "1")] if path.startswith("/sub-alwayshwid") else []
+            if not a or (path not in ("/sub-nohwid", "/sub-alwayshwid") and not self.headers.get("x-hwid")):
                 self._send(200, base64.b64encode(b"vless://00000000-0000-4000-8000-000000000000@relay-1.example.com:443#tile\n"),
-                           [("Content-Type", "text/plain; charset=utf-8")])
+                           [("Content-Type", "text/plain; charset=utf-8")] + always)
                 return
             hdrs = [("Content-Type", "application/json"),
                     ("profile-title", b64("Example VPN")),
@@ -157,7 +162,7 @@ class H(BaseHTTPRequestHandler):
                 hdrs.append(("x-hwid-max-devices-reached", "true"))
             extra = VARIANTS.get(path, [])
             names = {k.lower() for k, _ in extra}
-            hdrs = [h for h in hdrs if h[0].lower() not in names] + extra
+            hdrs = [h for h in hdrs if h[0].lower() not in names] + extra + always
             self._send(200, BODY_NOGEO if path == "/sub-nogeo" else BODY, hdrs)
         elif path == "/sub-broken":
             self._send(500, b"boom", [("Content-Type", "text/plain")])
