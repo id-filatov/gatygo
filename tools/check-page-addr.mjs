@@ -111,5 +111,21 @@ else {
 		check(want, wholeIn(v, 1, 65535), `wholeIn: '${v}'`);
 }
 
+// a line of the log in its parts: when, who, how bad, what (the page's table and its filter)
+if (js.indexOf('function parseLogLine(') < 0) check('parseLogLine in advanced.js', 'not found', 'parseLogLine is defined');
+else {
+	const parseLogLine = new Function(fn('parseLogLine') + 'return parseLogLine;')();
+	const L1 = parseLogLine('xray: 2026/12/04 11:02:05.118200 [Error] transport/internet: failed to dial');
+	check('11:02:05|xray|error|transport/internet: failed to dial', [L1.time, L1.src, L1.level, L1.msg].join('|'), 'log: xray error');
+	const L2 = parseLogLine('xray: 2026/12/04 10:41:13.204511 [Warning] app/observatory: timeout');
+	check('warn', L2.level, 'log: xray Warning is warn');
+	const L3 = parseLogLine('gatygo: 2026-12-04T10:52:40 [warn] device skipped');
+	check('10:52:40|gatygo|warn|device skipped', [L3.time, L3.src, L3.level, L3.msg].join('|'), 'log: gatygo warn');
+	const L4 = parseLogLine('xray: Xray 26.11.9 (Xray, Penetrates Everything.)');
+	check('|xray||Xray 26.11.9 (Xray, Penetrates Everything.)', [L4.time, L4.src, L4.level, L4.msg].join('|'), 'log: a line without time and level');
+	const L5 = parseLogLine('something else');
+	check('|||something else', [L5.time, L5.src, L5.level, L5.msg].join('|'), 'log: a foreign line kept whole');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

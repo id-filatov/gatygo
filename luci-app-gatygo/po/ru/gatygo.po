@@ -258,8 +258,31 @@ msgid "Where will a site go?"
 msgstr "Куда пойдёт сайт?"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Last 200 xray and gatygo lines of the system log"
+msgstr "Последние 200 строк xray и gatygo из системного журнала"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d error"
+msgid_plural "%d errors"
+msgstr[0] "%d ошибка"
+msgstr[1] "%d ошибки"
+msgstr[2] "%d ошибок"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "No warnings or errors."
+msgstr "Предупреждений и ошибок нет."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The log is empty."
 msgstr "Журнал пуст."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Copied"
+msgstr "Скопировано"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Copy"
+msgstr "Скопировать"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Save & Apply updates the subscription only when the link or Send device ID changes."
@@ -405,13 +428,6 @@ msgstr "Сбросить"
 msgid "Save & Apply"
 msgstr "Сохранить и применить"
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "%d error"
-msgid_plural "%d errors"
-msgstr[0] "%d ошибка"
-msgstr[1] "%d ошибки"
-msgstr[2] "%d ошибок"
-
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Subscription"
 msgstr "Подписка"
@@ -497,12 +513,16 @@ msgid "These devices go around the VPN, as without gatygo. My rules do not apply
 msgstr "Эти устройства ходят мимо VPN, как без gatygo. Мои правила на них не действуют."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Refresh"
-msgstr "Обновить"
+msgid "All"
+msgstr "Все"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Last 200 xray and gatygo lines of the system log"
-msgstr "Последние 200 строк xray и gatygo из системного журнала"
+msgid "Only problems"
+msgstr "Только проблемы"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Refresh"
+msgstr "Обновить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "New rules start working once saved."

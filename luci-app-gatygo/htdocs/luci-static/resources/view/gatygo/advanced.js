@@ -87,13 +87,17 @@ var CSS = [
 	// the real field comes wrapped in LuCI's own div: size the wrapper, let the input fill it
 	'.gg-url-row > input, .gg-url-row > div { flex:1 1 16em; min-width:0; max-width:34em; }',
 	'.gg-url-row input { width:100%; font-family:monospace; }',
-	'pre.gg-log { max-height:32em; overflow:auto; margin:0 0 1em; font-size:12px; line-height:1.55; white-space:pre-wrap; word-break:break-word; }',
-	'.gg-lt, .gg-ltag { color:var(--gg-ink-3); }',
-	'.gg-ltag.is-gatygo { color:var(--gg-accent-ink); font-weight:600; }',
-	'.gg-lvl { color:var(--gg-ink-3); }',
-	'.gg-ll.is-warn .gg-lvl { color:var(--gg-warn-ink); font-weight:600; }',
-	'.gg-ll.is-error, .gg-ll.is-error .gg-lvl { color:var(--gg-bad-ink); } .gg-ll.is-error .gg-lvl { font-weight:600; }',
-	'.gg-ll.is-debug { color:var(--gg-ink-3); }',
+	// the log: a filter and the buttons, then a line per row: when, who (gatygo marked), how bad, what
+	'.gg-logbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px; } .gg-logbar .gg-seg { margin-right:auto; }',
+	'.gg-log { max-height:32em; overflow:auto; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); font:12px/1.55 monospace; }',
+	'.gg-ll { display:grid; grid-template-columns:64px 52px 58px minmax(0,1fr); gap:0 10px; padding:5px 12px; border-top:1px solid var(--gg-line-2); }',
+	'.gg-ll:first-child { border-top:0; }',
+	'.gg-ll-t, .gg-ll-s, .gg-ll-l { color:var(--gg-ink-3); } .gg-ll-s.is-g { color:var(--gg-accent-ink); font-weight:600; }',
+	'.gg-ll-m { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }',
+	'.gg-ll.is-warn .gg-ll-l { color:var(--gg-warn-ink); font-weight:600; }',
+	'.gg-ll.is-error { background:var(--gg-bad-tint); } .gg-ll.is-error .gg-ll-l, .gg-ll.is-error .gg-ll-m { color:var(--gg-bad-ink); } .gg-ll.is-error .gg-ll-l { font-weight:600; }',
+	'.gg-ll.is-debug .gg-ll-m { color:var(--gg-ink-3); }',
+	'.gg-log > .gg-empty { margin:0; padding:10px 12px; font:13px/1.5 inherit; font-family:inherit; }',
 	// a few words to choose from as one row of buttons (the direction of a rule, the log's filter)
 	'.gg-seg { display:inline-flex; flex:none; gap:2px; padding:3px; border-radius:8px; background:var(--gg-line-2); }',
 	'.gg-adv .gg-seg-b { margin:0; padding:4px 11px; border:0; border-radius:6px; background:none; color:var(--gg-ink-2); font:inherit; font-size:12.5px; line-height:1.5; white-space:nowrap; cursor:pointer; }',
@@ -487,23 +491,23 @@ function statusText(st) {
 	return null;
 }
 
-// "xray: 2026/09/17 16:14:17.599658 [Warning] core: …" and "gatygo: 2026-09-17T16:14:50 [info] …":
-// time dimmed, our own lines marked by the tag, warnings and errors by colour
-function logLine(line) {
-	// lines without a time and a level (xray's start banner) keep the columns
-	var m = /^(xray|gatygo): (?:(\d{4}[\/-]\d\d[\/-]\d\d[ T]\d\d:\d\d:\d\d)(?:\.\d+)? \[(\w+)\] )?(.*)$/.exec(line);
-	if (!m) return E('span', { 'class': 'gg-ll' }, [ line + '\n' ]);
+// "xray: 2026/09/17 16:14:17.599658 [Warning] core: …" and "gatygo: 2026-09-17T16:14:50 [info] …" in
+// their parts: {time 'HH:MM:SS' or '', src 'xray' | 'gatygo' | '', level 'error' | 'warn' | 'info' |
+// 'debug' | '', msg}. A line without a time and a level (xray's start banner) keeps its source; a
+// line that is neither gatygo's nor xray's is all message.
+function parseLogLine(line) {
+	var m = /^(xray|gatygo): (?:\d{4}[\/-]\d\d[\/-]\d\d[ T](\d\d:\d\d:\d\d)(?:\.\d+)? \[(\w+)\] )?(.*)$/.exec(line);
+	if (!m) return { time: '', src: '', level: '', msg: line };
 	var lvl = (m[3] || '').toLowerCase();
 	if (lvl == 'warning') lvl = 'warn';
-	return E('span', { 'class': 'gg-ll' + (lvl ? ' is-' + lvl : '') }, [
-		E('span', { 'class': 'gg-lt' }, ((m[2] || '').replace(/\//g, '-').replace('T', ' ') + ' '.repeat(19)).slice(0, 19)), ' ',
-		E('span', { 'class': 'gg-ltag is-' + m[1] }, (m[1] + '  ').slice(0, 6)), ' ',
-		E('span', { 'class': 'gg-lvl' }, (lvl + '     ').slice(0, 5)), ' ', m[4], '\n'
-	]);
+	if ([ 'error', 'warn', 'info', 'debug' ].indexOf(lvl) < 0) lvl = '';
+	return { time: m[2] || '', src: m[1], level: lvl, msg: m[4] };
 }
 
 return view.extend({
-	logPre: null,
+	logBox: null,
+	logLines: [],      // the log's last lines as the router gave them
+	logFilter: 'all',  // 'all' | 'problems': warnings and errors
 	rules: null,
 	devices: [],
 
@@ -840,12 +844,52 @@ return view.extend({
 		]);
 	},
 
+	// the router's last 200 lines; the errors among them are counted for the side list
 	renderLog: function() {
 		return callLog(200).then(L.bind(function(text) {
-			var lines = (text || '').split('\n').filter(String);
-			dom.content(this.logPre, lines.length ? lines.map(logLine) : _('The log is empty.'));
-			this.logPre.scrollTop = this.logPre.scrollHeight;
+			this.logLines = (text || '').split('\n').filter(String);
+			this.logErrors = this.logLines.filter(function(l) { return parseLogLine(l).level == 'error'; }).length;
+			dom.content(this.panes.log.querySelector('.gg-meta'), [ _('Last 200 xray and gatygo lines of the system log') +
+				(this.logErrors ? ', ' + N_(this.logErrors, '%d error', '%d errors').format(this.logErrors) : '') ]);
+			this.paintLog();
+			this.refreshSide();
 		}, this));
+	},
+
+	// the lines the filter lets through, as the router wrote them
+	shownLog: function() {
+		var problems = (this.logFilter == 'problems');
+		return this.logLines.filter(function(l) { var v = parseLogLine(l).level; return !problems || v == 'warn' || v == 'error'; });
+	},
+
+	paintLog: function() {
+		var lines = this.shownLog();
+		dom.content(this.logBox, lines.length ? lines.map(function(line) {
+			var l = parseLogLine(line);
+			// as text, never as HTML: the log holds what others sent
+			return E('div', { 'class': 'gg-ll' + (l.level ? ' is-' + l.level : '') }, [
+				E('span', { 'class': 'gg-ll-t' }, [ l.time ]),
+				E('span', { 'class': 'gg-ll-s' + (l.src == 'gatygo' ? ' is-g' : '') }, [ l.src ]),
+				E('span', { 'class': 'gg-ll-l' }, [ l.level ]),
+				E('span', { 'class': 'gg-ll-m' }, [ l.msg ])
+			]);
+		}) : E('p', { 'class': 'gg-empty' }, this.logLines.length ? _('No warnings or errors.') : _('The log is empty.')));
+		this.logBox.scrollTop = this.logBox.scrollHeight;
+	},
+
+	// Copy: the lines shown, as text. A router's page is plain http, where the browser has no
+	// clipboard API: a hidden field and the copy command do it.
+	handleCopy: function(ev) {
+		var btn = ev.currentTarget, ta = E('textarea', { 'readonly': '', 'style': 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0' });
+		ta.value = this.shownLog().join('\n');
+		document.body.appendChild(ta);
+		ta.select();
+		var ok = false;
+		try { ok = document.execCommand('copy'); } catch (e) {}
+		document.body.removeChild(ta);
+		if (!ok) return;
+		btn.textContent = _('Copied');
+		window.setTimeout(function() { btn.textContent = _('Copy'); }, 2000);
 	},
 
 	// what Save & Apply does to the subscription: with updates only by hand it asks the provider only
@@ -1074,7 +1118,7 @@ return view.extend({
 			main.appendChild(this.panes[k]);
 		}, this);
 
-		this.logPre = E('pre', { 'class': 'gg-log' }, _('Loading…'));
+		this.logBox = E('div', { 'class': 'gg-log' }, E('p', { 'class': 'gg-empty' }, _('Loading…')));
 		var versions = [ st.version ? 'gatygo ' + st.version : '', st.xray_version ? 'xray ' + st.xray_version : '' ].filter(String).join(' · ');
 		// a newer release: the main page shows the upgrade, this link opens its confirmation there
 		var up = st.upgrade || {}, upgrade = (up.available && !(up.run && up.run.state == 'running'))
@@ -1110,9 +1154,13 @@ return view.extend({
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
 				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);
 			self.fill('devices', nodes[2] || noUci.cloneNode(true), _('These devices go around the VPN, as without gatygo. My rules do not apply to them.'));
-			self.fill('log', [ self.logPre,
-				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')),
-				' ', E('span', { 'class': 'gg-muted' }, _('Last 200 xray and gatygo lines of the system log')) ]);
+			var filter = segmented([ [ 'all', _('All') ], [ 'problems', _('Only problems') ] ], 'all', _('Log'),
+				function(v) { self.logFilter = v; self.paintLog(); });
+			self.fill('log', [
+				E('div', { 'class': 'gg-logbar' }, [ filter.node,
+					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': L.bind(self.handleCopy, self) }, _('Copy')),
+					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')) ]),
+				self.logBox ], _('Last 200 xray and gatygo lines of the system log'));
 			var hint = haveUci ? self.settingsHint() : '';
 			SECTION_KEYS.forEach(function(k) {
 				if (k != 'log') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
