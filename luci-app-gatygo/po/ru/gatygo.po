@@ -473,6 +473,13 @@ msgid "IPv6, limits, DNS, log"
 msgstr "IPv6, лимиты, DNS, журнал"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d more section"
+msgid_plural "%d more sections"
+msgstr[0] "ещё %d раздел"
+msgstr[1] "ещё %d раздела"
+msgstr[2] "ещё %d разделов"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Loading…"
 msgstr "Загрузка…"
 

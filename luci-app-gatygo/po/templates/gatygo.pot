@@ -467,6 +467,12 @@ msgid "IPv6, limits, DNS, log"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d more section"
+msgid_plural "%d more sections"
+msgstr[0] ""
+msgstr[1] ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Loading…"
 msgstr ""
 

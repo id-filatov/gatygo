@@ -46,6 +46,7 @@ var CSS = [
 	'.gg-row-name { font-size:14px; } .gg-row.is-on .gg-row-name { font-weight:600; }',
 	'.gg-row-desc { font-size:12px; color:var(--gg-ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
 	'.gg-row-n { flex:none; font-size:12px; color:var(--gg-ink-3); } .gg-row-n.is-bad { color:var(--gg-bad-ink); font-weight:600; }',
+	'.gg-row-more, .gg-row-chev { display:none; } .gg-row-chev { flex:none; color:var(--gg-ink-3); }',
 	'.gg-side-foot { margin-top:auto; padding:9px 16px 10px; border-top:1px solid var(--gg-line); font-size:12px; line-height:1.5; color:var(--gg-ink-2); }',
 	'.gg-main { min-width:0; padding:20px 24px 24px; }',
 	'.gg-adv .gg-title { margin:0 0 6px; padding:0; border:0; font-size:22px; line-height:1.25; font-weight:600; letter-spacing:-.01em; color:var(--gg-ink); }',
@@ -151,7 +152,33 @@ var CSS = [
 	'.gg-now-dot { width:8px; height:8px; border-radius:50%; background:var(--gg-off); } .gg-now-dot.on { background:var(--gg-on); }',
 	'#cbi-gatygo-device tr.gg-off .gg-dev-n, #cbi-gatygo-device tr.gg-off .gg-dev-sub { color:var(--gg-ink-3); }',
 	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:30em; }',
-	'@media (max-width:640px) { .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }'
+	'@media (max-width:640px) { .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }',
+	// a phone: one column as the main page; the way back on top, the list folded to the section shown
+	// (a tap unfolds it on the side's band), the versions at the bottom of the card
+	'@media (max-width:860px) {',
+	'  .gg-adv .gg-card.has-side { display:flex; flex-direction:column; }',
+	'  .gg-side { display:contents; }',
+	'  .gg-adv a.gg-home { order:1; margin:12px 12px 0; }',
+	'  .gg-list { order:2; padding:8px 12px 12px; border-bottom:1px solid var(--gg-line); }',
+	'  .gg-list.is-open { background:var(--gg-side); }',
+	'  .gg-list.is-folded .gg-row:not(.is-on) { display:none; }',
+	'  .gg-list.is-folded .gg-row.is-on .gg-row-desc { display:none; } .gg-list.is-folded .gg-row.is-on .gg-row-more { display:block; font-size:12px; color:var(--gg-ink-3); }',
+	'  .gg-row.is-on .gg-row-chev { display:grid; } .gg-row-chev svg + svg { display:none; } .gg-list.is-open .gg-row-chev svg { display:none; } .gg-list.is-open .gg-row-chev svg + svg { display:block; }',
+	'  .gg-main { order:3; }',
+	'  .gg-side-foot { order:4; margin-top:0; background:var(--gg-side); } }',
+	'@media (max-width:640px) {',
+	'  .gg-main { padding:16px 16px 20px; }',
+	'  .gg-adv .gg-title { font-size:20px; }',
+	'  .gg-pane .cbi-section-node > .cbi-value { grid-template-columns:minmax(0,1fr); gap:6px; padding:12px 0; }',
+	'  .gg-pane .cbi-value > .cbi-value-title { padding-top:0; font-weight:600; }',
+	'  .gg-pane .cbi-value-field select, .gg-pane .cbi-value-field input[type="text"] { width:100%; max-width:none; }',
+	'  .gg-savebar-hint { flex-basis:100%; } .gg-savebar .cbi-button { flex:1 1 auto; }',
+	'  .gg-adv .gg-rules-add { flex-direction:column; align-items:stretch; } .gg-rules-add input { max-width:none; flex:none; }',
+	'  .gg-seg { display:flex; } .gg-adv .gg-seg-b { flex:1 1 0; padding:5px 6px; }',
+	'  #cbi-gatygo-rule .tr.cbi-section-table-row { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"dom x" "st x" "to to"; row-gap:8px; }',
+	'  #cbi-gatygo-rule .td[data-name="to"] select { width:100%; }',
+	'  .gg-logbar .gg-seg { flex-basis:100%; margin:0; } .gg-logbar .cbi-button { flex:1 1 auto; }',
+	'  .gg-ll { grid-template-columns:auto auto minmax(0,1fr); } .gg-ll-m { grid-column:1 / -1; } }'
 ].join('\n');
 
 // Tabler icons (MIT), as on the main page: [stroke width, paths…]
@@ -1053,6 +1080,26 @@ return view.extend({
 		if (meta != null) dom.content(pane.querySelector('.gg-meta'), meta);
 	},
 
+	// A row of the side list. On a phone the row of the section shown folds and unfolds the list;
+	// choosing another section folds it.
+	handleRow: function(key, ev) {
+		if (this.narrow && this.narrow.matches && key == this.section) {
+			this.listOpen = !this.listOpen;
+			return this.paintFold();
+		}
+		this.showSection(key);
+	},
+
+	paintFold: function() {
+		var narrow = !!(this.narrow && this.narrow.matches);
+		this.list.classList.toggle('is-folded', narrow && !this.listOpen);
+		this.list.classList.toggle('is-open', narrow && !!this.listOpen);
+		SECTION_KEYS.forEach(function(k) {
+			if (narrow && k == this.section) this.rows[k].setAttribute('aria-expanded', this.listOpen ? 'true' : 'false');
+			else this.rows[k].removeAttribute('aria-expanded');
+		}, this);
+	},
+
 	// show section KEY only, mark its row, and remember it in the browser tab (not in the address:
 	// LuCI reloads the page without its hash after Save & Apply)
 	showSection: function(key) {
@@ -1065,6 +1112,8 @@ return view.extend({
 			else this.rows[k].removeAttribute('aria-current');
 		}, this);
 		try { window.sessionStorage.setItem('gatygo-advanced-section', key); } catch (e) {}
+		this.listOpen = false;
+		this.paintFold();
 	},
 
 	// the side list's lines as the settings stand now, saved or not: the choice for a VPN that stops,
@@ -1101,13 +1150,20 @@ return view.extend({
 			log: [ 'log', _('Log'), _('what happened') ],
 			advanced: [ 'tune', _('For experienced users'), _('IPv6, limits, DNS, log') ]
 		};
-		var list = E('nav', { 'class': 'gg-list' }), main = E('div', { 'class': 'gg-main' });
+		var list = this.list = E('nav', { 'class': 'gg-list' }), main = E('div', { 'class': 'gg-main' });
+		var more = N_(SECTION_KEYS.length - 1, '%d more section', '%d more sections').format(SECTION_KEYS.length - 1);
+		// a phone's layout (the main page's breakpoint): the list folds to the section shown
+		this.narrow = window.matchMedia('(max-width: 860px)');
+		var relayout = L.bind(this.paintFold, this);
+		if (this.narrow.addEventListener) this.narrow.addEventListener('change', relayout); else this.narrow.addListener(relayout);
 		SECTION_KEYS.forEach(function(k) {
 			var i = info[k];
-			this.rows[k] = E('button', { 'type': 'button', 'class': 'gg-row', 'data-key': k, 'click': L.bind(this.showSection, this, k) }, [
+			this.rows[k] = E('button', { 'type': 'button', 'class': 'gg-row', 'data-key': k, 'click': L.bind(this.handleRow, this, k) }, [
 				E('span', { 'class': 'gg-row-ic' }, icon(i[0], 20)),
-				E('span', { 'class': 'gg-row-text' }, [ E('span', { 'class': 'gg-row-name' }, [ i[1] ]), E('span', { 'class': 'gg-row-desc' }, [ i[2] ]) ]),
-				E('span', { 'class': 'gg-row-n' })
+				E('span', { 'class': 'gg-row-text' }, [ E('span', { 'class': 'gg-row-name' }, [ i[1] ]), E('span', { 'class': 'gg-row-desc' }, [ i[2] ]),
+					E('span', { 'class': 'gg-row-more' }, [ more ]) ]),
+				E('span', { 'class': 'gg-row-n' }),
+				E('span', { 'class': 'gg-row-chev' }, [ icon('chevronDown', 18), icon('chevronUp', 18) ])
 			]);
 			list.appendChild(this.rows[k]);
 			this.panes[k] = E('section', { 'class': 'gg-pane', 'data-section': k }, [
