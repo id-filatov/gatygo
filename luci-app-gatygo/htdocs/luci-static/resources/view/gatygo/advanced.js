@@ -49,7 +49,10 @@ var CSS = [
 	'.gg-row-n { flex:none; font-size:12px; color:var(--gg-ink-3); } .gg-row-n.is-bad { color:var(--gg-bad-ink); font-weight:600; }',
 	'.gg-row-more, .gg-row-chev { display:none; } .gg-row-chev { flex:none; color:var(--gg-ink-3); }',
 	'.gg-side-foot { margin-top:auto; padding:9px 16px 10px; border-top:1px solid var(--gg-line); font-size:12px; line-height:1.5; color:var(--gg-ink-2); }',
-	'.gg-main { min-width:0; padding:20px 24px 24px; }',
+	// 12 px below: the save bar's buttons end where the versions line on the left ends
+	'.gg-main { min-width:0; padding:20px 24px 12px; display:flex; flex-direction:column; }',
+	// the section shown fills the card's height: its body grows, the save bar sits at the bottom
+	'.gg-pane:not([hidden]) { display:flex; flex-direction:column; flex:1 0 auto; } .gg-pane-body { flex:1 0 auto; }',
 	'.gg-adv .gg-title { margin:0 0 6px; padding:0; border:0; font-size:22px; line-height:1.25; font-weight:600; letter-spacing:-.01em; color:var(--gg-ink); }',
 	'.gg-meta { margin:0 0 16px; max-width:72ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); } .gg-meta:empty { display:none; }',
 	'.gg-savebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid var(--gg-line); }',
@@ -155,6 +158,9 @@ var CSS = [
 	'.gg-now-dot { width:8px; height:8px; border-radius:50%; background:var(--gg-off); } .gg-now-dot.on { background:var(--gg-on); }',
 	'#cbi-gatygo-device tr.gg-off .gg-dev-n, #cbi-gatygo-device tr.gg-off .gg-dev-sub { color:var(--gg-ink-3); }',
 	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:30em; }',
+	// a device is two lines (name; address and MAC): the field and the list items fit both
+	'.gg-dev-add .cbi-dropdown:not(.btn):not(.cbi-button) { height:auto; min-height:34px; }',
+	'.gg-dev-add .cbi-dropdown > ul > li[display], .gg-dev-add .cbi-dropdown[open] > ul.dropdown > li { padding:5px 10px; line-height:1.35; }',
 	'@media (max-width:640px) { .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }',
 	// a phone: one column as the main page; the way back on top, the list folded to the section shown
 	// (a tap unfolds it on the side's band), the versions at the bottom of the card
@@ -167,7 +173,7 @@ var CSS = [
 	'  .gg-list.is-folded .gg-row:not(.is-on) { display:none; }',
 	'  .gg-list.is-folded .gg-row.is-on .gg-row-desc { display:none; } .gg-list.is-folded .gg-row.is-on .gg-row-more { display:block; font-size:12px; color:var(--gg-ink-3); }',
 	'  .gg-row.is-on .gg-row-chev { display:grid; } .gg-row-chev svg + svg { display:none; } .gg-list.is-open .gg-row-chev svg { display:none; } .gg-list.is-open .gg-row-chev svg + svg { display:block; }',
-	'  .gg-main { order:3; }',
+	'  .gg-main { order:3; padding-bottom:24px; }',
 	'  .gg-side-foot { order:4; margin-top:0; background:var(--gg-side); border-radius:0 0 7px 7px; } }',
 	'@media (max-width:640px) {',
 	'  .gg-main { padding:16px 16px 20px; }',
