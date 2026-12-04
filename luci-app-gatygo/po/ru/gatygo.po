@@ -126,7 +126,7 @@ msgstr "блок"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Now, in %s"
-msgstr "Сейчас, в %s"
+msgstr "Сейчас: %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "domain or address"
@@ -153,8 +153,8 @@ msgid "Devices going direct"
 msgstr "Устройства напрямую"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "These devices go around the VPN, as without gatygo: the rules above do not apply to them."
-msgstr "Эти устройства ходят мимо VPN, как без gatygo: правила выше на них не действуют."
+msgid "The rules above do not apply to these devices."
+msgstr "Правила выше на эти устройства не действуют."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "no name"
@@ -186,7 +186,7 @@ msgstr "выберите устройство или введите MAC/IP"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Not listed? Enter its MAC or IP"
-msgstr "Нет в списке — впишите MAC или IP"
+msgstr "Нет в списке? Впишите MAC или IP"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "A device’s MAC or IP address is needed, for example 3c:22:fb:90:11:ae or 192.168.1.60"
@@ -221,20 +221,20 @@ msgid "The log is empty."
 msgstr "Журнал пуст."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Changes take effect after Save & Apply. The subscription is downloaded again only when the link or Send device ID changes."
-msgstr "Изменения вступают в силу после «Сохранить и применить». Подписка загружается заново, только если изменились ссылка или «Отправлять ID устройства»."
+msgid "Save & Apply updates the subscription only when the link or Send device ID changes."
+msgstr "«Сохранить и применить» обновляет подписку, только если изменились ссылка или «Отправлять ID устройства»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Changes take effect after Save & Apply: the subscription is downloaded again with the new settings."
-msgstr "Изменения вступают в силу после «Сохранить и применить»: подписка загружается заново с новыми настройками."
+msgid "Save & Apply updates the subscription with the new settings."
+msgstr "«Сохранить и применить» обновляет подписку с новыми настройками."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Enable"
 msgstr "Включить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Start the tunnel at boot and keep it running."
-msgstr "Запускать туннель при загрузке роутера и держать его включённым."
+msgid "Start the VPN at boot and keep it running."
+msgstr "Запускать VPN при загрузке роутера и держать его включённым."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Subscription URL"
@@ -277,8 +277,8 @@ msgid "Update every"
 msgstr "Обновлять"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "How often the list of countries is downloaded again."
-msgstr "Как часто заново загружать список стран."
+msgid "How often the subscription is updated."
+msgstr "Как часто обновлять подписку."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "As the subscription suggests"
@@ -305,16 +305,16 @@ msgid "Block LAN IPv6"
 msgstr "Блокировать IPv6 в LAN"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "IPv6 is not proxied. Blocking it keeps devices with IPv6 addresses from bypassing the tunnel."
-msgstr "IPv6 не проксируется. Блокировка не даёт устройствам с IPv6-адресами обходить туннель."
+msgid "IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN."
+msgstr "IPv6 идёт мимо VPN. Блокировка не даёт устройствам с IPv6-адресами обходить VPN."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "If the VPN stops by itself"
 msgstr "Если VPN остановится сам"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN at the price of no internet at home until someone presses Start. Either way the main page says what happened and when."
-msgstr "Это редкость, но xray может завершиться, например когда у роутера кончается память. Блокировка держит всё внутри VPN ценой отсутствия интернета дома, пока кто-нибудь не нажмёт «Запустить». В любом случае главная страница покажет, что и когда произошло."
+msgid "It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN, but the home has no internet until someone presses Start."
+msgstr "Это редкость, но xray может завершиться, например когда у роутера кончается память. Блокировка держит всё внутри VPN, но дома нет интернета, пока кто-нибудь не нажмёт «Запустить»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Block the internet until the VPN is back"
@@ -337,8 +337,8 @@ msgid "Connections in all"
 msgstr "Соединений всего"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "At most this many connections of all devices together. Each one costs xray 50–70 KB of memory: 1000 suits a router with 256 MB."
-msgstr "Сколько соединений всех устройств вместе может быть одновременно. Каждое стоит xray 50–70 КБ памяти: 1000 подходит роутеру с 256 МБ."
+msgid "At most this many connections of all devices together. Each one costs xray 50–70 KB of memory. 1000 suits a router with 256 MB."
+msgstr "Сколько соединений всех устройств вместе может быть одновременно. Каждое стоит xray 50–70 КБ памяти. Роутеру с 256 МБ подходит 1000."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Resolver outside the tunnel"
@@ -346,7 +346,7 @@ msgstr "DNS вне туннеля"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."
-msgstr "Находит адреса самих VPN-серверов по их именам и отвечает устройствам напрямую, вне туннеля. Пусто: DNS от WAN."
+msgstr "Вне туннеля находит адреса самих VPN-серверов по их именам и отвечает устройствам, которые ходят напрямую. Пусто: DNS от WAN."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "WAN DNS"
@@ -506,8 +506,8 @@ msgid "The VPN servers stop serving this router until your provider resets the c
 msgstr "VPN-серверы не обслуживают этот роутер, пока провайдер не сбросит счётчик или вы не докупите трафик. После этого нажмите «Обновить сейчас»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Couldn’t update the list of countries"
-msgstr "Не удалось обновить список стран"
+msgid "Couldn’t update the subscription"
+msgstr "Не удалось обновить подписку"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Your provider’s server did not answer %s."
@@ -551,27 +551,27 @@ msgstr "gatygo проверяет конфиг перед тем, как его 
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s is no longer in your subscription"
-msgstr "%s больше нет в вашей подписке"
+msgstr "Страны «%s» больше нет в вашей подписке"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "gatygo uses %s instead. Tap another country if you prefer."
-msgstr "Вместо этого gatygo использует %s. Если хотите, выберите другую страну."
+msgstr "Вместо неё gatygo использует страну «%s». Если хотите, выберите другую."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "OK"
-msgstr "ОК"
+msgid "Keep this country"
+msgstr "Оставить эту страну"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Couldn’t switch to %s"
-msgstr "Не удалось переключиться на %s"
+msgstr "Не удалось переключиться на страну «%s»"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The country in use is still %s."
-msgstr "По-прежнему используется %s."
+msgstr "По-прежнему используется страна «%s»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Couldn’t download the VPN engine"
-msgstr "Не удалось загрузить движок VPN"
+msgid "Couldn’t download the xray core"
+msgstr "Не удалось загрузить ядро xray"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "gatygo downloads it from GitHub once after it is installed or updated. Check the router’s internet connection, then try again."
@@ -770,8 +770,8 @@ msgid "Too many devices on this subscription. Remove a device in your provider�
 msgstr "Слишком много устройств на этой подписке. Удалите устройство в личном кабинете провайдера и попробуйте снова."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo could not download the VPN engine from GitHub. Check the router’s internet connection and try again."
-msgstr "gatygo не смог загрузить движок VPN с GitHub. Проверьте подключение роутера к интернету и попробуйте снова."
+msgid "gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again."
+msgstr "gatygo не смог загрузить ядро xray с GitHub. Проверьте подключение роутера к интернету и попробуйте снова."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "gatygo could not set up the connection."
@@ -782,8 +782,8 @@ msgid "Not set up yet"
 msgstr "Ещё не настроено"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Paste the subscription link from your VPN provider. gatygo downloads the list of countries and connects your whole home network."
-msgstr "Вставьте ссылку на подписку от VPN-провайдера. gatygo загрузит список стран и подключит всю домашнюю сеть."
+msgid "Paste the subscription link from your VPN provider. gatygo downloads the subscription and connects your whole home network."
+msgstr "Вставьте ссылку на подписку от VPN-провайдера. gatygo загрузит подписку и подключит всю домашнюю сеть."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Subscription link"
@@ -806,8 +806,8 @@ msgid "Setting up"
 msgstr "Настройка"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Downloading the list of countries…"
-msgstr "Загрузка списка стран…"
+msgid "Downloading the subscription…"
+msgstr "Загрузка подписки…"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Switching"
@@ -822,8 +822,8 @@ msgid "Connected"
 msgstr "Подключено"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Updating the list of countries…"
-msgstr "Обновление списка стран…"
+msgid "Updating the subscription…"
+msgstr "Обновление подписки…"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Updated %s."
@@ -842,8 +842,8 @@ msgid "Waiting for the geo files"
 msgstr "Ждёт geo-файлы"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Loyalsoldier’s new geo files lack what the rules of your subscription need. Update now gets the subscription again."
-msgstr "В новых geo-файлах Loyalsoldier нет того, что нужно правилам вашей подписки. «Обновить сейчас» заново скачает подписку."
+msgid "Loyalsoldier’s new geo files lack what the rules of your subscription need. Update now updates the subscription."
+msgstr "В новых geo-файлах Loyalsoldier нет того, что нужно правилам вашей подписки. «Обновить сейчас» обновит подписку."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Couldn’t download the geo files from GitHub. Trying again every minute."
@@ -910,8 +910,8 @@ msgid "Start"
 msgstr "Запустить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Advanced: settings, nodes, log"
-msgstr "Дополнительно: настройки, узлы, журнал"
+msgid "Advanced: settings, my rules, log"
+msgstr "Дополнительно: настройки, мои правила, журнал"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Donate"

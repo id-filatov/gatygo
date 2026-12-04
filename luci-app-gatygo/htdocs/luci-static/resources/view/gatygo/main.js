@@ -568,7 +568,7 @@ return view.extend({
 		var p = { detail: lu.message };
 		switch (lu.code) {
 		case 'fetch_failed':
-			p.title = _('Couldn’t update the list of countries');
+			p.title = _('Couldn’t update the subscription');
 			p.text = _('Your provider’s server did not answer %s.').format(fmtAgo(+lu.time)) + kept +
 				((running && st.next_update) ? ' ' + _('gatygo tries again in %s.').format(fmtIn(st.next_update)) : '');
 			p.action = retry;
@@ -598,7 +598,7 @@ return view.extend({
 			p.title = _('%s is no longer in your subscription').format(splitFlag(st.profile).name);
 			p.text = _('gatygo uses %s instead. Tap another country if you prefer.').format(splitFlag(st.profile_used).name);
 			// choosing the replacement makes it the saved country, so the warning does not come back
-			p.action = { label: _('OK'), handler: 'handleSelect', arg: st.profile_used };
+			p.action = { label: _('Keep this country'), handler: 'handleSelect', arg: st.profile_used };
 			break;
 		case 'apply_failed':
 			p.title = _('Couldn’t switch to %s').format(splitFlag(st.profile).name);
@@ -606,7 +606,7 @@ return view.extend({
 			p.action = { label: _('Try again'), handler: 'handleSelect', arg: st.profile };
 			break;
 		case 'core_failed':
-			p.title = _('Couldn’t download the VPN engine');
+			p.title = _('Couldn’t download the xray core');
 			p.text = _('gatygo downloads it from GitHub once after it is installed or updated. Check the router’s internet connection, then try again.');
 			p.action = retry;
 			break;
@@ -708,7 +708,7 @@ return view.extend({
 		}
 		if (run.state == 'ok' && Date.now() / 1000 - (+run.time || 0) <= 300)
 			return panel('good', 'check', _('Updated to %s').format(run.to),
-				(steps.core == 'warn') ? _('xray core') + ' — ' + _('not downloaded, the current one works; retried with the next subscription update') : '',
+				(steps.core == 'warn') ? _('xray core') + ': ' + _('not downloaded, the current one works; retried with the next subscription update') : '',
 				[ button('cbi-button-neutral', _('Close'), 'handleUpgradeDismiss', 'up-close') ]);
 		return '';
 	},
@@ -722,7 +722,7 @@ return view.extend({
 			var note = (v == 'skip') ? _('unchanged') : (v == 'warn') ? _('not downloaded, the current one works; retried with the next subscription update') : '';
 			return E('li', { 'class': 'gg-step ' + v }, [
 				E('span', { 'class': 'gg-step-ic', 'aria-hidden': 'true' }, (v == 'ok') ? '✓' : (v == 'warn' || v == 'fail') ? '!' : ''),
-				s[1], note ? E('span', { 'class': 'gg-step-note' }, ' — ' + note) : '' ]);
+				s[1], note ? E('span', { 'class': 'gg-step-note' }, ': ' + note) : '' ]);
 		}));
 	},
 
@@ -764,12 +764,12 @@ return view.extend({
 			error = (lu.code == 'fetch_failed') ? _('This link did not work. Check that you copied the whole link from your provider.')
 				: (lu.code == 'not_recognised') ? _('The server answered, but not with a list of countries. Ask your provider whether routers are supported.')
 				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your provider’s account and try again.')
-				: (lu.code == 'core_failed') ? _('gatygo could not download the VPN engine from GitHub. Check the router’s internet connection and try again.')
+				: (lu.code == 'core_failed') ? _('gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again.')
 				: _('gatygo could not set up the connection.');
 		}
 		return [
 			E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' }), _('Not set up yet') ]),
-			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider. gatygo downloads the list of countries and connects your whole home network.')),
+			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider. gatygo downloads the subscription and connects your whole home network.')),
 			E('form', { 'class': 'gg-field' + (error ? ' is-bad' : ''), 'novalidate': '', 'submit': ui.createHandlerFn(this, 'handleConnect') }, [
 				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': 'https://', 'aria-label': _('Subscription link'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
 				E('button', { 'class': 'cbi-button cbi-button-action important', 'type': 'submit', 'disabled': dis, 'data-key': 'connect' }, failed ? _('Update') : _('Connect'))
@@ -798,7 +798,7 @@ return view.extend({
 		}
 		else if (!hasConfig && (updating || this.busy == 'connect')) {
 			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot warn' }), _('Setting up') ]));
-			main.push(E('p', { 'class': 'gg-meta' }, E('span', { 'class': 'spinning' }, _('Downloading the list of countries…'))));
+			main.push(E('p', { 'class': 'gg-meta' }, E('span', { 'class': 'spinning' }, _('Downloading the subscription…'))));
 		}
 		else if (!hasConfig) {
 			main = this.renderSetup(st, dis);
@@ -814,7 +814,7 @@ return view.extend({
 				: [ E('span', { 'class': 'gg-dot on' }), _('Connected'), E('span', { 'class': 'gg-state-sep' }, '·'), country(st.profile_used),
 					(st.uptime != null) ? E('small', {}, fmtDuration(st.uptime)) : '' ]));
 			if (updating || this.busy == 'update')
-				main.push(E('p', { 'class': 'gg-meta' }, E('span', { 'class': 'spinning' }, _('Updating the list of countries…'))));
+				main.push(E('p', { 'class': 'gg-meta' }, E('span', { 'class': 'spinning' }, _('Updating the subscription…'))));
 			else
 				main.push(E('p', { 'class': 'gg-meta' }, [
 					(lu.time && lu.result != 'error') ? _('Updated %s.').format(fmtAgo(+lu.time)) + ' ' : '',
@@ -826,7 +826,7 @@ return view.extend({
 				E('span', { 'class': 'gg-state-sep' }, '·'), country(st.profile_used, true) ]));
 			main.push(E('p', { 'class': 'gg-meta' }, [
 				(geoWait.state == 'unfit')
-					? _('Loyalsoldier’s new geo files lack what the rules of your subscription need. Update now gets the subscription again.')
+					? _('Loyalsoldier’s new geo files lack what the rules of your subscription need. Update now updates the subscription.')
 				: (geoWait.state == 'failed')
 					? _('Couldn’t download the geo files from GitHub. Trying again every minute.')
 					: E('span', { 'class': 'spinning' }, _('Downloading the geo files from GitHub after a reboot (about 28 MB)…')),
@@ -837,7 +837,7 @@ return view.extend({
 			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' + (state ? ' bad' : '') }), state || _('Disconnected'),
 				E('span', { 'class': 'gg-state-sep' }, '·'), country(this.busyProfile || st.profile_used, true) ]));
 			main.push(E('p', { 'class': 'gg-meta' }, (updating || this.busy == 'update')
-				? E('span', { 'class': 'spinning' }, _('Updating the list of countries…'))
+				? E('span', { 'class': 'spinning' }, _('Updating the subscription…'))
 				: state ? '' : _('Your home network is using the regular internet. Start connects to the selected country right away.')));
 		}
 
@@ -910,8 +910,8 @@ return view.extend({
 		var body = [
 			E('div', { 'class': 'gg-card-head' }, [
 				E('div', { 'class': 'gg-card-main' }, main),
-				E('a', { 'class': 'gg-gear', 'href': L.url('admin/services/gatygo/advanced'), 'title': _('Advanced: settings, nodes, log'),
-					'aria-label': _('Advanced: settings, nodes, log'), 'data-key': 'gear' }, icon('gear'))
+				E('a', { 'class': 'gg-gear', 'href': L.url('admin/services/gatygo/advanced'), 'title': _('Advanced: settings, my rules, log'),
+					'aria-label': _('Advanced: settings, my rules, log'), 'data-key': 'gear' }, icon('gear'))
 			]),
 			this.renderUpgrade(up, dis),
 			problem ? this.renderAlert(problem, dis) : '',
