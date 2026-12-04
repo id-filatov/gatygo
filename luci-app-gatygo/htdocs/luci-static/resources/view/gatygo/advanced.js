@@ -539,11 +539,13 @@ return view.extend({
 		d.addremove = true;
 		d.nodescriptions = true;
 
+		// a name and an address as text, in an array: E() puts a string as HTML (a name from a lease,
+		// an address edited by hand)
 		var label = function(name, mac, ip) {
 			return [
-				name ? E('span', { 'class': 'gg-dev-n' }, name) : E('span', { 'class': 'gg-dev-n gg-noname' }, _('no name')),
+				name ? E('span', { 'class': 'gg-dev-n' }, [ name ]) : E('span', { 'class': 'gg-dev-n gg-noname' }, _('no name')),
 				privateMac(mac) ? E('span', { 'class': 'gg-tag' }, _('private MAC')) : '',
-				E('span', { 'class': 'gg-dev-sub' }, [ ip, mac ].filter(Boolean).join(' · '))
+				E('span', { 'class': 'gg-dev-sub' }, [ [ ip, mac ].filter(Boolean).join(' · ') ])
 			];
 		};
 
