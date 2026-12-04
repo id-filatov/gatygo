@@ -24,6 +24,7 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-gone     /json 404, the link itself 403
   GET /sub-expired  404 to "gatygo/...", 403 to the rest (and to /json): an expired subscription
   GET /sub-dropown  drops the connection to "gatygo/...", the rest like /sub
+  GET /sub-probeok  base64 to "gatygo/...", 403 to the rest (and to /json)
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
@@ -91,7 +92,7 @@ VARIANTS = {
 }
 
 SUBS = ("/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
-        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown",
+        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown", "/sub-probeok",
         "/sub-alwayshwid", "/sub-alwayshwid-strict")
 
 def answer(path, ua, json_path):
@@ -106,6 +107,8 @@ def answer(path, ua, json_path):
         return 404 if ua.startswith("gatygo/") and not json_path else 403
     if path == "/sub-dropown" and ua.startswith("gatygo/"):
         return "drop"
+    if path == "/sub-probeok":
+        return False if ua.startswith("gatygo/") and not json_path else 403
     if path in ("/sub-closed", "/sub-own", "/sub-refuse", "/sub-never") and json_path:
         return 403
     if path == "/sub-closed":

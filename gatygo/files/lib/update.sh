@@ -152,7 +152,8 @@ _gatygo_reload() {
 # DIR/headers.env. The addresses: the link, then the spares kept for it (lib/suburl.sh). On each,
 # the ways of asking (lib/fetch.sh): gatygo's own name, SAVED_WAY, the rest. An answer is one of:
 #   no 200 to gatygo's name            not a failure of the address (a server may refuse or drop
-#                                      a name it does not know): the next way
+#                                      a name it does not know): the next way; nor is its 200
+#                                      without Xray JSON an answer of the address (below)
 #   none (curl failed)                 the address is down: the next address; to mixed-json after
 #                                      the address answered 200, only its /json is: the next way
 #   not 200, to mixed-json             the server has no /json: the next way
@@ -208,7 +209,7 @@ _gatygo_sub_download() {
                 [ "$_gatygo_answered" = 0 ] || return 3
                 break
             fi
-            _gatygo_answered=1
+            [ "$_gatygo_probe" = 1 ] || _gatygo_answered=1
             gatygo_parse_headers "$3/hdr" > "$3/headers.env"
             [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || return 2
             if gatygo_sub_validate "$3/body" 2>/dev/null; then

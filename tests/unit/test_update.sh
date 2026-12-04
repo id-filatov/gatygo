@@ -549,6 +549,16 @@ uci set gatygo.main.sub_url=$M/sub-dropown; rm -f "$GATYGO_STATE/sub-way.env"
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "gatygo's name dropped: the update goes on"
 assert_eq "/sub-dropown gatygo/dev;/sub-dropown $MX|mixed" "$(_asked)|$(_way)" "and the mixed name gets it"
 
+# a 200 to gatygo's name is no answer of the address: a refusal of the main request is the
+# link's failure (fetch_failed with its status), and the spares are still tried
+uci set gatygo.main.sub_url=$M/sub-probeok; rm -f "$GATYGO_STATE/sub-way.env" "$GATYGO_STATE/sub-urls.env"
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "gatygo's name answered, the main request refused"
+assert_eq "fetch_failed" "$(_last CODE)" "CODE=fetch_failed, not not_recognised"
+case $(_last MESSAGE) in *"HTTP 403"*) _t_ok ;; *) _t_bad "the message has the main request's status: $(_last MESSAGE)" ;; esac
+printf "GATYGO_URLS_FOR='$M/sub-probeok'\nGATYGO_URLS_FALLBACK='$M/sub'\nGATYGO_URLS_PREVIOUS=''\nGATYGO_URLS_MOVED=''\n" > "$GATYGO_STATE/sub-urls.env"
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the same, with a spare: the spare gives it"
+rm -f "$GATYGO_STATE/sub-urls.env"
+
 # a saved way that gets a refusal is forgotten: no other name after it in this update, the next one starts over
 uci set gatygo.main.sub_url=$M/sub-picky
 printf "GATYGO_WAY='v2rayn'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub-picky" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
