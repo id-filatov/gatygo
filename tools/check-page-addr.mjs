@@ -66,5 +66,32 @@ if (normMac) {
 	for (const b of mbad.filter((b) => b.trim() === b)) check(null, normMac(b), `not a MAC: '${b}'`);
 }
 
+// what Add saves for a device chosen in the list or a MAC or an address typed (deviceRec)
+const fn = (name) => {
+	const i = js.indexOf(`function ${name}(`);
+	return i < 0 ? '' : js.slice(i, js.indexOf('\n}', i) + 2) + '\n';
+};
+const rstart = js.indexOf('function deviceRec(');
+if (rstart < 0) check('deviceRec in advanced.js', 'not found', 'deviceRec is defined');
+else {
+	const deviceRec = new Function(['normAddr', 'normMac', 'deviceIp', 'deviceKey', 'deviceRec'].map(fn).join('') + 'return deviceRec;')();
+	const devices = [
+		{ mac: '8c:79:f5:1a:22:0b', ip: '192.168.1.140', name: 'Samsung-TV', shared: false },
+		{ mac: '00:11:22:33:44:55', ip: '192.168.1.30', name: '', shared: true },
+		{ mac: '00:11:22:33:44:55', ip: '192.168.1.31', name: 'tv-behind-repeater', shared: true, lease_mac: '00:aa:00:00:00:31' },
+	];
+	const rec = (v) => JSON.stringify(deviceRec(v, devices));
+	for (const [v, want, what] of [
+		['8c:79:f5:1a:22:0b', { mac: '8c:79:f5:1a:22:0b', ip: '192.168.1.140', name: 'Samsung-TV' }, 'chosen: by its MAC'],
+		['192.168.1.31', { ip: '192.168.1.31', name: 'tv-behind-repeater' }, 'chosen behind a repeater: by its address'],
+		['8C-79-F5-1A-22-0B', { mac: '8c:79:f5:1a:22:0b', ip: '192.168.1.140', name: 'Samsung-TV' }, 'a MAC typed: the router\'s name for it'],
+		['192.168.1.140', { mac: '8c:79:f5:1a:22:0b', ip: '192.168.1.140', name: 'Samsung-TV' }, 'an address typed of a device known: by its MAC'],
+		['00:AA:00:00:00:31', { ip: '192.168.1.31', name: 'tv-behind-repeater' }, 'a MAC typed of a device behind a repeater: by the address of its lease'],
+		['aa-bb-cc-00-11-22', { mac: 'aa:bb:cc:00:11:22' }, 'a MAC typed the router does not know'],
+		['192.168.1.99', { ip: '192.168.1.99' }, 'an address typed the router does not know'],
+	]) check(JSON.stringify(want), rec(v), `add: ${what}`);
+	check('null', rec('3c:22'), 'add: neither a MAC nor an address');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

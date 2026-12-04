@@ -60,16 +60,17 @@ gatygo_devices_direct() {
 }
 
 # gatygo_devices_json — the devices the router knows, for the page to choose from:
-# {devices: [{mac, ip, name, online, private, shared}]}. From dnsmasq's leases, the static leases
-# (dhcp host sections: their name comes first) and the neighbour table of the LAN interfaces
-# (online: a complete or permanent entry there). Not the router's own MACs, nothing past the WAN,
-# IPv4 only. The neighbour table says which MAC an address really comes from. A MAC with several
-# addresses one of which is leased to another MAC stands for several devices (a repeater that puts
-# its own MAC on the devices behind it): one entry per address, named by the lease of that address
-# (shared: a rule for it goes by the address); a lease whose address the table holds under another
-# MAC is left out (its MAC never reaches the router). Several addresses and no such lease is one
-# device whose old address the table still holds: one entry, by its lease. Sorted by name, the
-# nameless last, then by address.
+# {devices: [{mac, ip, name, online, private, shared[, lease_mac]}]}. From dnsmasq's leases, the
+# static leases (dhcp host sections: their name comes first) and the neighbour table of the LAN
+# interfaces (online: a complete or permanent entry there). Not the router's own MACs, nothing past
+# the WAN, IPv4 only. The neighbour table says which MAC an address really comes from. A MAC with
+# several addresses one of which is leased to another MAC stands for several devices (a repeater
+# that puts its own MAC on the devices behind it): one entry per address, named by the lease of
+# that address (shared: a rule for it goes by the address; lease_mac: the MAC of that lease, the
+# device's own, when there is one); a lease whose address the table holds under another MAC is left
+# out (its MAC never reaches the router). Several addresses and no such lease is one device whose
+# old address the table still holds: one entry, by its lease. Sorted by name, the nameless last,
+# then by address.
 gatygo_devices_json() {
     _gatygo_lf=$(uci -q get 'dhcp.@dnsmasq[0].leasefile' 2>/dev/null)
     _gatygo_own=$(cat "$GATYGO_SYSROOT"/sys/class/net/*/address 2>/dev/null | tr 'ABCDEF' 'abcdef' | tr '\n' ' ')
@@ -108,7 +109,7 @@ gatygo_devices_json() {
                             if (amac[j] == m && (aip[j] in lmac) && lmac[aip[j]] != m) sh[m] = 1
                 }
                 if (sh[m]) {
-                    printf "%s\t%s\t%s\t1\t%d\t1\n", m, a, (a in byip) ? byip[a] : "-", priv(m)
+                    printf "%s\t%s\t%s\t1\t%d\t1\t%s\n", m, a, (a in byip) ? byip[a] : "-", priv(m), (a in lmac) ? lmac[a] : "-"
                     done[m] = 1
                     continue
                 }
@@ -129,7 +130,8 @@ gatygo_devices_json() {
             }
         }' | jq -Rnc '[inputs | split("\t")
             | { mac: .[0], ip: (if .[1] == "-" then "" else .[1] end), name: (if .[2] == "-" then "" else .[2] end),
-                online: (.[3] == "1"), private: (.[4] == "1"), shared: (.[5] == "1") }]
+                online: (.[3] == "1"), private: (.[4] == "1"), shared: (.[5] == "1") }
+              + (if (.[6] // "-") == "-" then {} else { lease_mac: .[6] } end)]
         | sort_by([(.name == ""), (.name | ascii_downcase), (if .ip == "" then [] else .ip | split(".") | map(tonumber) end)])
         | { devices: . }'
 }

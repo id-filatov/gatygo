@@ -83,6 +83,9 @@ assert_eq '[{"ip":"192.168.1.30","name":"","online":true,"shared":true},{"ip":"1
     "$(_q '[.devices[] | select(.mac == "00:11:22:33:44:55") | {ip, name, online, shared}] | sort_by(.ip)')" \
     "one MAC with two addresses (a repeater): one entry per address, named by the lease of that address"
 assert_eq '[]' "$(_q '[.devices[] | select(.mac == "00:aa:00:00:00:31")]')" "a lease whose address the neighbour table holds under another MAC: that MAC never reaches the router"
+assert_eq '[{"ip":"192.168.1.30","lease_mac":null},{"ip":"192.168.1.31","lease_mac":"00:aa:00:00:00:31"}]' \
+    "$(_q '[.devices[] | select(.mac == "00:11:22:33:44:55") | {ip, lease_mac}] | sort_by(.ip)')" \
+    "behind a repeater: the MAC of the lease of the address, the device's own (typed, it goes by the address)"
 assert_eq '[{"ip":"192.168.1.71","name":"phone-c","online":true,"shared":false}]' \
     "$(_q '[.devices[] | select(.mac == "00:22:33:44:55:66") | {ip, name, online, shared}]')" \
     "two addresses of one MAC and no lease of another MAC among them (the old one still in the table): one device, by its lease"

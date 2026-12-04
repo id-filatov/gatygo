@@ -248,6 +248,31 @@ function deviceIp(s) {
 // a MAC its device set itself (a phone's private Wi-Fi address): it may change
 function privateMac(m) { return /^.[2367abef]/.test(m || ''); }
 
+// a device in the list of the ones the router knows: by its MAC, or by its address when its MAC
+// stands for several devices (a repeater)
+function deviceKey(dv) { return dv.shared ? dv.ip : dv.mac; }
+
+// what Add saves for V, a device's key in the list or a MAC or an address typed, of DEVICES the
+// router knows: {mac, ip, name} to go by the MAC, {ip, name} by the address; null when V is
+// neither. A typed address of a device the router knows goes by its MAC, with the router's name; a
+// typed MAC that never reaches the router (a device behind a repeater, by its lease: lease_mac of
+// lib/devices.sh) by the address of that lease.
+function deviceRec(v, devices) {
+	var dv = devices.filter(function(x) { return deviceKey(x) == v; })[0], mac, ip;
+	var known = function(f) { return devices.filter(function(x) { return !x.shared && f(x); })[0]; };
+	if (dv) return dv.shared ? { ip: dv.ip, name: dv.name } : { mac: dv.mac, ip: dv.ip, name: dv.name };
+	if ((mac = normMac(v))) {
+		if ((dv = known(function(x) { return x.mac == mac; }))) return { mac: mac, ip: dv.ip, name: dv.name };
+		dv = devices.filter(function(x) { return x.shared && x.lease_mac == mac; })[0];
+		return dv ? { ip: dv.ip, name: dv.name } : { mac: mac };
+	}
+	if ((ip = deviceIp(v))) {
+		dv = known(function(x) { return x.ip == ip; });
+		return dv ? { mac: dv.mac, ip: ip, name: dv.name } : { ip: ip };
+	}
+	return null;
+}
+
 // what is typed in the rules row or the check: {ip} for an address or subnet, else {domain}; null
 // when it is neither
 function normEntry(s) {
@@ -560,10 +585,9 @@ return view.extend({
 			var has = function(mac, ip) {
 				return listed.some(function(x) { return (mac && normMac(x.mac) == mac) || (ip && deviceIp(x.ip) == ip); });
 			};
-			var keyOf = function(dv) { return dv.shared ? dv.ip : dv.mac; };
 			var choices = {}, keys = [];
 			devices.forEach(function(dv) {
-				var k = keyOf(dv);
+				var k = deviceKey(dv);
 				if (!k || choices[k] || has(dv.mac, dv.ip)) return;
 				choices[k] = E('span', {}, label(dv.name, dv.mac, dv.ip));
 				keys.push(k);
@@ -572,13 +596,7 @@ return view.extend({
 				select_placeholder: _('choose a device or enter a MAC or IP'), custom_placeholder: _('Not listed? Enter its MAC or IP') });
 			var err = E('div', { 'class': 'gg-err' });
 			var add = function() {
-				var v = String(combo.getValue() || '').trim(), rec = null, mac, ip;
-				var dv = devices.filter(function(x) { return keyOf(x) == v; })[0];
-				// the router's own name for it; a typed address of a device it knows goes by its MAC
-				var known = function(f) { return devices.filter(function(x) { return !x.shared && f(x); })[0]; };
-				if (dv) rec = dv.shared ? { ip: dv.ip, name: dv.name } : { mac: dv.mac, ip: dv.ip, name: dv.name };
-				else if ((mac = normMac(v))) { dv = known(function(x) { return x.mac == mac; }); rec = { mac: mac, ip: dv && dv.ip, name: dv && dv.name }; }
-				else if ((ip = deviceIp(v))) { dv = known(function(x) { return x.ip == ip; }); rec = dv ? { mac: dv.mac, ip: ip, name: dv.name } : { ip: ip }; }
+				var rec = deviceRec(String(combo.getValue() || '').trim(), devices);
 				if (!rec) return dom.content(err, _('A device’s MAC or IP address is needed, for example 3c:22:fb:90:11:ae or 192.168.1.60'));
 				if (has(rec.mac, rec.ip)) return dom.content(err, _('This device is already listed'));
 				var sid = uci.add('gatygo', 'device');
