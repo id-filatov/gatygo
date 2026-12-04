@@ -71,7 +71,7 @@ var CSS = [
 	// a flag is a switch: the real checkbox stays, unseen, over its label, which draws the switch
 	'.gg-pane .cbi-checkbox { position:relative; display:inline-block; width:38px; height:22px; margin-top:6px; }',
 	'.gg-pane .cbi-checkbox input[type="checkbox"] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; z-index:1; }',
-	'.gg-pane .cbi-checkbox label { position:absolute; inset:0; margin:0; padding:0; border-radius:11px; background:hsl(0 0% 78%); transition:background-color 150ms var(--gg-ease); }',
+	'.gg-pane .cbi-checkbox label { position:absolute; inset:0; margin:0; padding:0; border-radius:11px; background:var(--gg-off); transition:background-color 150ms var(--gg-ease); }',
 	'.gg-pane .cbi-checkbox label::before { display:none; }',
 	'.gg-pane .cbi-checkbox label::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / .25); transition:left 150ms var(--gg-ease); }',
 	'.gg-pane .cbi-checkbox input:checked + label { background:var(--gg-accent); }',
@@ -80,6 +80,7 @@ var CSS = [
 	'.gg-pane .cbi-checkbox input:disabled + label { opacity:.5; }',
 	'@media (prefers-reduced-motion:reduce) { .gg-adv *, .gg-adv *::after { transition-duration:0ms !important; } }',
 	'.gg-muted { color:var(--gg-ink-2); }',
+	'.gg-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }',
 	// the main page's Update button, as a link to its confirmation
 	'.gg-upgrade { display:inline-flex; align-items:center; gap:6px; height:26px; margin:0 0 0 8px; padding:0 10px; border:1px solid var(--gg-warn-line); border-radius:6px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:12px; font-weight:600; line-height:1; white-space:nowrap; vertical-align:middle; text-decoration:none; }',
 	'.gg-upgrade:hover { color:var(--gg-warn-ink); text-decoration:none; }',
@@ -92,15 +93,15 @@ var CSS = [
 	'.gg-url-row input { width:100%; font-family:monospace; }',
 	// the log: a filter and the buttons, then a line per row: when, who (gatygo marked), how bad, what
 	'.gg-logbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px; } .gg-logbar .gg-seg { margin-right:auto; }',
-	'.gg-log { max-height:32em; overflow:auto; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); font:12px/1.55 monospace; }',
-	'.gg-ll { display:grid; grid-template-columns:64px 52px 58px minmax(0,1fr); gap:0 10px; padding:5px 12px; border-top:1px solid var(--gg-line-2); }',
+	'.gg-log { max-height:32em; overflow:auto; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'.gg-ll { display:grid; grid-template-columns:64px 52px 58px minmax(0,1fr); gap:0 10px; padding:5px 12px; border-top:1px solid var(--gg-line-2); font:12px/1.55 monospace; }',
 	'.gg-ll:first-child { border-top:0; }',
 	'.gg-ll-t, .gg-ll-s, .gg-ll-l { color:var(--gg-ink-3); } .gg-ll-s.is-g { color:var(--gg-accent-ink); font-weight:600; }',
 	'.gg-ll-m { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }',
 	'.gg-ll.is-warn .gg-ll-l { color:var(--gg-warn-ink); font-weight:600; }',
 	'.gg-ll.is-error { background:var(--gg-bad-tint); } .gg-ll.is-error .gg-ll-l, .gg-ll.is-error .gg-ll-m { color:var(--gg-bad-ink); } .gg-ll.is-error .gg-ll-l { font-weight:600; }',
 	'.gg-ll.is-debug .gg-ll-m { color:var(--gg-ink-3); }',
-	'.gg-log > .gg-empty { margin:0; padding:10px 12px; font:13px/1.5 inherit; font-family:inherit; }',
+	'.gg-log > .gg-empty { margin:0; padding:10px 12px; font-size:13px; line-height:1.5; }',
 	// a few words to choose from as one row of buttons (the direction of a rule, the log's filter)
 	'.gg-seg { display:inline-flex; flex:none; gap:2px; padding:3px; border-radius:8px; background:var(--gg-line-2); }',
 	'.gg-adv .gg-seg-b { margin:0; padding:4px 11px; border:0; border-radius:6px; background:none; color:var(--gg-ink-2); font:inherit; font-size:12.5px; line-height:1.5; white-space:nowrap; cursor:pointer; }',
@@ -125,7 +126,7 @@ var CSS = [
 	'#cbi-gatygo-rule .td.cbi-section-actions { grid-area:x; }',
 	'#cbi-gatygo-rule .tr.gg-grp { display:block; margin:8px 0 0; padding:0; border:0; background:none; }',
 	'#cbi-gatygo-rule .tr.gg-grp > .td { display:block; padding:0 0 0 2px; border:0; font-size:13px; font-weight:600; color:var(--gg-ink-2); }',
-	'#cbi-gatygo-rule .tr.placeholder, #cbi-gatygo-rule .tr.placeholder > .td { display:block; padding:6px 2px; border:0; background:none; text-align:left; }',
+	'#cbi-gatygo-rule .tr.placeholder, #cbi-gatygo-rule .tr.placeholder > .td { display:block; position:static; height:auto; padding:6px 2px; border:0; background:none; text-align:left; line-height:1.5; }',
 	'.gg-empty { font-style:normal; color:var(--gg-ink-3); }',
 	'.gg-rule-d { font-size:14px; } .gg-rule-d.is-ip { font-family:monospace; }',
 	'.gg-adv .gg-rule-x { display:grid; place-items:center; width:32px; min-width:0; height:32px; margin:0; padding:0; line-height:1; font-size:15px; }',
@@ -145,7 +146,7 @@ var CSS = [
 	'#cbi-gatygo-device .td[data-name="_device"] { grid-area:dev; min-width:0; line-height:1.35; }',
 	'#cbi-gatygo-device .td[data-name="_now"] { grid-area:now; }',
 	'#cbi-gatygo-device .td.cbi-section-actions { grid-area:x; }',
-	'#cbi-gatygo-device .tr.placeholder, #cbi-gatygo-device .tr.placeholder > .td { display:block; padding:6px 2px; border:0; background:none; text-align:left; }',
+	'#cbi-gatygo-device .tr.placeholder, #cbi-gatygo-device .tr.placeholder > .td { display:block; position:static; height:auto; padding:6px 2px; border:0; background:none; text-align:left; line-height:1.5; }',
 	'.gg-dev-n { font-size:14px; font-weight:600; } .gg-noname { color:var(--gg-ink-3); font-weight:400; }',
 	'.gg-dev-sub { margin-left:.5em; font-family:monospace; font-size:11.5px; color:var(--gg-ink-3); white-space:nowrap; }',
 	'#cbi-gatygo-device .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; overflow-wrap:anywhere; }',
@@ -674,7 +675,7 @@ return view.extend({
 			return el;
 		};
 
-		o = s.option(form.DummyValue, 'domain', _('Domain or address'));
+		o = s.option(form.DummyValue, 'domain', _('Site or address'));
 		o.textvalue = function(sid) {
 			var d = uci.get('gatygo', sid, 'domain');
 			return E('span', { 'class': 'gg-rule-d' + (d ? '' : ' is-ip') }, [ d || uci.get('gatygo', sid, 'ip') || '' ]);
@@ -686,6 +687,13 @@ return view.extend({
 		o.value('direct', _('direct'));
 		o.value('block', _('block'));
 		o.default = 'proxy';
+		// the row's direction says whose it is to a screen reader (the column's heading is not shown)
+		o.renderWidget = function(section_id) {
+			var w = form.ListValue.prototype.renderWidget.apply(this, arguments);
+			var sel = (w && w.tagName == 'SELECT') ? w : (w && w.querySelector ? w.querySelector('select') : null);
+			if (sel) sel.setAttribute('aria-label', _('Where %s goes').format(uci.get('gatygo', section_id, 'domain') || uci.get('gatygo', section_id, 'ip') || ''));
+			return w;
+		};
 		// a block section has no direction option: its type is the direction
 		o.load = function(sid) {
 			return isBlock(sid) ? 'block' : form.ListValue.prototype.load.apply(this, arguments);
@@ -711,7 +719,7 @@ return view.extend({
 			if (v != 'block') uci.set('gatygo', nsid, 'to', v);
 			uci.remove('gatygo', sid);
 		};
-		// a row added from the row below has no widget yet when the form is parsed: keep its value
+		// a row added from the add bar has no widget yet when the form is parsed: keep its value
 		o.retain = true;
 		// a direction not saved yet: the status shown is of the other one
 		o.onchange = function(ev, sid) {
@@ -719,7 +727,7 @@ return view.extend({
 			if (el) self.paintStatus(el, sid, true);
 		};
 
-		// the title goes in as HTML: the country's name is the subscription's, not ours
+		// the rule's state in the current country, under the site (the country is in the section's line)
 		o = s.option(form.DummyValue, '_status', '');
 		o.textvalue = function(sid) {
 			var el = E('span', { 'data-gg-rule': sid });
@@ -728,12 +736,13 @@ return view.extend({
 		};
 
 		s.renderRowActions = function(sid) {
+			var d = uci.get('gatygo', sid, 'domain') || uci.get('gatygo', sid, 'ip') || '';
 			return E('td', { 'class': 'td cbi-section-table-cell nowrap cbi-section-actions' }, E('div', {},
-				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete'),
+				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete %s').format(d),
 					'click': ui.createHandlerFn(this, 'handleRemove', sid) }, '×')));
 		};
 
-		// a row under the table: the domain or address, the direction, Add (GridSection's own Add opens a modal)
+		// the add bar, put on top of the list: the site or address, the direction, Add (GridSection's own Add opens a modal)
 		s.renderSectionAdd = function() {
 			var map = this.map;
 			var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': _('site or address, for example youtube.com'), 'aria-label': _('Site or address') });
@@ -750,7 +759,11 @@ return view.extend({
 				var sid = uci.add('gatygo', dir.value() == 'block' ? 'block' : 'rule');
 				uci.set('gatygo', sid, e.ip ? 'ip' : 'domain', e.ip || e.domain);
 				if (dir.value() != 'block') uci.set('gatygo', sid, 'to', dir.value());
-				return map.save(null, true).then(function() { self.refreshSide(); });
+				return map.save(null, true).then(function() {
+					self.refreshSide();
+					var again = document.querySelector('#cbi-gatygo-rule .gg-rules-add input');
+					if (again) again.focus();
+				});
 			};
 			input.addEventListener('keydown', function(ev) { if (ev.key == 'Enter') { ev.preventDefault(); add(); } });
 			return E('div', { 'class': 'cbi-section-create gg-rules-add' }, [
@@ -814,13 +827,15 @@ return view.extend({
 		};
 
 		d.renderRowActions = function(sid) {
+			var x = uci.get('gatygo', sid) || {}, live = self.deviceOf(sid) || {};
+			var who = x.name || live.name || normMac(x.mac) || deviceIp(x.ip) || x.mac || x.ip || '';
 			return E('td', { 'class': 'td cbi-section-table-cell nowrap cbi-section-actions' }, E('div', {},
-				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete'),
+				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete %s').format(who),
 					'click': ui.createHandlerFn(this, 'handleRemove', sid) }, '×')));
 		};
 
-		// a row under the table: the devices the router knows and none listed yet, or a MAC or an
-		// address typed in the list's own field; then Add
+		// the add bar, put on top of the list: the devices the router knows and none listed yet, or a
+		// MAC or an address typed in the list's own field; then Add
 		d.renderSectionAdd = function() {
 			var map = this.map, devices = self.devices || [];
 			var listed = uci.sections('gatygo', 'device');
@@ -845,7 +860,11 @@ return view.extend({
 				var sid = uci.add('gatygo', 'device');
 				if (rec.mac) uci.set('gatygo', sid, 'mac', rec.mac); else uci.set('gatygo', sid, 'ip', rec.ip);
 				if (rec.name) uci.set('gatygo', sid, 'name', rec.name);
-				return map.save(null, true).then(function() { self.refreshSide(); });
+				return map.save(null, true).then(function() {
+					self.refreshSide();
+					var again = document.querySelector('#cbi-gatygo-device .gg-dev-add .cbi-dropdown');
+					if (again) again.focus();
+				});
 			};
 			return E('div', { 'class': 'cbi-section-create gg-rules-add gg-dev-add' }, [
 				combo.render(), E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
@@ -855,7 +874,7 @@ return view.extend({
 	},
 
 	renderCheck: function() {
-		var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': 'example.com', 'aria-label': _('Domain or address') });
+		var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': 'example.com', 'aria-label': _('Site or address') });
 		var res = E('div', { 'class': 'gg-check-res' });
 		var check = function() {
 			var e = normEntry(input.value);
@@ -920,12 +939,14 @@ return view.extend({
 		var btn = ev.currentTarget, ta = E('textarea', { 'readonly': '', 'style': 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0' });
 		ta.value = this.shownLog().join('\n');
 		document.body.appendChild(ta);
+		ta.focus();
 		ta.select();
+		ta.setSelectionRange(0, ta.value.length);
 		var ok = false;
 		try { ok = document.execCommand('copy'); } catch (e) {}
 		document.body.removeChild(ta);
-		if (!ok) return;
-		btn.textContent = _('Copied');
+		btn.focus();
+		btn.textContent = ok ? _('Copied') : _('Could not copy');
 		window.setTimeout(function() { btn.textContent = _('Copy'); }, 2000);
 	},
 
@@ -1091,8 +1112,8 @@ return view.extend({
 
 	// the save bar of a section: HINT on the left; Reset, then Save & Apply as LuCI's own button
 	// does it ('0': applied with the rollback when the router stops answering)
-	saveBar: function(hint) {
-		var ro = !this.haveUci || null;
+	saveBar: function(hint, readonly) {
+		var ro = readonly ? true : null;
 		return E('div', { 'class': 'gg-savebar' }, [
 			E('div', { 'class': 'gg-savebar-err', 'role': 'alert' }),
 			E('span', { 'class': 'gg-savebar-hint' }, [ hint || '' ]),
@@ -1148,6 +1169,8 @@ return view.extend({
 			else this.rows[k].removeAttribute('aria-current');
 		}, this);
 		try { window.sessionStorage.setItem('gatygo-advanced-section', key); } catch (e) {}
+		// drawn while hidden, the log could not scroll to its latest lines
+		if (key == 'log' && this.logBox) this.logBox.scrollTop = this.logBox.scrollHeight;
 		this.listOpen = false;
 		this.paintFold();
 	},
@@ -1170,7 +1193,6 @@ return view.extend({
 
 	render: function(data) {
 		var st = data[0], haveUci = (data[1] !== null), self = this;
-		this.haveUci = haveUci;
 		this.status = st;
 		this.rules = data[2];
 		this.devices = Array.isArray(data[3]) ? data[3] : [];
@@ -1186,7 +1208,7 @@ return view.extend({
 			log: [ 'log', _('Log'), _('what happened') ],
 			advanced: [ 'tune', _('For experienced users'), _('IPv6, limits, DNS, log') ]
 		};
-		var list = this.list = E('nav', { 'class': 'gg-list' }), main = E('div', { 'class': 'gg-main' });
+		var list = this.list = E('nav', { 'class': 'gg-list', 'aria-label': _('Sections') }), main = E('div', { 'class': 'gg-main' });
 		var more = N_(SECTION_KEYS.length - 1, '%d more section', '%d more sections').format(SECTION_KEYS.length - 1);
 		// a phone's layout (the main page's breakpoint): the list folds to the section shown
 		this.narrow = window.matchMedia('(max-width: 860px)');
@@ -1227,7 +1249,7 @@ return view.extend({
 			]),
 			main
 		]);
-		var page = E('div', { 'class': 'gg-adv' }, [ E('style', {}, CSS), card ]);
+		var page = E('div', { 'class': 'gg-adv' }, [ E('style', {}, CSS), E('h2', { 'class': 'gg-sr' }, 'gatygo'), card ]);
 
 		return Promise.all([
 			haveUci ? this.renderSettings(st) : null,
@@ -1254,9 +1276,12 @@ return view.extend({
 					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')) ]),
 				self.logBox ], _('Last 200 xray and gatygo lines of the system log'));
 			var hint = haveUci ? self.settingsHint() : '';
+			// read-only as LuCI's own footer would be: every form read-only (an account that may only read)
+			var forms = Array.prototype.map.call(page.querySelectorAll('.cbi-map'), function(el) { return dom.findClassInstance(el); }).filter(Boolean);
+			var ro = forms.length ? forms.every(function(m) { return m.readonly; }) : true;
 			SECTION_KEYS.forEach(function(k) {
 				if (k != 'log') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
-					: k == 'devices' ? _('Changes start working once saved.') : hint));
+					: k == 'devices' ? _('Changes start working once saved.') : hint, ro));
 			});
 			self.refreshSide();
 			var saved = null;

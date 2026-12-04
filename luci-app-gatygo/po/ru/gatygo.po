@@ -158,8 +158,8 @@ msgid "Sites"
 msgstr "Сайты"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Domain or address"
-msgstr "Домен или адрес"
+msgid "Site or address"
+msgstr "Сайт или адрес"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Route"
@@ -170,12 +170,16 @@ msgid "block"
 msgstr "блокировать"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "site or address, for example youtube.com"
-msgstr "сайт или адрес, например youtube.com"
+msgid "Where %s goes"
+msgstr "Куда идёт %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Site or address"
-msgstr "Сайт или адрес"
+msgid "Delete %s"
+msgstr "Удалить %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "site or address, for example youtube.com"
+msgstr "сайт или адрес, например youtube.com"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "A site or an address is needed, for example youtube.com or 203.0.113.0/24"
@@ -279,6 +283,10 @@ msgstr "Журнал пуст."
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Copied"
 msgstr "Скопировано"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Could not copy"
+msgstr "Не удалось скопировать"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Copy"
@@ -471,6 +479,10 @@ msgstr "Для опытных"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "IPv6, limits, DNS, log"
 msgstr "IPv6, лимиты, DNS, журнал"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Sections"
+msgstr "Разделы"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "%d more section"
