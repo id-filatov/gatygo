@@ -32,7 +32,7 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
   rule; the page shows what each one does in the current country. Block works while the VPN is on.
 - An address rule works where no site name is seen (Telegram, calls, games); for sites, use the
   domain. gatygo does not take IPv6 or the local network; a rule's status says so.
-- Devices that go direct (Advanced → My rules): chosen from the devices the router knows, or by
+- Devices that go direct (Advanced → Devices): chosen from the devices the router knows, or by
   MAC or IP. Their traffic and DNS go around the VPN, as without gatygo.
 - Connection caps against OOM.
 

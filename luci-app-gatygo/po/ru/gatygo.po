@@ -262,17 +262,6 @@ msgid "Where will a site go?"
 msgstr "Куда пойдёт сайт?"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Last 200 xray and gatygo lines of the system log"
-msgstr "Последние 200 строк xray и gatygo из системного журнала"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "%d error"
-msgid_plural "%d errors"
-msgstr[0] "%d ошибка"
-msgstr[1] "%d ошибки"
-msgstr[2] "%d ошибок"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "No warnings or errors."
 msgstr "Предупреждений и ошибок нет."
 
@@ -445,10 +434,6 @@ msgid "link, updates"
 msgstr "ссылка, обновления"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "If the VPN stops"
-msgstr "Если VPN остановится"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "My rules"
 msgstr "Мои правила"
 
@@ -457,8 +442,8 @@ msgid "sites around the VPN or through it"
 msgstr "сайты мимо VPN или через него"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Devices going direct"
-msgstr "Устройства напрямую"
+msgid "Devices"
+msgstr "Устройства"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "go around the VPN"
@@ -477,8 +462,8 @@ msgid "For experienced users"
 msgstr "Для опытных"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "IPv6, limits, DNS, log"
-msgstr "IPv6, лимиты, DNS, журнал"
+msgid "VPN stop, IPv6, limits, DNS"
+msgstr "остановка VPN, IPv6, лимиты, DNS"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Sections"
@@ -542,6 +527,10 @@ msgstr "Только проблемы"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Refresh"
 msgstr "Обновить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Last 200 xray and gatygo lines of the system log"
+msgstr "Последние 200 строк xray и gatygo из системного журнала"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "New rules start working once saved."

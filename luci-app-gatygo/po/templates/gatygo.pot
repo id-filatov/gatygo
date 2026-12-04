@@ -257,16 +257,6 @@ msgid "Where will a site go?"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Last 200 xray and gatygo lines of the system log"
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "%d error"
-msgid_plural "%d errors"
-msgstr[0] ""
-msgstr[1] ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "No warnings or errors."
 msgstr ""
 
@@ -439,10 +429,6 @@ msgid "link, updates"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "If the VPN stops"
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "My rules"
 msgstr ""
 
@@ -451,7 +437,7 @@ msgid "sites around the VPN or through it"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Devices going direct"
+msgid "Devices"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
@@ -471,7 +457,7 @@ msgid "For experienced users"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "IPv6, limits, DNS, log"
+msgid "VPN stop, IPv6, limits, DNS"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
@@ -534,6 +520,10 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Refresh"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Last 200 xray and gatygo lines of the system log"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js

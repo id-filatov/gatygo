@@ -46,7 +46,7 @@ var CSS = [
 	'.gg-row-text { display:flex; flex-direction:column; gap:1px; flex:1 1 0; min-width:0; }',
 	'.gg-row-name { font-size:14px; } .gg-row.is-on .gg-row-name { font-weight:600; }',
 	'.gg-row-desc { font-size:12px; color:var(--gg-ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
-	'.gg-row-n { flex:none; font-size:12px; color:var(--gg-ink-3); } .gg-row-n.is-bad { color:var(--gg-bad-ink); font-weight:600; }',
+	'.gg-row-n { flex:none; font-size:12px; color:var(--gg-ink-3); }',
 	'.gg-row-more, .gg-row-chev { display:none; } .gg-row-chev { flex:none; color:var(--gg-ink-3); }',
 	'.gg-side-foot { margin-top:auto; padding:9px 16px 10px; border-top:1px solid var(--gg-line); font-size:12px; line-height:1.5; color:var(--gg-ink-2); }',
 	// 12 px below: the save bar's buttons end where the versions line on the left ends
@@ -194,7 +194,6 @@ var CSS = [
 var ICONS = {
 	download: [ 2.2, 'M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2', 'M7 11l5 5l5 -5', 'M12 4l0 12' ],
 	link: [ 1.8, 'M9 15l6 -6', 'M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464', 'M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463' ],
-	shield: [ 1.8, 'M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3', 'M12 9v4', 'M12 16h.01' ],
 	route: [ 1.8, 'M21 17h-5.397a5 5 0 0 1 -4.096 -2.133l-.514 -.734a5 5 0 0 0 -4.096 -2.133h-3.897', 'M21 7h-5.395a5 5 0 0 0 -4.098 2.135l-.51 .73a5 5 0 0 1 -4.097 2.135h-3.9', 'M18 10l3 -3l-3 -3', 'M18 20l3 -3l-3 -3' ],
 	devices: [ 1.8, 'M13 9a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-10z', 'M18 8v-3a1 1 0 0 0 -1 -1h-13a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h9', 'M16 9h2' ],
 	log: [ 1.8, 'M14 3v4a1 1 0 0 0 1 1h4', 'M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z', 'M9 9h1', 'M9 13h6', 'M9 17h6' ],
@@ -235,7 +234,7 @@ function mark(size) {
 }
 
 // the sections of the page, in the side list's order
-var SECTION_KEYS = [ 'subscription', 'crash', 'rules', 'devices', 'log', 'advanced' ];
+var SECTION_KEYS = [ 'subscription', 'rules', 'devices', 'log', 'advanced' ];
 
 // SAVED (the section the browser tab remembers) when it is one of them, else the first
 function sectionKey(saved) {
@@ -906,15 +905,11 @@ return view.extend({
 		]);
 	},
 
-	// the router's last 200 lines; the errors among them are counted for the side list
+	// the router's last 200 lines
 	renderLog: function() {
 		return callLog(200).then(L.bind(function(text) {
 			this.logLines = (text || '').split('\n').filter(String);
-			this.logErrors = this.logLines.filter(function(l) { return parseLogLine(l).level == 'error'; }).length;
-			dom.content(this.panes.log.querySelector('.gg-meta'), [ _('Last 200 xray and gatygo lines of the system log') +
-				(this.logErrors ? ', ' + N_(this.logErrors, '%d error', '%d errors').format(this.logErrors) : '') ]);
 			this.paintLog();
-			this.refreshSide();
 		}, this));
 	},
 
@@ -964,10 +959,10 @@ return view.extend({
 			: _('Save & Apply updates the subscription with the new settings.');
 	},
 
-	// The settings in three forms of the main section, one per section of the page: the
-	// subscription, what a VPN that stops leaves the home, and the rest for experienced users.
+	// The settings in two forms of the main section, one per section of the page: the subscription,
+	// and the rest for experienced users, first what a VPN that stops leaves the home.
 	renderSettings: function(st) {
-		var self = this, maps = {}, o;
+		var maps = {}, o;
 		// a switch says its field's name to a screen reader: LuCI's label points at another element
 		var named = function(opt) {
 			opt.renderWidget = function() {
@@ -1042,19 +1037,13 @@ return view.extend({
 			.forEach(function(h) { o.value(h, (h == '1') ? _('Every hour') : _('Every %d hours').format(+h)); });
 		o.value('off', _('Only by hand'));
 
-		s = part('crash');
+		s = part('advanced');
 		o = s.option(form.ListValue, 'on_crash', _('If the VPN stops by itself'),
 			_('It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN, but the home has no internet until someone presses Start.'));
 		o.value('block', crashLabel('block'));
 		o.value('direct', crashLabel('direct'));
 		o.default = 'block';
-		// the side list says the choice before it is saved
-		o.onchange = function(ev, section_id, value) {
-			self.crashChoice = value;
-			self.refreshSide();
-		};
 
-		s = part('advanced');
 		o = named(s.option(form.Flag, 'ipv6_block', _('Block LAN IPv6'), _('IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN.')));
 		o.default = '1';
 		o.rmempty = false;
@@ -1079,8 +1068,8 @@ return view.extend({
 		o.value('warning'); o.value('info'); o.value('debug'); o.value('error'); o.value('none');
 		o.default = 'warning';
 
-		return Promise.all([ maps.subscription.render(), maps.crash.render(), maps.advanced.render() ]).then(function(n) {
-			return { subscription: n[0], crash: n[1], advanced: n[2] };
+		return Promise.all([ maps.subscription.render(), maps.advanced.render() ]).then(function(n) {
+			return { subscription: n[0], advanced: n[1] };
 		});
 	},
 
@@ -1188,20 +1177,13 @@ return view.extend({
 		this.paintFold();
 	},
 
-	// the side list's lines as the settings stand now, saved or not: the choice for a VPN that stops,
-	// how many rules and devices, the errors in the log
+	// the side list's counts as the settings stand now, saved or not: how many rules and devices
 	refreshSide: function() {
-		var set = L.bind(function(key, desc, n, bad) {
-			var row = this.rows[key];
-			if (desc != null) dom.content(row.querySelector('.gg-row-desc'), [ desc ]);
-			var el = row.querySelector('.gg-row-n');
-			el.textContent = n ? String(n) : '';
-			el.classList.toggle('is-bad', !!bad);
+		var set = L.bind(function(key, n) {
+			this.rows[key].querySelector('.gg-row-n').textContent = n ? String(n) : '';
 		}, this);
-		set('crash', crashLabel(this.crashChoice || uci.get('gatygo', 'main', 'on_crash')));
-		set('rules', null, uci.sections('gatygo', 'rule').length + uci.sections('gatygo', 'block').length);
-		set('devices', null, uci.sections('gatygo', 'device').length);
-		set('log', null, this.logErrors ? N_(this.logErrors, '%d error', '%d errors').format(this.logErrors) : '', true);
+		set('rules', uci.sections('gatygo', 'rule').length + uci.sections('gatygo', 'block').length);
+		set('devices', uci.sections('gatygo', 'device').length);
 	},
 
 	render: function(data) {
@@ -1212,14 +1194,13 @@ return view.extend({
 		this.panes = {};
 		this.rows = {};
 
-		// [icon, name, the line under it]; the line of a VPN that stops is its choice (refreshSide)
+		// [icon, name, the line under it]
 		var info = {
 			subscription: [ 'link', _('Subscription'), _('link, updates') ],
-			crash: [ 'shield', _('If the VPN stops'), '' ],
 			rules: [ 'route', _('My rules'), _('sites around the VPN or through it') ],
-			devices: [ 'devices', _('Devices going direct'), _('go around the VPN') ],
+			devices: [ 'devices', _('Devices'), _('go around the VPN') ],
 			log: [ 'log', _('Log'), _('what happened') ],
-			advanced: [ 'tune', _('For experienced users'), _('IPv6, limits, DNS, log') ]
+			advanced: [ 'tune', _('For experienced users'), _('VPN stop, IPv6, limits, DNS') ]
 		};
 		var list = this.list = E('nav', { 'class': 'gg-list', 'aria-label': _('Sections') }), main = E('div', { 'class': 'gg-main' });
 		var more = N_(SECTION_KEYS.length - 1, '%d more section', '%d more sections').format(SECTION_KEYS.length - 1);
@@ -1275,7 +1256,6 @@ return view.extend({
 				(lu.time && lu.result != 'error') ? _('Updated %s.').format(fmtAgo(+lu.time)) + ' ' : '',
 				(st.auto_update === false) ? _('Automatic updates are off.')
 					: st.next_update ? _('Next update in %s.').format(fmtIn(st.next_update)) : '' ]);
-			if (set.crash) self.fill('crash', set.crash);
 			if (set.advanced) self.fill('advanced', set.advanced);
 			var r = self.rules || {}, note = _('VPN provider rules take priority, but block rules come first of all. A site covers its subdomains.');
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),

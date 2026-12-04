@@ -99,8 +99,9 @@ if (kstart < 0 || js.indexOf('function sectionKey(') < 0) check('sectionKey in a
 else {
 	const keys = js.slice(kstart, js.indexOf('\n', kstart) + 1);
 	const sectionKey = new Function(keys + fn('sectionKey') + 'return sectionKey;')();
-	for (const k of ['subscription', 'crash', 'rules', 'devices', 'log', 'advanced']) check(k, sectionKey(k), `section: ${k}`);
-	for (const bad of [null, '', 'nodes', 'settings', 'Rules', '__proto__']) check('subscription', sectionKey(bad), `section: '${bad}' falls back`);
+	for (const k of ['subscription', 'rules', 'devices', 'log', 'advanced']) check(k, sectionKey(k), `section: ${k}`);
+	// 'crash': a section of an earlier page, remembered in the tab
+	for (const bad of [null, '', 'nodes', 'settings', 'Rules', '__proto__', 'crash']) check('subscription', sectionKey(bad), `section: '${bad}' falls back`);
 }
 
 // a count the page accepts for the connection caps: empty (the default), or a whole number in range
