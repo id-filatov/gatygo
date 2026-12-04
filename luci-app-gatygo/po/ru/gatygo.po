@@ -90,8 +90,8 @@ msgid "The router did not answer: %s"
 msgstr "Роутер не ответил: %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "tunnel"
-msgstr "туннель"
+msgid "through the VPN"
+msgstr "через VPN"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "direct"
@@ -146,16 +146,16 @@ msgid "The check works while the VPN is on"
 msgstr "Проверка работает, когда VPN включён"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "VPN provider rules take priority, but block rules come first of all. A domain covers its subdomains."
-msgstr "Правила VPN-провайдера в приоритете, но правила блокировки главнее всего. Домен действует вместе с поддоменами."
+msgid "No rules yet. Enter a site above."
+msgstr "Правил пока нет. Впишите сайт выше."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Addresses"
 msgstr "Адреса"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Domains"
-msgstr "Домены"
+msgid "Sites"
+msgstr "Сайты"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Domain or address"
@@ -167,27 +167,27 @@ msgstr "Куда"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "block"
-msgstr "блок"
+msgstr "блокировать"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Now, in %s"
-msgstr "Сейчас: %s"
+msgid "site or address, for example youtube.com"
+msgstr "сайт или адрес, например youtube.com"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "domain or address"
-msgstr "домен или адрес"
+msgid "Site or address"
+msgstr "Сайт или адрес"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "A domain or an address is needed, for example example.com or 203.0.113.0/24"
-msgstr "Нужен домен или адрес, например example.com или 203.0.113.0/24"
+msgid "A site or an address is needed, for example youtube.com or 203.0.113.0/24"
+msgstr "Нужен сайт или адрес, например youtube.com или 203.0.113.0/24"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "This address is already listed"
 msgstr "Этот адрес уже есть"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "This domain is already listed"
-msgstr "Этот домен уже есть"
+msgid "This site is already listed"
+msgstr "Этот сайт уже в списке"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Add"
@@ -485,12 +485,28 @@ msgid "Next update in %s."
 msgstr "Следующее обновление через %s."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "VPN provider rules take priority, but block rules come first of all. A site covers its subdomains."
+msgstr "Правила VPN-провайдера в приоритете, но правила блокировки главнее всего. Сайт действует вместе с поддоменами."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Now, in %s"
+msgstr "Сейчас: %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Refresh"
 msgstr "Обновить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Last 200 xray and gatygo lines of the system log"
 msgstr "Последние 200 строк xray и gatygo из системного журнала"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "New rules start working once saved."
+msgstr "Новые правила начнут работать после сохранения."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Changes start working once saved."
+msgstr "Изменения начнут работать после сохранения."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "An update is already running."

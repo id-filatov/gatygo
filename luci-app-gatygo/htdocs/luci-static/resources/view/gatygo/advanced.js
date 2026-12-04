@@ -94,18 +94,40 @@ var CSS = [
 	'.gg-ll.is-warn .gg-lvl { color:var(--gg-warn-ink); font-weight:600; }',
 	'.gg-ll.is-error, .gg-ll.is-error .gg-lvl { color:var(--gg-bad-ink); } .gg-ll.is-error .gg-lvl { font-weight:600; }',
 	'.gg-ll.is-debug { color:var(--gg-ink-3); }',
-	'.gg-rule-d { font-family:monospace; }',
-	'.gg-adv tr.gg-grp > td { padding-top:.6em; color:var(--gg-ink-3); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }',
-	'.gg-adv .cbi-section-actions .gg-rule-x { flex:0 0 auto; min-width:0; width:auto; padding:0 .9em; margin-left:auto; }',
-	'.gg-st.is-works { color:var(--gg-ok-ink); } .gg-st.is-nochange { color:var(--gg-ink-3); } .gg-st.is-bad { color:var(--gg-bad-ink); }',
-	'.gg-rules-add, .gg-check-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5em; }',
-	'.gg-rules-add input, .gg-check-row input { flex:1 1 12em; min-width:0; max-width:24em; }',
-	'.gg-rules-add select, .gg-rules-add button { flex:0 0 auto; width:auto; min-width:0; }',
+	// a few words to choose from as one row of buttons (the direction of a rule, the log's filter)
+	'.gg-seg { display:inline-flex; flex:none; gap:2px; padding:3px; border-radius:8px; background:var(--gg-line-2); }',
+	'.gg-adv .gg-seg-b { margin:0; padding:4px 11px; border:0; border-radius:6px; background:none; color:var(--gg-ink-2); font:inherit; font-size:12.5px; line-height:1.5; white-space:nowrap; cursor:pointer; }',
+	'.gg-adv .gg-seg-b.is-on { background:var(--background-color-high); color:var(--gg-ink); font-weight:600; box-shadow:0 1px 2px rgb(0 0 0 / .08); }',
+	'.gg-adv .gg-seg-b:focus-visible { outline:2px solid var(--gg-accent); outline-offset:1px; }',
+	// the add bar on top of a list: what, where to, Add
+	'.gg-adv .gg-rules-add { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; padding:12px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'.gg-rules-add input, .gg-check-row input { flex:1 1 14em; min-width:0; max-width:26em; height:34px; border-radius:6px; }',
+	'.gg-rules-add button { flex:0 0 auto; width:auto; min-width:0; }',
 	'.gg-err { flex-basis:100%; color:var(--gg-bad-ink); }',
 	'.gg-err:empty { display:none; }',
-	'.gg-check { margin-top:1.5em; }',
-	'.gg-check h4 { margin:0 0 .5em; }',
-	'.gg-check-res { margin-top:.5em; }',
+	// the rules: LuCI's table drawn as rows, the site with its state under it, where to, delete
+	'#cbi-gatygo-rule .cbi-section-table, #cbi-gatygo-rule .cbi-section-table > tbody { display:flex; flex-direction:column; gap:6px; margin:0; border:0; background:none; }',
+	'#cbi-gatygo-rule .cbi-section-table-titles, #cbi-gatygo-rule .cbi-section-table-descr { display:none; }',
+	'#cbi-gatygo-rule .tr.cbi-section-table-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"dom to x" "st to x"; align-items:center; column-gap:14px; min-height:56px; margin:0; padding:8px 10px 8px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'#cbi-gatygo-rule .tr.cbi-section-table-row > .td { display:block; width:auto; margin:0; padding:0; border:0; background:none; text-align:left; }',
+	'#cbi-gatygo-rule .tr.cbi-section-table-row > .td::before { display:none; }',
+	'#cbi-gatygo-rule .td[data-name="domain"] { grid-area:dom; min-width:0; }',
+	'#cbi-gatygo-rule .td[data-name="_status"] { grid-area:st; min-width:0; font-size:12.5px; line-height:1.4; }',
+	'#cbi-gatygo-rule .td[data-name="to"] { grid-area:to; }',
+	'#cbi-gatygo-rule .td[data-name="to"] select { min-width:140px; height:32px; border-radius:6px; }',
+	'#cbi-gatygo-rule .td.cbi-section-actions { grid-area:x; }',
+	'#cbi-gatygo-rule .tr.gg-grp { display:block; margin:8px 0 0; padding:0; border:0; background:none; }',
+	'#cbi-gatygo-rule .tr.gg-grp > .td { display:block; padding:0 0 0 2px; border:0; font-size:13px; font-weight:600; color:var(--gg-ink-2); }',
+	'#cbi-gatygo-rule .tr.placeholder, #cbi-gatygo-rule .tr.placeholder > .td { display:block; padding:6px 2px; border:0; background:none; text-align:left; }',
+	'.gg-empty { font-style:normal; color:var(--gg-ink-3); }',
+	'.gg-rule-d { font-size:14px; } .gg-rule-d.is-ip { font-family:monospace; }',
+	'.gg-adv .gg-rule-x { display:grid; place-items:center; width:32px; min-width:0; height:32px; margin:0; padding:0; line-height:1; font-size:15px; }',
+	'.gg-st.is-works { color:var(--gg-ok-ink); } .gg-st.is-nochange { color:var(--gg-ink-3); } .gg-st.is-bad { color:var(--gg-bad-ink); }',
+	// where a site goes now, under the rules
+	'.gg-pane .cbi-section.gg-check { margin-top:22px; padding:14px 16px; border:1px solid var(--gg-line); border-radius:8px; background:color-mix(in srgb, var(--gg-line-2) 45%, var(--background-color-high)); }',
+	'.gg-adv .gg-check h4 { margin:0 0 8px; padding:0; border:0; font-size:14px; font-weight:600; color:var(--gg-ink); }',
+	'.gg-check-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }',
+	'.gg-check-res { margin-top:10px; font-size:13.5px; } .gg-check-res:empty { display:none; }',
 	// the devices that go direct: a name, its address and MAC; offline ones greyed
 	'.gg-dev-sub { margin-left:.5em; font-family:monospace; font-size:11px; color:var(--gg-ink-3); white-space:nowrap; }',
 
@@ -175,6 +197,38 @@ function sectionKey(saved) {
 // what the home network gets when xray quits for good: the on_crash setting's choice, in words
 function crashLabel(v) {
 	return v == 'direct' ? _('Let devices use the regular internet') : _('Block the internet until the VPN is back');
+}
+
+// A choice of a few words as one row of buttons, a radio group: arrow keys move the choice.
+// CHOICES [[value, text]…], VALUE the one chosen, LABEL the group's name for a screen reader,
+// ONCHANGE(value) after a change. {node, value()}.
+function segmented(choices, value, label, onchange) {
+	var cur = value, btns = [];
+	var pick = function(v, focus, quiet) {
+		cur = v;
+		btns.forEach(function(b) {
+			var on = (b.getAttribute('data-value') == v);
+			b.setAttribute('aria-checked', on ? 'true' : 'false');
+			b.tabIndex = on ? 0 : -1;
+			b.classList.toggle('is-on', on);
+			if (on && focus) b.focus();
+		});
+		if (!quiet && onchange) onchange(v);
+	};
+	choices.forEach(function(c) {
+		btns.push(E('button', { 'type': 'button', 'role': 'radio', 'class': 'gg-seg-b', 'data-value': c[0],
+			'click': function() { pick(c[0]); } }, [ c[1] ]));
+	});
+	var node = E('div', { 'class': 'gg-seg', 'role': 'radiogroup', 'aria-label': label }, btns);
+	node.addEventListener('keydown', function(ev) {
+		var d = (ev.key == 'ArrowRight' || ev.key == 'ArrowDown') ? 1 : (ev.key == 'ArrowLeft' || ev.key == 'ArrowUp') ? -1 : 0;
+		if (!d) return;
+		ev.preventDefault();
+		var i = choices.map(function(c) { return c[0]; }).indexOf(cur);
+		pick(choices[(i + d + choices.length) % choices.length][0], true);
+	});
+	pick(value, false, true);
+	return { node: node, value: function() { return cur; } };
 }
 
 // a connection cap as typed: empty (the daemon's default) or a whole number from LO to HI
@@ -406,7 +460,7 @@ function normEntry(s) {
 
 // proxy | direct | block, as the router answers (lib/route.sh)
 function routeWord(to) {
-	return { proxy: _('tunnel'), direct: _('direct'), block: _('blocked') }[to];
+	return { proxy: _('through the VPN'), direct: _('direct'), block: _('blocked') }[to];
 }
 
 // a rule's status, the router's line for it ({status, by}: lib/route.sh): [kind, text]
@@ -530,8 +584,8 @@ return view.extend({
 	},
 
 	renderRules: function() {
-		var self = this, r = this.rules || {};
-		var m = new form.Map('gatygo', null, _('VPN provider rules take priority, but block rules come first of all. A domain covers its subdomains.'));
+		var self = this;
+		var m = new form.Map('gatygo');
 		var s = m.section(form.GridSection, 'rule');
 		var o;
 		s.anonymous = true;
@@ -548,27 +602,38 @@ return view.extend({
 				.map(function(x) { return x['.name']; });
 			return all.filter(function(sid) { return !isAddr(sid); }).concat(all.filter(isAddr));
 		};
+		s.renderSectionPlaceholder = function() {
+			return E('em', { 'class': 'gg-empty' }, _('No rules yet. Enter a site above.'));
+		};
+		// after Add and Delete the side list counts again
+		s.handleRemove = function(section_id, ev) {
+			return Promise.resolve(form.GridSection.prototype.handleRemove.apply(this, arguments)).then(function() { self.refreshSide(); });
+		};
 		s.renderContents = function(cfgsections, nodes) {
 			var el = form.GridSection.prototype.renderContents.apply(this, arguments);
+			// the add bar goes on top of the list
+			var add = el.querySelector('.gg-rules-add');
+			if (add) el.insertBefore(add, el.firstChild);
 			var heads = {};
 			el.querySelectorAll('tbody > tr[data-sid]').forEach(function(tr) {
 				var g = isAddr(tr.getAttribute('data-sid')) ? 'addr' : 'domain';
 				if (heads[g]) return;
 				heads[g] = true;
 				tr.parentNode.insertBefore(E('tr', { 'class': 'tr gg-grp' },
-					E('td', { 'class': 'td', 'colspan': tr.children.length }, g == 'addr' ? _('Addresses') : _('Domains'))), tr);
+					E('td', { 'class': 'td', 'colspan': tr.children.length }, g == 'addr' ? _('Addresses') : _('Sites'))), tr);
 			});
 			return el;
 		};
 
 		o = s.option(form.DummyValue, 'domain', _('Domain or address'));
 		o.textvalue = function(sid) {
-			return E('span', { 'class': 'gg-rule-d' }, uci.get('gatygo', sid, 'domain') || uci.get('gatygo', sid, 'ip') || '');
+			var d = uci.get('gatygo', sid, 'domain');
+			return E('span', { 'class': 'gg-rule-d' + (d ? '' : ' is-ip') }, [ d || uci.get('gatygo', sid, 'ip') || '' ]);
 		};
 
 		o = s.option(form.ListValue, 'to', _('Route'));
 		o.editable = true;
-		o.value('proxy', _('tunnel'));
+		o.value('proxy', _('through the VPN'));
 		o.value('direct', _('direct'));
 		o.value('block', _('block'));
 		o.default = 'proxy';
@@ -606,7 +671,7 @@ return view.extend({
 		};
 
 		// the title goes in as HTML: the country's name is the subscription's, not ours
-		o = s.option(form.DummyValue, '_status', r.profile ? _('Now, in %s').format('%h'.format(r.profile)) : '');
+		o = s.option(form.DummyValue, '_status', '');
 		o.textvalue = function(sid) {
 			var el = E('span', { 'data-gg-rule': sid });
 			self.paintStatus(el, sid);
@@ -622,27 +687,25 @@ return view.extend({
 		// a row under the table: the domain or address, the direction, Add (GridSection's own Add opens a modal)
 		s.renderSectionAdd = function() {
 			var map = this.map;
-			var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': _('domain or address') });
-			var dir = E('select', { 'class': 'cbi-input-select' }, [
-				E('option', { 'value': 'proxy' }, _('tunnel')), E('option', { 'value': 'direct' }, _('direct')),
-				E('option', { 'value': 'block' }, _('block')) ]);
+			var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': _('site or address, for example youtube.com'), 'aria-label': _('Site or address') });
+			var dir = segmented([ [ 'proxy', _('through the VPN') ], [ 'direct', _('direct') ], [ 'block', _('block') ] ], 'proxy', _('Route'));
 			var err = E('div', { 'class': 'gg-err' });
 			var add = function() {
 				var e = normEntry(input.value);
-				if (!e) return dom.content(err, _('A domain or an address is needed, for example example.com or 203.0.113.0/24'));
+				if (!e) return dom.content(err, _('A site or an address is needed, for example youtube.com or 203.0.113.0/24'));
 				var listed = uci.sections('gatygo', 'rule').concat(uci.sections('gatygo', 'block'));
 				if (e.ip && listed.some(function(x) { return x.ip && normAddr(x.ip) == e.ip; }))
 					return dom.content(err, _('This address is already listed'));
 				if (e.domain && listed.some(function(x) { return x.domain == e.domain; }))
-					return dom.content(err, _('This domain is already listed'));
-				var sid = uci.add('gatygo', dir.value == 'block' ? 'block' : 'rule');
+					return dom.content(err, _('This site is already listed'));
+				var sid = uci.add('gatygo', dir.value() == 'block' ? 'block' : 'rule');
 				uci.set('gatygo', sid, e.ip ? 'ip' : 'domain', e.ip || e.domain);
-				if (dir.value != 'block') uci.set('gatygo', sid, 'to', dir.value);
-				return map.save(null, true);
+				if (dir.value() != 'block') uci.set('gatygo', sid, 'to', dir.value());
+				return map.save(null, true).then(function() { self.refreshSide(); });
 			};
 			input.addEventListener('keydown', function(ev) { if (ev.key == 'Enter') { ev.preventDefault(); add(); } });
 			return E('div', { 'class': 'cbi-section-create gg-rules-add' }, [
-				input, dir, E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
+				input, dir.node, E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
 		};
 
 		this.renderDevices(m);
@@ -738,7 +801,7 @@ return view.extend({
 		var res = E('div', { 'class': 'gg-check-res' });
 		var check = function() {
 			var e = normEntry(input.value);
-			if (!e) return dom.content(res, E('span', { 'class': 'gg-err' }, _('A domain or an address is needed, for example example.com or 203.0.113.0/24')));
+			if (!e) return dom.content(res, E('span', { 'class': 'gg-err' }, _('A site or an address is needed, for example youtube.com or 203.0.113.0/24')));
 			var d = e.ip || e.domain;
 			// why: the address never reaches the VPN (lib/route.sh)
 			return callRoute(d).then(function(a) {
@@ -1025,13 +1088,16 @@ return view.extend({
 					: st.next_update ? _('Next update in %s.').format(fmtIn(st.next_update)) : '' ]);
 			if (set.crash) self.fill('crash', set.crash);
 			if (set.advanced) self.fill('advanced', set.advanced);
-			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true));
+			var r = self.rules || {}, note = _('VPN provider rules take priority, but block rules come first of all. A site covers its subdomains.');
+			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
+				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);
 			self.fill('log', [ self.logPre,
 				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')),
 				' ', E('span', { 'class': 'gg-muted' }, _('Last 200 xray and gatygo lines of the system log')) ]);
 			var hint = haveUci ? self.settingsHint() : '';
 			SECTION_KEYS.forEach(function(k) {
-				if (k != 'log') self.panes[k].appendChild(self.saveBar((k == 'subscription' || k == 'crash' || k == 'advanced') ? hint : ''));
+				if (k != 'log') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
+					: k == 'devices' ? _('Changes start working once saved.') : hint));
 			});
 			self.refreshSide();
 			var saved = null;
