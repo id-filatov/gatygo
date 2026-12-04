@@ -21,7 +21,7 @@ var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'co
 var CSS = [
 	// the main page's tokens (main.js), and the shades this page adds for rules and the log
 	'.gg-adv { --gg-ink:var(--text-color-highest); --gg-ink-2:hsl(0 0% 32%); --gg-ink-3:hsl(0 0% 45%); --gg-line:hsl(0 0% 86%); --gg-line-2:hsl(0 0% 92%);',
-	'  --gg-accent:var(--primary-color-high); --gg-accent-tint:hsl(210 80% 96%); --gg-on:var(--success-color-medium); --gg-off:hsl(0 0% 62%);',
+	'  --gg-accent:var(--primary-color-high, hsl(212 80% 45%)); --gg-accent-tint:hsl(210 80% 96%); --gg-on:var(--success-color-medium, hsl(145 63% 36%)); --gg-off:hsl(0 0% 62%);',
 	'  --gg-warn-ink:hsl(32 90% 26%); --gg-warn-tint:hsl(42 95% 93%); --gg-warn-line:hsl(40 75% 76%);',
 	'  --gg-bad-ink:hsl(0 70% 38%); --gg-bad-tint:hsl(0 85% 96%); --gg-accent-ink:hsl(212 80% 36%); --gg-ok-ink:hsl(130 55% 30%);',
 	'  --gg-side:color-mix(in srgb, var(--gg-line-2) 45%, var(--background-color-low));',
@@ -31,8 +31,9 @@ var CSS = [
 	'  --gg-bad-ink:hsl(0 85% 76%); --gg-bad-tint:hsl(0 40% 16%); --gg-accent-ink:hsl(212 85% 72%); --gg-ok-ink:hsl(130 45% 70%); }',
 	// the card: the side list of sections, as the main page's list of countries, and the section shown
 	'.gg-adv .gg-card { margin-top:14px; border:1px solid var(--border-color-medium); border-radius:8px; background:var(--background-color-low); }',
-	'.gg-adv .gg-card.has-side { display:grid; grid-template-columns:350px minmax(0,1fr); overflow:hidden; }',
-	'.gg-side { display:flex; flex-direction:column; min-width:0; background:var(--gg-side); border-right:1px solid var(--gg-line); }',
+	// nothing clipped: a list opened from a field may reach past the card; the side rounds its own corners
+	'.gg-adv .gg-card.has-side { display:grid; grid-template-columns:350px minmax(0,1fr); }',
+	'.gg-side { display:flex; flex-direction:column; min-width:0; background:var(--gg-side); border-right:1px solid var(--gg-line); border-radius:7px 0 0 7px; }',
 	'.gg-adv a.gg-home { display:flex; align-items:center; gap:10px; margin:10px 10px 0; padding:8px 10px; border-radius:8px; color:var(--gg-ink); text-decoration:none; transition:background-color 150ms var(--gg-ease); }',
 	'.gg-adv a.gg-home:hover { background:color-mix(in srgb, var(--gg-line-2) 70%, transparent); color:var(--gg-ink); text-decoration:none; }',
 	'.gg-home-w { font-size:15px; font-weight:700; letter-spacing:-.01em; }',
@@ -54,6 +55,7 @@ var CSS = [
 	'.gg-savebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid var(--gg-line); }',
 	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); }',
 	'.gg-adv .gg-savebar .cbi-button-apply { border-color:var(--gg-accent); background:var(--gg-accent); color:#fff; font-weight:600; }',
+	'.gg-savebar-err { flex-basis:100%; order:-1; color:var(--gg-bad-ink); font-size:13px; } .gg-savebar-err:empty { display:none; }',
 	'.gg-adv a.gg-home:focus-visible, .gg-adv .gg-row:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; }',
 	// the settings' fields: label | field, a line between them, the help under the field (no "?")
 	'.gg-pane .cbi-map, .gg-pane .cbi-section, .gg-pane .cbi-section-node { margin:0; padding:0; border:0; background:none; box-shadow:none; }',
@@ -165,7 +167,7 @@ var CSS = [
 	'  .gg-list.is-folded .gg-row.is-on .gg-row-desc { display:none; } .gg-list.is-folded .gg-row.is-on .gg-row-more { display:block; font-size:12px; color:var(--gg-ink-3); }',
 	'  .gg-row.is-on .gg-row-chev { display:grid; } .gg-row-chev svg + svg { display:none; } .gg-list.is-open .gg-row-chev svg { display:none; } .gg-list.is-open .gg-row-chev svg + svg { display:block; }',
 	'  .gg-main { order:3; }',
-	'  .gg-side-foot { order:4; margin-top:0; background:var(--gg-side); } }',
+	'  .gg-side-foot { order:4; margin-top:0; background:var(--gg-side); border-radius:0 0 7px 7px; } }',
 	'@media (max-width:640px) {',
 	'  .gg-main { padding:16px 16px 20px; }',
 	'  .gg-adv .gg-title { font-size:20px; }',
@@ -273,7 +275,15 @@ function segmented(choices, value, label, onchange) {
 // a connection cap as typed: empty (the daemon's default) or a whole number from LO to HI
 function wholeIn(v, lo, hi) {
 	if (v == null || v === '') return true;
-	return /^[0-9]+$/.test(v) && +v >= lo && +v <= hi;
+	// a leading zero is no count to the daemon (lib/config.sh gatygo_cfg_count): it takes its default
+	return /^[1-9][0-9]*$/.test(v) && +v >= lo && +v <= hi;
+}
+
+// the resolver outside the tunnel as typed: empty, or one host's IPv4 address written exactly as the
+// daemon reads it (lib/dns.sh, addr.sh); a value the page would read only after tidying it the
+// daemon passes over for the WAN's DNS
+function resolverOk(v) {
+	return !v || deviceIp(v) === v;
 }
 
 // the main page's words for a moment and a span of time (main.js)
@@ -931,13 +941,23 @@ return view.extend({
 	// subscription, what a VPN that stops leaves the home, and the rest for experienced users.
 	renderSettings: function(st) {
 		var self = this, maps = {}, o;
+		// a switch says its field's name to a screen reader: LuCI's label points at another element
+		var named = function(opt) {
+			opt.renderWidget = function() {
+				var w = form.Flag.prototype.renderWidget.apply(this, arguments);
+				var cb = w && w.querySelector && w.querySelector('input[type="checkbox"]');
+				if (cb) cb.setAttribute('aria-label', this.title);
+				return w;
+			};
+			return opt;
+		};
 		var part = function(key) {
 			maps[key] = new form.Map('gatygo');
 			return maps[key].section(form.NamedSection, 'main', 'gatygo');
 		};
 		var s = part('subscription');
 
-		o = s.option(form.Flag, 'enabled', _('Enable'), _('Start the VPN at boot and keep it running.'));
+		o = named(s.option(form.Flag, 'enabled', _('Enable'), _('Start the VPN at boot and keep it running.')));
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'sub_url', _('Subscription URL'), _('Stored on the router only. The log never shows it.'));
@@ -971,7 +991,7 @@ return view.extend({
 			return E('div', {}, [ shown, editing ]);
 		};
 
-		o = s.option(form.Flag, 'send_hwid', _('Send device ID'), _('Sent as the x-hwid header. Panels with a device limit count this router as one device.'));
+		o = named(s.option(form.Flag, 'send_hwid', _('Send device ID'), _('Sent as the x-hwid header. Panels with a device limit count this router as one device.')));
 		o.default = '1';
 		o.rmempty = false;
 
@@ -1001,7 +1021,7 @@ return view.extend({
 		};
 
 		s = part('advanced');
-		o = s.option(form.Flag, 'ipv6_block', _('Block LAN IPv6'), _('IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN.'));
+		o = named(s.option(form.Flag, 'ipv6_block', _('Block LAN IPv6'), _('IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN.')));
 		o.default = '1';
 		o.rmempty = false;
 
@@ -1018,7 +1038,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'direct_dns', _('Resolver outside the tunnel'), _("Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."));
 		// one host's IPv4 address, as the daemon takes it (lib/dns.sh, addr.sh): it goes into the firewall's rules
-		o.validate = function(section_id, value) { return (!value || deviceIp(value)) ? true : _('One IPv4 address, for example 9.9.9.9'); };
+		o.validate = function(section_id, value) { return resolverOk(value) || _('One IPv4 address, for example 9.9.9.9'); };
 		o.placeholder = _('WAN DNS');
 
 		o = s.option(form.ListValue, 'loglevel', _('Log level'));
@@ -1033,20 +1053,35 @@ return view.extend({
 	// The settings and the rules are two forms of one config sharing the uci state. LuCI saves the
 	// forms of a page at once: each would send what the other staged, and a section the rules form
 	// creates (a rule turned into a block or back) would be added twice. One after the other.
-	// A field that does not pass may sit in a section not shown: show it there, focused.
 	handleSave: function(ev) {
-		var self = this;
 		return Array.prototype.reduce.call(document.getElementById('maincontent').querySelectorAll('.cbi-map'), function(p, el) {
 			return p.then(function() { return dom.callClassMethod(el, 'save'); });
-		}, Promise.resolve()).catch(function(e) {
-			var bad = document.querySelector('#maincontent .gg-pane .cbi-input-invalid');
-			var pane = bad && bad.closest('.gg-pane');
-			if (pane) {
-				self.showSection(pane.getAttribute('data-section'));
-				bad.focus();
-			}
-			throw e;
+		}, Promise.resolve());
+	},
+
+	// Every field is checked before anything is saved: the forms save one after the other, and one
+	// that does not pass would leave the ones before it staged. A field that does not pass is shown
+	// in its section, focused, with its message in the save bar; nothing is saved.
+	checkFields: function() {
+		var root = document.getElementById('maincontent');
+		root.querySelectorAll('.cbi-map').forEach(function(el) {
+			var m = dom.findClassInstance(el);
+			if (m && m.checkDepends) m.checkDepends();
 		});
+		root.querySelectorAll('.gg-savebar-err').forEach(function(el) { el.textContent = ''; });
+		var bad = root.querySelector('.gg-pane .cbi-input-invalid');
+		if (!bad) return true;
+		var pane = bad.closest('.gg-pane'), field = bad.closest('.cbi-value'), title = field && field.querySelector('.cbi-value-title');
+		this.showSection(pane.getAttribute('data-section'));
+		pane.querySelector('.gg-savebar-err').textContent =
+			[ title ? title.textContent : '', bad.getAttribute('data-tooltip') || '' ].filter(String).join(': ');
+		bad.focus();
+		return false;
+	},
+
+	handleSaveApply: function(ev, mode) {
+		if (!this.checkFields()) return Promise.resolve();
+		return this.handleSave(ev).then(function() { ui.changes.apply(mode == '0'); });
 	},
 
 	// LuCI's footer (Save & Apply, Save, Reset) is not drawn: each section has its own bar
@@ -1059,6 +1094,7 @@ return view.extend({
 	saveBar: function(hint) {
 		var ro = !this.haveUci || null;
 		return E('div', { 'class': 'gg-savebar' }, [
+			E('div', { 'class': 'gg-savebar-err', 'role': 'alert' }),
 			E('span', { 'class': 'gg-savebar-hint' }, [ hint || '' ]),
 			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'disabled': ro,
 				'click': ui.createHandlerFn(this, 'handleResetAll') }, _('Reset')),

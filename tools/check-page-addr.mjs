@@ -107,8 +107,17 @@ else {
 if (js.indexOf('function wholeIn(') < 0) check('wholeIn in advanced.js', 'not found', 'wholeIn is defined');
 else {
 	const wholeIn = new Function(fn('wholeIn') + 'return wholeIn;')();
-	for (const [v, want] of [['', true], ['1', true], ['600', true], ['65535', true], ['0', false], ['65536', false], ['-1', false], ['1.5', false], ['1e3', false], [' 600', false], ['600 ', false], ['abc', false]])
+	// a leading zero is no count to the daemon (lib/config.sh gatygo_cfg_count): it would take its default
+	for (const [v, want] of [['', true], ['1', true], ['600', true], ['65535', true], ['0', false], ['65536', false], ['-1', false], ['1.5', false], ['1e3', false], [' 600', false], ['600 ', false], ['abc', false], ['0500', false], ['01', false]])
 		check(want, wholeIn(v, 1, 65535), `wholeIn: '${v}'`);
+}
+// the resolver outside the tunnel as typed: empty, or one host's IPv4 address exactly as the daemon
+// reads it (lib/dns.sh, addr.sh): what the page would only read after tidying it the daemon refuses
+if (js.indexOf('function resolverOk(') < 0) check('resolverOk in advanced.js', 'not found', 'resolverOk is defined');
+else {
+	const resolverOk = new Function(['normAddr', 'deviceIp', 'resolverOk'].map(fn).join('') + 'return resolverOk;')();
+	for (const [v, want] of [['', true], ['9.9.9.9', true], ['192.168.1.51', true], ['9.9.9.9 ', false], [' 9.9.9.9', false], ['9.9.9.9/32', false], ['http://9.9.9.9/', false], ['127.0.0.1', false], ['224.0.0.251', false], ['9.9.9.0/24', false], ['dns.google', false], ['2001:db8::53', false]])
+		check(want, resolverOk(v), `resolverOk: '${v}'`);
 }
 
 // a line of the log in its parts: when, who, how bad, what (the page's table and its filter)
