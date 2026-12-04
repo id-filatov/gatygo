@@ -148,8 +148,9 @@ _gatygo_reload() {
     "$GATYGO_INIT" start >/dev/null 2>&1
 }
 
-# _gatygo_sub_download SAVED_WAY HWID DIR — download the subscription into DIR/body, DIR/hdr and
-# DIR/headers.env. The addresses: the link, then the spares kept for it (lib/suburl.sh). On each,
+# _gatygo_sub_download SAVED_WAY HWID DIR [ADDRESS] — download the subscription into DIR/body, DIR/hdr
+# and DIR/headers.env. The addresses: the link, then the spares kept for it (lib/suburl.sh); or
+# ADDRESS alone ("<kind> <url>", as _gatygo_at gives it). On each,
 # the ways of asking (lib/fetch.sh): gatygo's own name, SAVED_WAY, the rest. An answer is one of:
 #   no 200 to gatygo's name            not a failure of the address (a server may refuse or drop
 #                                      a name it does not know): the next way; nor is its 200
@@ -164,14 +165,19 @@ _gatygo_reload() {
 #   200, anything else                 the next way
 # An address that answered 200 is the last one tried. Only the link's first request retries (the
 # page stays locked while an update runs); gatygo's name is no such request unless it is
-# SAVED_WAY. Sets _gatygo_used (the address), _gatygo_got (the way), _gatygo_code (the status of
+# SAVED_WAY, and is given 10 s at most. Sets _gatygo_used (the address), _gatygo_at (the address
+# that answered, as "<kind> <url>"), _gatygo_got (the way), _gatygo_code (the status of
 # the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
 # and _gatygo_refused (1 when SAVED_WAY was refused, or its /json did not answer: the next update
 # starts over). exit 0 done, 1 no address answered 200, 2 the device limit, 3 an address answered,
 # but no way gave a Xray JSON list.
 _gatygo_sub_download() {
-    _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
-    _gatygo_addrs=$(printf 'link %s\n' "$GATYGO_SUB_URL"; gatygo_suburl_spares "$GATYGO_SUB_URL")
+    _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
+    if [ -n "${4:-}" ]; then
+        _gatygo_addrs=$4
+    else
+        _gatygo_addrs=$(printf 'link %s\n' "$GATYGO_SUB_URL"; gatygo_suburl_spares "$GATYGO_SUB_URL")
+    fi
     while read -r _gatygo_kind _gatygo_addr; do
         [ -n "$_gatygo_addr" ] || continue
         _gatygo_answered=0
@@ -183,9 +189,13 @@ _gatygo_sub_download() {
             _gatygo_lvl=error
             { [ "$_gatygo_k" != mixed-json ] && [ "$_gatygo_probe" = 0 ]; } || _gatygo_lvl=info
             _gatygo_tries=0
-            if [ "$_gatygo_retry" = 1 ] && [ "$_gatygo_probe" = 0 ]; then _gatygo_tries=3 _gatygo_retry=0; fi
+            if [ "$_gatygo_retry" = 1 ] && [ "$_gatygo_probe" = 0 ] && [ "$_gatygo_kind" = link ]; then
+                _gatygo_tries=3 _gatygo_retry=0
+            fi
+            _gatygo_maxt=30
+            [ "$_gatygo_probe" = 0 ] || _gatygo_maxt=10
             _gatygo_c=$(gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$_gatygo_addr")" "$(gatygo_way_ua "$_gatygo_k")" \
-                "$2" "$3/body" "$3/hdr" "$_gatygo_tries" "$_gatygo_lvl")
+                "$2" "$3/body" "$3/hdr" "$_gatygo_tries" "$_gatygo_lvl" "$_gatygo_maxt")
             _gatygo_rc=$?
             if [ "$_gatygo_kind" = link ]; then
                 if [ "$_gatygo_k" = gatygo ]; then
@@ -209,11 +219,11 @@ _gatygo_sub_download() {
                 [ "$_gatygo_answered" = 0 ] || return 3
                 break
             fi
-            [ "$_gatygo_probe" = 1 ] || _gatygo_answered=1
+            [ "$_gatygo_probe" = 1 ] || { _gatygo_answered=1; _gatygo_at="$_gatygo_kind $_gatygo_addr"; }
             gatygo_parse_headers "$3/hdr" > "$3/headers.env"
             [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || return 2
             if gatygo_sub_validate "$3/body" 2>/dev/null; then
-                _gatygo_used=$_gatygo_addr _gatygo_got=$_gatygo_k
+                _gatygo_used=$_gatygo_addr _gatygo_got=$_gatygo_k _gatygo_at="$_gatygo_kind $_gatygo_addr"
                 [ "$_gatygo_kind" = link ] || gatygo_log info "subscription downloaded from the $_gatygo_kind address"
                 return 0
             fi
@@ -247,7 +257,8 @@ gatygo_update() {
     # 1–2. fetch and validate: the link, then its spare addresses, each asked in the ways of
     # lib/fetch.sh, the one that worked last time first
     _gatygo_way=$(gatygo_way_saved "$GATYGO_SUB_URL")
-    _gatygo_sub_download "$_gatygo_way" "$_gatygo_hwid" "$_gatygo_w"
+    _gatygo_asked=$_gatygo_way
+    _gatygo_sub_download "$_gatygo_asked" "$_gatygo_hwid" "$_gatygo_w"
     _gatygo_dl=$?
     # the provider wants the device ID on every request and this one went without it: at once again
     # with it (the subscription may be given only to it, the device limit counts it from now on)
@@ -255,13 +266,15 @@ gatygo_update() {
         && [ "$(_gatygo_env_get "$_gatygo_w/headers.env" GATYGO_HWID_ALWAYS 2>/dev/null)" = 1 ]; then
         gatygo_log info "subscription: the provider wants the device ID on every request; asking again with it"
         _gatygo_hwid=$(gatygo_hwid_ensure)
-        _gatygo_sub_download "${_gatygo_got:-$_gatygo_way}" "$_gatygo_hwid" "$_gatygo_w"
+        # the address that answered alone: a dead link before it is not waited for twice
+        _gatygo_asked=${_gatygo_got:-$_gatygo_way}
+        _gatygo_sub_download "$_gatygo_asked" "$_gatygo_hwid" "$_gatygo_w" "$_gatygo_at"
         _gatygo_dl=$?
     fi
     # a saved way that failed is not kept: with no settings to change, it would stay stuck
     if [ "$_gatygo_dl" != 0 ] && [ "$_gatygo_refused" = 1 ]; then
         rm -f "$GATYGO_STATE/sub-way.env"
-        gatygo_log info "subscription: the $_gatygo_way request failed; the next update tries every way again"
+        gatygo_log info "subscription: the $_gatygo_asked request failed; the next update tries every way again"
     fi
     case $_gatygo_dl in
         1)

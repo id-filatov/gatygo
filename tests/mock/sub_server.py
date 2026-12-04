@@ -25,9 +25,11 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-expired  404 to "gatygo/...", 403 to the rest (and to /json): an expired subscription
   GET /sub-dropown  drops the connection to "gatygo/...", the rest like /sub
   GET /sub-probeok  base64 to "gatygo/...", 403 to the rest (and to /json)
+  GET /sub-refuseown  403 to "gatygo/...", the rest like /sub
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
+  GET /sub-alwayshwid-refuse  like /sub-alwayshwid without x-hwid, 403 with it
   GET <any of the above>/json  that path asked for Xray JSON
   GET /redirect     302 to /sub
   GET /geo/<file>   file from GEO_DIR with Last-Modified; 304 when If-Modified-Since matches
@@ -92,8 +94,8 @@ VARIANTS = {
 }
 
 SUBS = ("/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
-        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown", "/sub-probeok",
-        "/sub-alwayshwid", "/sub-alwayshwid-strict")
+        "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown", "/sub-probeok", "/sub-refuseown",
+        "/sub-alwayshwid", "/sub-alwayshwid-strict", "/sub-alwayshwid-refuse")
 
 def answer(path, ua, json_path):
     """True: the subscription; False: the base64 list; a number: that HTTP status; "drop": no answer"""
@@ -107,6 +109,8 @@ def answer(path, ua, json_path):
         return 404 if ua.startswith("gatygo/") and not json_path else 403
     if path == "/sub-dropown" and ua.startswith("gatygo/"):
         return "drop"
+    if path == "/sub-refuseown" and ua.startswith("gatygo/"):
+        return 403
     if path == "/sub-probeok":
         return False if ua.startswith("gatygo/") and not json_path else 403
     if path in ("/sub-closed", "/sub-own", "/sub-refuse", "/sub-never") and json_path:
@@ -141,7 +145,7 @@ class H(BaseHTTPRequestHandler):
         if json_path:
             path = path[:-len("/json")]
         if path in SUBS or path in VARIANTS:
-            a = answer(path, ua, json_path)
+            a = 403 if path == "/sub-alwayshwid-refuse" and self.headers.get("x-hwid") else answer(path, ua, json_path)
             if a == "drop":
                 self.close_connection = True
                 return
@@ -149,7 +153,7 @@ class H(BaseHTTPRequestHandler):
                 self._send(a, b"refused", [("Content-Type", "text/plain")])
                 return
             always = [("subscription-always-hwid-enable", "1")] if path.startswith("/sub-alwayshwid") else []
-            if not a or (path not in ("/sub-nohwid", "/sub-alwayshwid") and not self.headers.get("x-hwid")):
+            if not a or (path not in ("/sub-nohwid", "/sub-alwayshwid", "/sub-alwayshwid-refuse") and not self.headers.get("x-hwid")):
                 self._send(200, base64.b64encode(b"vless://00000000-0000-4000-8000-000000000000@relay-1.example.com:443#tile\n"),
                            [("Content-Type", "text/plain; charset=utf-8")] + always)
                 return

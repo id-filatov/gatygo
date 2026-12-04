@@ -64,6 +64,9 @@ mkdir -p "$tmp/bin"
 printf '#!/bin/sh\necho "$*" > "%s/curl.args"\nexec /usr/bin/curl "$@"\n' "$tmp" > "$tmp/bin/curl"; chmod +x "$tmp/bin/curl"
 PATH="$tmp/bin:$PATH" gatygo_fetch http://127.0.0.1:8787/sub gatygo/0.1.0 "" "$tmp/b7" "$tmp/h7" >/dev/null
 case " $(cat "$tmp/curl.args") " in *" --connect-timeout 10 "*) _t_ok ;; *) _t_bad "curl waits for the connection at most 10 s: $(cat "$tmp/curl.args")" ;; esac
+case " $(cat "$tmp/curl.args") " in *" --max-time 30 "*) _t_ok ;; *) _t_bad "a request takes at most 30 s: $(cat "$tmp/curl.args")" ;; esac
+PATH="$tmp/bin:$PATH" gatygo_fetch http://127.0.0.1:8787/sub gatygo/0.1.0 "" "$tmp/b7" "$tmp/h7" 0 info 10 >/dev/null
+case " $(cat "$tmp/curl.args") " in *" --max-time 10 "*) _t_ok ;; *) _t_bad "MAX_TIME 10: at most 10 s: $(cat "$tmp/curl.args")" ;; esac
 
 # --- the ways of asking for the subscription, in the order they are tried
 export GATYGO_STATE="$tmp/state"; mkdir -p "$GATYGO_STATE"

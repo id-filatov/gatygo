@@ -1,19 +1,20 @@
 #!/bin/sh
 # Download the subscription: mandatory headers (x-hwid only when a hwid is given), TLS verified,
 # no redirects, 3 retries (RETRIES when given). A server that does not answer the connection is
-# given up on in 10 s a try: the countries on the page stay locked while an update runs. LEVEL
-# (error when not given) is the log level of a failure: a probe that may fail says info.
-#   gatygo_fetch URL UA HWID BODY_OUT HDR_OUT [RETRIES] [LEVEL]   -> prints HTTP status; exit 0 iff 200, 1 other status, 2 curl error
+# given up on in 10 s a try, a request in MAX_TIME s (30 when not given): the countries on the page
+# stay locked while an update runs. LEVEL (error when not given) is the log level of a failure: a
+# probe that may fail says info.
+#   gatygo_fetch URL UA HWID BODY_OUT HDR_OUT [RETRIES] [LEVEL] [MAX_TIME]   -> prints HTTP status; exit 0 iff 200, 1 other status, 2 curl error
 # curl's stderr carries the host name, so it is discarded; only the exit code and status are logged.
 # Below: the ways of asking for it (which User-Agent, which address) and the one that worked.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 
 gatygo_fetch() {
-    _gatygo_url=$1 _gatygo_ua=$2 _gatygo_hwid=$3 _gatygo_body=$4 _gatygo_hdr=$5 _gatygo_retries=${6:-3} _gatygo_lvl=${7:-error}
+    _gatygo_url=$1 _gatygo_ua=$2 _gatygo_hwid=$3 _gatygo_body=$4 _gatygo_hdr=$5 _gatygo_retries=${6:-3} _gatygo_lvl=${7:-error} _gatygo_maxt=${8:-30}
     set --
     [ -z "$_gatygo_hwid" ] || set -- -H "x-hwid: $_gatygo_hwid"
-    _gatygo_code=$(curl -sS --connect-timeout 10 --max-time 30 --retry "$_gatygo_retries" --retry-delay 5 --retry-connrefused \
+    _gatygo_code=$(curl -sS --connect-timeout 10 --max-time "$_gatygo_maxt" --retry "$_gatygo_retries" --retry-delay 5 --retry-connrefused \
         --proto '=http,https' \
         -A "$_gatygo_ua" "$@" \
         -H "x-device-os: OpenWrt" \
