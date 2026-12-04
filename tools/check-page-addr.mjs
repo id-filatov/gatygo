@@ -103,5 +103,13 @@ else {
 	for (const bad of [null, '', 'nodes', 'settings', 'Rules', '__proto__']) check('subscription', sectionKey(bad), `section: '${bad}' falls back`);
 }
 
+// a count the page accepts for the connection caps: empty (the default), or a whole number in range
+if (js.indexOf('function wholeIn(') < 0) check('wholeIn in advanced.js', 'not found', 'wholeIn is defined');
+else {
+	const wholeIn = new Function(fn('wholeIn') + 'return wholeIn;')();
+	for (const [v, want] of [['', true], ['1', true], ['600', true], ['65535', true], ['0', false], ['65536', false], ['-1', false], ['1.5', false], ['1e3', false], [' 600', false], ['600 ', false], ['abc', false]])
+		check(want, wholeIn(v, 1, 65535), `wholeIn: '${v}'`);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

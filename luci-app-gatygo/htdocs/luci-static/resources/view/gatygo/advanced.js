@@ -54,6 +54,27 @@ var CSS = [
 	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); }',
 	'.gg-adv .gg-savebar .cbi-button-apply { border-color:var(--gg-accent); background:var(--gg-accent); color:#fff; font-weight:600; }',
 	'.gg-adv a.gg-home:focus-visible, .gg-adv .gg-row:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; }',
+	// the settings' fields: label | field, a line between them, the help under the field (no "?")
+	'.gg-pane .cbi-map, .gg-pane .cbi-section, .gg-pane .cbi-section-node { margin:0; padding:0; border:0; background:none; box-shadow:none; }',
+	'.gg-pane .cbi-section-node > .cbi-value { display:grid; grid-template-columns:190px minmax(0,1fr); gap:4px 18px; margin:0; padding:14px 0; border-top:1px solid var(--gg-line); }',
+	'.gg-pane .cbi-section-node > .cbi-value:first-child { border-top:0; padding-top:4px; }',
+	// LuCI hides a field whose dependency is off with this class: the grid above must not show it again
+	'.gg-pane .cbi-section-node > .cbi-value.hidden { display:none; }',
+	'.gg-pane .cbi-value > .cbi-value-title { float:none; width:auto; margin:0; padding:6px 0 0; text-align:left; font-size:13.5px; font-weight:400; color:var(--gg-ink); }',
+	'.gg-pane .cbi-value > .cbi-value-field { float:none; width:auto; min-width:0; margin:0; padding:0; }',
+	'.gg-pane .cbi-value-description { margin:5px 0 0; padding:0; max-width:62ch; font-size:12.5px; line-height:1.45; color:var(--gg-ink-2); }',
+	'.gg-pane .cbi-value-description::before { display:none; }',
+	'.gg-pane .cbi-value-field input[type="text"], .gg-pane .cbi-value-field input:not([type]), .gg-pane .cbi-value-field select { height:34px; border-radius:6px; }',
+	// a flag is a switch: the real checkbox stays, unseen, over its label, which draws the switch
+	'.gg-pane .cbi-checkbox { position:relative; display:inline-block; width:38px; height:22px; margin-top:6px; }',
+	'.gg-pane .cbi-checkbox input[type="checkbox"] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; z-index:1; }',
+	'.gg-pane .cbi-checkbox label { position:absolute; inset:0; margin:0; padding:0; border-radius:11px; background:hsl(0 0% 78%); transition:background-color 150ms var(--gg-ease); }',
+	'.gg-pane .cbi-checkbox label::before { display:none; }',
+	'.gg-pane .cbi-checkbox label::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / .25); transition:left 150ms var(--gg-ease); }',
+	'.gg-pane .cbi-checkbox input:checked + label { background:var(--gg-accent); }',
+	'.gg-pane .cbi-checkbox input:checked + label::after { left:18px; }',
+	'.gg-pane .cbi-checkbox input:focus-visible + label { outline:2px solid var(--gg-accent); outline-offset:2px; }',
+	'.gg-pane .cbi-checkbox input:disabled + label { opacity:.5; }',
 	'@media (prefers-reduced-motion:reduce) { .gg-adv *, .gg-adv *::after { transition-duration:0ms !important; } }',
 	'.gg-muted { color:var(--gg-ink-2); }',
 	// the main page's Update button, as a link to its confirmation
@@ -154,6 +175,33 @@ function sectionKey(saved) {
 // what the home network gets when xray quits for good: the on_crash setting's choice, in words
 function crashLabel(v) {
 	return v == 'direct' ? _('Let devices use the regular internet') : _('Block the internet until the VPN is back');
+}
+
+// a connection cap as typed: empty (the daemon's default) or a whole number from LO to HI
+function wholeIn(v, lo, hi) {
+	if (v == null || v === '') return true;
+	return /^[0-9]+$/.test(v) && +v >= lo && +v <= hi;
+}
+
+// the main page's words for a moment and a span of time (main.js)
+function fmtDuration(sec) {
+	sec = Math.max(0, Math.floor(sec));
+	var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+	if (d > 0) return _('%d d %d h').format(d, h);
+	if (h > 0) return _('%d h %d min').format(h, m);
+	return _('%d min').format(m);
+}
+
+function fmtAgo(epoch) {
+	var s = Math.floor(Date.now() / 1000) - epoch, n;
+	if (s < 60) return _('just now');
+	if (s < 3600) { n = Math.floor(s / 60); return N_(n, '%d minute ago', '%d minutes ago').format(n); }
+	if (s < 86400) { n = Math.floor(s / 3600); return N_(n, '%d hour ago', '%d hours ago').format(n); }
+	n = Math.floor(s / 86400); return N_(n, '%d day ago', '%d days ago').format(n);
+}
+
+function fmtIn(epoch) {
+	return fmtDuration(epoch - Math.floor(Date.now() / 1000));
 }
 
 // https://panel.example.com/sub/AbCdEfGhIjKl -> https://panel.example.com/sub/AbCd***IjKl:
@@ -720,13 +768,23 @@ return view.extend({
 		}, this));
 	},
 
-	renderSettings: function(st) {
-		// with updates only by hand Save & Apply asks the provider only for a new link or device ID flag
-		var m = new form.Map('gatygo', null, (uci.get('gatygo', 'main', 'update_interval') == 'off')
+	// what Save & Apply does to the subscription: with updates only by hand it asks the provider only
+	// for a new link or device ID flag
+	settingsHint: function() {
+		return (uci.get('gatygo', 'main', 'update_interval') == 'off')
 			? _('Save & Apply updates the subscription only when the link or Send device ID changes.')
-			: _('Save & Apply updates the subscription with the new settings.'));
-		var s = m.section(form.NamedSection, 'main', 'gatygo');
-		var o;
+			: _('Save & Apply updates the subscription with the new settings.');
+	},
+
+	// The settings in three forms of the main section, one per section of the page: the
+	// subscription, what a VPN that stops leaves the home, and the rest for experienced users.
+	renderSettings: function(st) {
+		var self = this, maps = {}, o;
+		var part = function(key) {
+			maps[key] = new form.Map('gatygo');
+			return maps[key].section(form.NamedSection, 'main', 'gatygo');
+		};
+		var s = part('subscription');
 
 		o = s.option(form.Flag, 'enabled', _('Enable'), _('Start the VPN at boot and keep it running.'));
 		o.rmempty = false;
@@ -779,46 +837,65 @@ return view.extend({
 			.forEach(function(h) { o.value(h, (h == '1') ? _('Every hour') : _('Every %d hours').format(+h)); });
 		o.value('off', _('Only by hand'));
 
-		o = s.option(form.Flag, 'ipv6_block', _('Block LAN IPv6'), _('IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN.'));
-		o.default = '1';
-		o.rmempty = false;
-
+		s = part('crash');
 		o = s.option(form.ListValue, 'on_crash', _('If the VPN stops by itself'),
 			_('It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN, but the home has no internet until someone presses Start.'));
 		o.value('block', crashLabel('block'));
 		o.value('direct', crashLabel('direct'));
 		o.default = 'block';
+		// the side list says the choice before it is saved
+		o.onchange = function(ev, section_id, value) {
+			self.crashChoice = value;
+			self.refreshSide();
+		};
+
+		s = part('advanced');
+		o = s.option(form.Flag, 'ipv6_block', _('Block LAN IPv6'), _('IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN.'));
+		o.default = '1';
+		o.rmempty = false;
 
 		// empty = the default the daemon uses (lib/config.sh)
 		o = s.option(form.Value, 'conn_per_device', _('Connections per device'),
 			_('At most this many connections of one device go through the VPN at a time; new ones over it are refused. A busy device, a torrent client say, cannot take the memory xray needs for the whole home.'));
-		o.datatype = 'range(1,65535)';
+		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('A whole number from 1 to 65535'); };
 		o.placeholder = '600';
 
 		o = s.option(form.Value, 'conn_total', _('Connections in all'),
 			_('At most this many connections of all devices together. Each one costs xray 50–70 KB of memory. 1000 suits a router with 256 MB.'));
-		o.datatype = 'range(1,65535)';
+		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('A whole number from 1 to 65535'); };
 		o.placeholder = '1000';
 
 		o = s.option(form.Value, 'direct_dns', _('Resolver outside the tunnel'), _("Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."));
-		// one address, no mask: it goes into the firewall's rules (lib/dns.sh)
-		o.datatype = 'ip4addr("nomask")';
+		// one host's IPv4 address, as the daemon takes it (lib/dns.sh, addr.sh): it goes into the firewall's rules
+		o.validate = function(section_id, value) { return (!value || deviceIp(value)) ? true : _('One IPv4 address, for example 9.9.9.9'); };
 		o.placeholder = _('WAN DNS');
 
 		o = s.option(form.ListValue, 'loglevel', _('Log level'));
 		o.value('warning'); o.value('info'); o.value('debug'); o.value('error'); o.value('none');
 		o.default = 'warning';
 
-		return m.render();
+		return Promise.all([ maps.subscription.render(), maps.crash.render(), maps.advanced.render() ]).then(function(n) {
+			return { subscription: n[0], crash: n[1], advanced: n[2] };
+		});
 	},
 
 	// The settings and the rules are two forms of one config sharing the uci state. LuCI saves the
 	// forms of a page at once: each would send what the other staged, and a section the rules form
 	// creates (a rule turned into a block or back) would be added twice. One after the other.
+	// A field that does not pass may sit in a section not shown: show it there, focused.
 	handleSave: function(ev) {
+		var self = this;
 		return Array.prototype.reduce.call(document.getElementById('maincontent').querySelectorAll('.cbi-map'), function(p, el) {
 			return p.then(function() { return dom.callClassMethod(el, 'save'); });
-		}, Promise.resolve());
+		}, Promise.resolve()).catch(function(e) {
+			var bad = document.querySelector('#maincontent .gg-pane .cbi-input-invalid');
+			var pane = bad && bad.closest('.gg-pane');
+			if (pane) {
+				self.showSection(pane.getAttribute('data-section'));
+				bad.focus();
+			}
+			throw e;
+		});
 	},
 
 	// LuCI's footer (Save & Apply, Save, Reset) is not drawn: each section has its own bar
@@ -876,7 +953,7 @@ return view.extend({
 			el.textContent = n ? String(n) : '';
 			el.classList.toggle('is-bad', !!bad);
 		}, this);
-		set('crash', crashLabel(uci.get('gatygo', 'main', 'on_crash')));
+		set('crash', crashLabel(this.crashChoice || uci.get('gatygo', 'main', 'on_crash')));
 		set('rules', null, uci.sections('gatygo', 'rule').length + uci.sections('gatygo', 'block').length);
 		set('devices', null, uci.sections('gatygo', 'device').length);
 		set('log', null, this.logErrors ? N_(this.logErrors, '%d error', '%d errors').format(this.logErrors) : '', true);
@@ -941,12 +1018,21 @@ return view.extend({
 			haveUci ? this.renderRules() : null
 		]).then(function(nodes) {
 			var noUci = E('div', { 'class': 'alert-message notice' }, _('Your account cannot read the gatygo settings.'));
-			self.fill('subscription', nodes[0] || noUci);
+			var lu = st.last_update || {}, set = nodes[0] || {};
+			self.fill('subscription', set.subscription || noUci, [
+				(lu.time && lu.result != 'error') ? _('Updated %s.').format(fmtAgo(+lu.time)) + ' ' : '',
+				(st.auto_update === false) ? _('Automatic updates are off.')
+					: st.next_update ? _('Next update in %s.').format(fmtIn(st.next_update)) : '' ]);
+			if (set.crash) self.fill('crash', set.crash);
+			if (set.advanced) self.fill('advanced', set.advanced);
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true));
 			self.fill('log', [ self.logPre,
 				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')),
 				' ', E('span', { 'class': 'gg-muted' }, _('Last 200 xray and gatygo lines of the system log')) ]);
-			SECTION_KEYS.forEach(function(k) { if (k != 'log') self.panes[k].appendChild(self.saveBar()); });
+			var hint = haveUci ? self.settingsHint() : '';
+			SECTION_KEYS.forEach(function(k) {
+				if (k != 'log') self.panes[k].appendChild(self.saveBar((k == 'subscription' || k == 'crash' || k == 'advanced') ? hint : ''));
+			});
 			self.refreshSide();
 			var saved = null;
 			try { saved = window.sessionStorage.getItem('gatygo-advanced-section'); } catch (e) {}

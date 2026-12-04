@@ -12,6 +12,43 @@ msgstr "Пускать устройства в обычный интернет"
 msgid "Block the internet until the VPN is back"
 msgstr "Без интернета, пока VPN не вернётся"
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%d d %d h"
+msgstr "%d д %d ч"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%d h %d min"
+msgstr "%d ч %d мин"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%d min"
+msgstr "%d мин"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "just now"
+msgstr "только что"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%d minute ago"
+msgid_plural "%d minutes ago"
+msgstr[0] "%d минуту назад"
+msgstr[1] "%d минуты назад"
+msgstr[2] "%d минут назад"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%d hour ago"
+msgid_plural "%d hours ago"
+msgstr[0] "%d час назад"
+msgstr[1] "%d часа назад"
+msgstr[2] "%d часов назад"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d день назад"
+msgstr[1] "%d дня назад"
+msgstr[2] "%d дней назад"
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Stop and delete"
 msgstr "Остановить и удалить"
@@ -309,14 +346,6 @@ msgid "Only by hand"
 msgstr "Только вручную"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Block LAN IPv6"
-msgstr "Блокировать IPv6 в LAN"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN."
-msgstr "IPv6 идёт мимо VPN. Блокировка не даёт устройствам с IPv6-адресами обходить VPN."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "If the VPN stops by itself"
 msgstr "Если VPN остановится сам"
 
@@ -325,12 +354,24 @@ msgid "It is rare, but xray can quit, for example when the router runs out of me
 msgstr "Это редкость, но xray может завершиться, например когда у роутера кончается память. Блокировка держит всё внутри VPN, но дома нет интернета, пока кто-нибудь не нажмёт «Запустить»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Block LAN IPv6"
+msgstr "Блокировать IPv6 в LAN"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN."
+msgstr "IPv6 идёт мимо VPN. Блокировка не даёт устройствам с IPv6-адресами обходить VPN."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Connections per device"
 msgstr "Соединений на устройство"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "At most this many connections of one device go through the VPN at a time; new ones over it are refused. A busy device, a torrent client say, cannot take the memory xray needs for the whole home."
 msgstr "Сколько соединений одного устройства может одновременно идти через VPN; новые сверх этого числа отклоняются. Так занятое устройство, например торрент-клиент, не заберёт память, которая нужна xray для всего дома."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "A whole number from 1 to 65535"
+msgstr "Целое число от 1 до 65535"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Connections in all"
@@ -347,6 +388,10 @@ msgstr "DNS вне туннеля"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Resolves the VPN servers' own host names and answers the devices going direct, outside the tunnel. Empty: the WAN DNS."
 msgstr "Вне туннеля находит адреса самих VPN-серверов по их именам и отвечает устройствам, которые ходят напрямую. Пусто: DNS от WAN."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "One IPv4 address, for example 9.9.9.9"
+msgstr "Один IPv4-адрес, например 9.9.9.9"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "WAN DNS"
@@ -427,6 +472,18 @@ msgstr "на главную"
 msgid "Your account cannot read the gatygo settings."
 msgstr "У вашей учётной записи нет доступа к настройкам gatygo."
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Updated %s."
+msgstr "Обновлено %s."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Automatic updates are off."
+msgstr "Автообновление отключено."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Next update in %s."
+msgstr "Следующее обновление через %s."
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Refresh"
 msgstr "Обновить"
@@ -434,43 +491,6 @@ msgstr "Обновить"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Last 200 xray and gatygo lines of the system log"
 msgstr "Последние 200 строк xray и gatygo из системного журнала"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "%d d %d h"
-msgstr "%d д %d ч"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "%d h %d min"
-msgstr "%d ч %d мин"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "%d min"
-msgstr "%d мин"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "just now"
-msgstr "только что"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "%d minute ago"
-msgid_plural "%d minutes ago"
-msgstr[0] "%d минуту назад"
-msgstr[1] "%d минуты назад"
-msgstr[2] "%d минут назад"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "%d hour ago"
-msgid_plural "%d hours ago"
-msgstr[0] "%d час назад"
-msgstr[1] "%d часа назад"
-msgstr[2] "%d часов назад"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d день назад"
-msgstr[1] "%d дня назад"
-msgstr[2] "%d дней назад"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "An update is already running."
@@ -863,18 +883,6 @@ msgstr "Подключено"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Updating the subscription…"
 msgstr "Обновление подписки…"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Updated %s."
-msgstr "Обновлено %s."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Automatic updates are off."
-msgstr "Автообновление отключено."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Next update in %s."
-msgstr "Следующее обновление через %s."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Waiting for the geo files"
