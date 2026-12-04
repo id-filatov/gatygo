@@ -128,18 +128,26 @@ var CSS = [
 	'.gg-adv .gg-check h4 { margin:0 0 8px; padding:0; border:0; font-size:14px; font-weight:600; color:var(--gg-ink); }',
 	'.gg-check-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }',
 	'.gg-check-res { margin-top:10px; font-size:13.5px; } .gg-check-res:empty { display:none; }',
-	// the devices that go direct: a name, its address and MAC; offline ones greyed
-	'.gg-dev-sub { margin-left:.5em; font-family:monospace; font-size:11px; color:var(--gg-ink-3); white-space:nowrap; }',
-
-	'.gg-tag { display:inline-block; margin-left:6px; padding:0 5px; border-radius:3px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:11px; line-height:1.6; vertical-align:1px; }',
-	'.gg-on { color:var(--gg-ok-ink); } .gg-adv tr.gg-off td, .gg-adv tr.gg-off .gg-dev-n { color:var(--gg-ink-3); }',
-	'.gg-dev-n { font-weight:600; } .gg-noname { color:var(--gg-ink-3); font-weight:400; }',
-	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:28em; }',
-	// a narrow screen makes each row a card of fields side by side: the device takes the whole width
-	// (flex-basis means nothing to a table row on a wide screen; the theme's own rule for such
-	// fields is as specific as three classes), and so does the list of devices
-	'.gg-adv .td.cbi-value-field[data-name="_device"] { flex-basis:100%; }',
-	'@media (max-width:640px) { .gg-dev-sub { display:block; margin-left:0; white-space:normal; overflow-wrap:anywhere; } .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }'
+	// the devices that go direct as rows: the name (a tag for a private MAC), address · MAC under it;
+	// online or not; delete. Offline rows greyed.
+	'#cbi-gatygo-device .cbi-section-table, #cbi-gatygo-device .cbi-section-table > tbody { display:flex; flex-direction:column; gap:6px; margin:0; border:0; background:none; }',
+	'#cbi-gatygo-device .cbi-section-table-titles, #cbi-gatygo-device .cbi-section-table-descr { display:none; }',
+	'#cbi-gatygo-device .tr.cbi-section-table-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"dev now x"; align-items:center; column-gap:14px; min-height:56px; margin:0; padding:8px 10px 8px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'#cbi-gatygo-device .tr.cbi-section-table-row > .td { display:block; width:auto; margin:0; padding:0; border:0; background:none; text-align:left; }',
+	'#cbi-gatygo-device .tr.cbi-section-table-row > .td::before { display:none; }',
+	'#cbi-gatygo-device .td[data-name="_device"] { grid-area:dev; min-width:0; line-height:1.35; }',
+	'#cbi-gatygo-device .td[data-name="_now"] { grid-area:now; }',
+	'#cbi-gatygo-device .td.cbi-section-actions { grid-area:x; }',
+	'#cbi-gatygo-device .tr.placeholder, #cbi-gatygo-device .tr.placeholder > .td { display:block; padding:6px 2px; border:0; background:none; text-align:left; }',
+	'.gg-dev-n { font-size:14px; font-weight:600; } .gg-noname { color:var(--gg-ink-3); font-weight:400; }',
+	'.gg-dev-sub { margin-left:.5em; font-family:monospace; font-size:11.5px; color:var(--gg-ink-3); white-space:nowrap; }',
+	'#cbi-gatygo-device .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; overflow-wrap:anywhere; }',
+	'.gg-tag { display:inline-block; margin-left:6px; padding:0 5px; border-radius:3px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:11px; font-weight:400; line-height:1.6; vertical-align:1px; }',
+	'.gg-now { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--gg-ink-2); white-space:nowrap; }',
+	'.gg-now-dot { width:8px; height:8px; border-radius:50%; background:var(--gg-off); } .gg-now-dot.on { background:var(--gg-on); }',
+	'#cbi-gatygo-device tr.gg-off .gg-dev-n, #cbi-gatygo-device tr.gg-off .gg-dev-sub { color:var(--gg-ink-3); }',
+	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:30em; }',
+	'@media (max-width:640px) { .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }'
 ].join('\n');
 
 // Tabler icons (MIT), as on the main page: [stroke width, paths…]
@@ -708,17 +716,15 @@ return view.extend({
 				input, dir.node, E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
 		};
 
-		this.renderDevices(m);
 		return m.render();
 	},
 
 	// The devices that go direct (lib/devices.sh): a section of the rules' form, so one Save takes
 	// both. A device is saved by its MAC, or by its address when it was typed so or when its MAC
 	// stands for several devices (a repeater); its name as seen when it was added.
-	renderDevices: function(m) {
-		var self = this;
-		var d = m.section(form.GridSection, 'device', _('Devices going direct'),
-			_('The rules above do not apply to these devices.'));
+	renderDevices: function() {
+		var self = this, m = new form.Map('gatygo');
+		var d = m.section(form.GridSection, 'device');
 		var o;
 		d.anonymous = true;
 		d.addremove = true;
@@ -743,13 +749,22 @@ return view.extend({
 
 		o = d.option(form.DummyValue, '_now', _('Now'));
 		o.textvalue = function(sid) {
-			var live = self.deviceOf(sid);
-			return live && live.online ? E('span', { 'class': 'gg-on' }, _('online')) : E('span', {}, _('offline'));
+			var live = self.deviceOf(sid), on = !!(live && live.online);
+			return E('span', { 'class': 'gg-now' }, [ E('span', { 'class': 'gg-now-dot' + (on ? ' on' : '') }), on ? _('online') : _('offline') ]);
 		};
 
-		// a device that is not online now: its row greyed
+		d.renderSectionPlaceholder = function() {
+			return E('em', { 'class': 'gg-empty' }, _('No devices yet.'));
+		};
+		// after Add and Delete the side list counts again
+		d.handleRemove = function(section_id, ev) {
+			return Promise.resolve(form.GridSection.prototype.handleRemove.apply(this, arguments)).then(function() { self.refreshSide(); });
+		};
+		// the add bar on top; a device that is not online now: its row greyed
 		d.renderContents = function(cfgsections, nodes) {
 			var el = form.GridSection.prototype.renderContents.apply(this, arguments);
+			var add = el.querySelector('.gg-dev-add');
+			if (add) el.insertBefore(add, el.firstChild);
 			el.querySelectorAll('tr[data-sid]').forEach(function(tr) {
 				var live = self.deviceOf(tr.getAttribute('data-sid'));
 				if (!(live && live.online)) tr.classList.add('gg-off');
@@ -789,11 +804,13 @@ return view.extend({
 				var sid = uci.add('gatygo', 'device');
 				if (rec.mac) uci.set('gatygo', sid, 'mac', rec.mac); else uci.set('gatygo', sid, 'ip', rec.ip);
 				if (rec.name) uci.set('gatygo', sid, 'name', rec.name);
-				return map.save(null, true);
+				return map.save(null, true).then(function() { self.refreshSide(); });
 			};
 			return E('div', { 'class': 'cbi-section-create gg-rules-add gg-dev-add' }, [
 				combo.render(), E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
 		};
+
+		return m.render();
 	},
 
 	renderCheck: function() {
@@ -1078,7 +1095,8 @@ return view.extend({
 
 		return Promise.all([
 			haveUci ? this.renderSettings(st) : null,
-			haveUci ? this.renderRules() : null
+			haveUci ? this.renderRules() : null,
+			haveUci ? this.renderDevices() : null
 		]).then(function(nodes) {
 			var noUci = E('div', { 'class': 'alert-message notice' }, _('Your account cannot read the gatygo settings.'));
 			var lu = st.last_update || {}, set = nodes[0] || {};
@@ -1091,6 +1109,7 @@ return view.extend({
 			var r = self.rules || {}, note = _('VPN provider rules take priority, but block rules come first of all. A site covers its subdomains.');
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
 				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);
+			self.fill('devices', nodes[2] || noUci.cloneNode(true), _('These devices go around the VPN, as without gatygo. My rules do not apply to them.'));
 			self.fill('log', [ self.logPre,
 				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')),
 				' ', E('span', { 'class': 'gg-muted' }, _('Last 200 xray and gatygo lines of the system log')) ]);
