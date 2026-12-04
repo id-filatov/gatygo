@@ -36,11 +36,12 @@ define Build/Compile
 endef
 
 define Package/gatygo/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib/gatygo $(1)/etc/init.d $(1)/etc/config $(1)/lib/upgrade/keep.d
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib/gatygo $(1)/etc/init.d $(1)/etc/config $(1)/etc/hotplug.d/iface $(1)/lib/upgrade/keep.d
 	$(INSTALL_BIN) ./files/gatygo $(1)/usr/bin/gatygo
 	$(INSTALL_DATA) ./files/lib/* $(1)/usr/lib/gatygo/
 	echo "$(PKG_VERSION)" > $(1)/usr/lib/gatygo/version
 	$(INSTALL_BIN) ./files/gatygo.init $(1)/etc/init.d/gatygo
+	$(INSTALL_DATA) ./files/gatygo.hotplug $(1)/etc/hotplug.d/iface/90-gatygo
 	$(INSTALL_CONF) ./files/gatygo.config $(1)/etc/config/gatygo
 	# the same file once more, read by `gatygo forget` to put the settings back
 	$(INSTALL_DATA) ./files/gatygo.config $(1)/usr/lib/gatygo/defaults.config

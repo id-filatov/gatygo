@@ -1,0 +1,8 @@
+#!/bin/sh
+# gatygo: an interface came up or changed, and the WAN's DNS with it maybe: the resolver outside the
+# tunnel follows it (`gatygo resolver-check`). Under the init script's lock, which stop and reload
+# hold (rc.common's procd_lock): a VPN being stopped does not get its rules back. In the
+# background: a reload holds the lock for seconds, and the other scripts here wait for this one.
+[ "$ACTION" = ifup ] || [ "$ACTION" = ifupdate ] || exit 0
+[ -x /usr/bin/gatygo ] || exit 0
+flock /var/lock/procd_gatygo.lock /usr/bin/gatygo resolver-check >/dev/null 2>&1 &

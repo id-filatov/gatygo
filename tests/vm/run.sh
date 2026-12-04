@@ -353,6 +353,16 @@ check "devices: a direct resolver at home answers c1 through the router" \
     'ip netns exec c1 /tmp/tmo 5 nslookup hairpin.test 192.168.1.1 2>/dev/null | grep -q 192.0.2.99'
 vm 'kill $(cat /tmp/c2dns.pid) 2>/dev/null; rm -f /tmp/c2dns.pid; uci delete gatygo.main.direct_dns; uci commit gatygo
     /etc/init.d/gatygo reload; sleep 5; i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
+# the WAN comes up with another DNS (set on the interface here): the direct resolver follows it, in
+# the device rules and in dnsmasq's entries for the relay names, and back again
+wan_dns() { echo "i=0; until nft list chain inet gatygo dns_redirect | grep -q 'dnat ip to $1\$' &&
+        [ \"\$(uci get dhcp.@dnsmasq[0].server | tr ' ' '\\n' | sed -n 's|^/.*/||p' | sort -u)\" = $1 ]; do
+        i=\$((i + 1)); [ \$i -lt 30 ] || exit 1; sleep 1; done"; }
+WAN0=$(vm 'nft list chain inet gatygo dns_redirect | sed -n "s/.* dnat ip to \([0-9.]*\)$/\1/p" | head -n 1')
+vm 'uci set network.wan.peerdns=0; uci add_list network.wan.dns=9.9.9.9; uci commit network; ifup wan'
+check "devices: a new WAN DNS, the direct resolver follows it ($WAN0 -> 9.9.9.9)" "$(wan_dns 9.9.9.9)"
+vm 'uci -q delete network.wan.dns; uci -q delete network.wan.peerdns; uci commit network; ifup wan'
+check "devices: and back ($WAN0)" "$(wan_dns "$WAN0")"
 # IPv6 in a test ULA of our own and a route the router forwards to: DNS to the router is refused
 # at once (there is no direct IPv6 resolver), forwarded IPv6 passes the IPv6 block. The route goes
 # by the router itself: the lab's LAN is QEMU's user network too, whose announcements give c1 a

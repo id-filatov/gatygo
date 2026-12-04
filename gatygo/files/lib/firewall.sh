@@ -138,6 +138,28 @@ gatygo_fw_apply() {
     ip route replace local default dev lo table 100
 }
 
+# gatygo_direct_dns_follow — the resolver outside the tunnel is the WAN's DNS unless set (dns.sh),
+# and a WAN can get it after gatygo started (a boot) or get another one: what is in place and names
+# another resolver is put in place again. The ruleset of the devices going direct (closed while
+# the VPN waits for its geo files, as the init script left it) and dnsmasq's entries for the relay
+# names (gatygo's, kept with the user's in the backup); nothing that is not in place: a VPN stopped
+# stays as it is. gatygo resolver-check, when a network interface comes up or changes.
+gatygo_direct_dns_follow() {
+    _gatygo_new=$(gatygo_direct_dns)
+    _gatygo_was=$(nft list chain inet gatygo dns_redirect 2>/dev/null | sed -n 's/.* dnat ip to \([0-9.]*\)$/\1/p' | head -n 1)
+    if [ -n "$_gatygo_was" ] && [ "$_gatygo_was" != "$_gatygo_new" ]; then
+        gatygo_log info "the resolver outside the tunnel is now $_gatygo_new (was $_gatygo_was): the devices going direct ask it"
+        if [ -f "$GATYGO_RUN/geo-wait" ]; then gatygo_fw_apply closed; else gatygo_fw_apply; fi
+    fi
+    [ -f "$GATYGO_STATE/dnsmasq.backup" ] || return 0
+    _gatygo_was=$(uci -q get 'dhcp.@dnsmasq[0].server' 2>/dev/null | tr ' ' '\n' | sed -n 's|^/[^/]*/\([0-9.]*\)$|\1|p' | head -n 1)
+    if [ -n "$_gatygo_was" ] && [ "$_gatygo_was" != "$_gatygo_new" ]; then
+        gatygo_log info "the resolver outside the tunnel is now $_gatygo_new (was $_gatygo_was): the relay names go to it"
+        gatygo_dns_apply "$GATYGO_STATE/xray.json"
+    fi
+    return 0
+}
+
 # gatygo_fw_remove — undo gatygo_fw_apply; safe to call when nothing is applied
 gatygo_fw_remove() {
     nft delete table inet gatygo 2>/dev/null

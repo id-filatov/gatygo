@@ -6,6 +6,7 @@
 #                                    runs, skipped when updates are only by hand and neither the link nor
 #                                    Send device ID changed since the last download
 #   gatygo relay-check               reconnect xray when a relay moved (the hourly cron line when updates are only by hand)
+#   gatygo resolver-check            follow the WAN's DNS: the resolver outside the tunnel (run when a network interface comes up or changes)
 #   gatygo select <profile>          switch to a subscription tile (remarks) and apply it
 #   gatygo apply [wait]              rebuild the config from the cached subscription (Save & Apply)
 #   gatygo check [fresh]             JSON: do the usual services open through the tunnel
@@ -28,7 +29,7 @@ GATYGO_LIB=${GATYGO_LIB:-/usr/lib/gatygo}
 . "$GATYGO_LIB/config.sh"
 
 usage() {
-	echo "usage: gatygo start|stop|restart|connect <url>|forget|update [settings]|relay-check|select <profile>|apply [wait]|check [fresh]|ping [kept]|route <domain|address>|rules|devices|status|nodes|log [N]|updating|cron-sync|watch|upgrade due|check|start|running|run|dismiss|newurl dismiss|version" >&2
+	echo "usage: gatygo start|stop|restart|connect <url>|forget|update [settings]|relay-check|resolver-check|select <profile>|apply [wait]|check [fresh]|ping [kept]|route <domain|address>|rules|devices|status|nodes|log [N]|updating|cron-sync|watch|upgrade due|check|start|running|run|dismiss|newurl dismiss|version" >&2
 	exit 1
 }
 
@@ -255,6 +256,14 @@ cmd_relay_check() {
 	return 0
 }
 
+# A network interface came up or changed (the hotplug of interfaces, under the init script's lock):
+# the resolver outside the tunnel follows the WAN's DNS (lib/firewall.sh). Always exit 0.
+cmd_resolver_check() {
+	. "$GATYGO_LIB/firewall.sh"
+	gatygo_load_config
+	gatygo_direct_dns_follow
+}
+
 # Switch the profile. Waits its turn behind an update or `gatygo forget` (the update lock, exit 2):
 # either could otherwise see its files change under it. Without a link (deleted, or a page from
 # before the delete) nothing is written, not even a result.
@@ -466,6 +475,7 @@ connect) cmd_connect "$2" ;;
 forget) cmd_forget ;;
 update) case ${2:-} in '' | settings) cmd_update "${2:-}" ;; *) usage ;; esac ;;
 relay-check) cmd_relay_check ;;
+resolver-check) cmd_resolver_check ;;
 select) cmd_select "$2" ;;
 apply) cmd_apply "$2" ;;
 check) cmd_check "$2" ;;
