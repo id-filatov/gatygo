@@ -5,6 +5,14 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Let devices use the regular internet"
+msgstr "Пускать устройства в обычный интернет"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Block the internet until the VPN is back"
+msgstr "Без интернета, пока VPN не вернётся"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Stop and delete"
 msgstr "Остановить и удалить"
 
@@ -317,14 +325,6 @@ msgid "It is rare, but xray can quit, for example when the router runs out of me
 msgstr "Это редкость, но xray может завершиться, например когда у роутера кончается память. Блокировка держит всё внутри VPN, но дома нет интернета, пока кто-нибудь не нажмёт «Запустить»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Block the internet until the VPN is back"
-msgstr "Без интернета, пока VPN не вернётся"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Let devices use the regular internet"
-msgstr "Пускать устройства в обычный интернет"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Connections per device"
 msgstr "Соединений на устройство"
 
@@ -357,12 +357,75 @@ msgid "Log level"
 msgstr "Уровень журнала"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Loading…"
-msgstr "Загрузка…"
+msgid "Reset"
+msgstr "Сбросить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Save & Apply"
+msgstr "Сохранить и применить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d error"
+msgid_plural "%d errors"
+msgstr[0] "%d ошибка"
+msgstr[1] "%d ошибки"
+msgstr[2] "%d ошибок"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Subscription"
+msgstr "Подписка"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "link, updates"
+msgstr "ссылка, обновления"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "If the VPN stops"
+msgstr "Если VPN остановится"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "My rules"
+msgstr "Мои правила"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "sites around the VPN or through it"
+msgstr "сайты мимо VPN или через него"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "go around the VPN"
+msgstr "ходят мимо VPN"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Log"
 msgstr "Журнал"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "what happened"
+msgstr "что происходило"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "For experienced users"
+msgstr "Для опытных"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "IPv6, limits, DNS, log"
+msgstr "IPv6, лимиты, DNS, журнал"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Loading…"
+msgstr "Загрузка…"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Update"
+msgstr "Обновить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "to the main page"
+msgstr "на главную"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your account cannot read the gatygo settings."
+msgstr "У вашей учётной записи нет доступа к настройкам gatygo."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Refresh"
@@ -371,30 +434,6 @@ msgstr "Обновить"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Last 200 xray and gatygo lines of the system log"
 msgstr "Последние 200 строк xray и gatygo из системного журнала"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Settings"
-msgstr "Настройки"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Your account cannot read the gatygo settings."
-msgstr "У вашей учётной записи нет доступа к настройкам gatygo."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "My rules"
-msgstr "Мои правила"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Update"
-msgstr "Обновить"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Back to gatygo"
-msgstr "Назад к gatygo"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Advanced"
-msgstr "Дополнительно"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%d d %d h"
@@ -955,10 +994,6 @@ msgstr "новый адрес"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Hide"
 msgstr "Скрыть"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Subscription"
-msgstr "Подписка"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Traffic"

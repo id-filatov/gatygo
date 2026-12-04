@@ -93,5 +93,15 @@ else {
 	check('null', rec('3c:22'), 'add: neither a MAC nor an address');
 }
 
+// the section the page opens with: the one remembered in the tab, else Subscription
+const kstart = js.indexOf('var SECTION_KEYS =');
+if (kstart < 0 || js.indexOf('function sectionKey(') < 0) check('sectionKey in advanced.js', 'not found', 'sectionKey is defined');
+else {
+	const keys = js.slice(kstart, js.indexOf('\n', kstart) + 1);
+	const sectionKey = new Function(keys + fn('sectionKey') + 'return sectionKey;')();
+	for (const k of ['subscription', 'crash', 'rules', 'devices', 'log', 'advanced']) check(k, sectionKey(k), `section: ${k}`);
+	for (const bad of [null, '', 'nodes', 'settings', 'Rules', '__proto__']) check('subscription', sectionKey(bad), `section: '${bad}' falls back`);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

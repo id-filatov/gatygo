@@ -19,16 +19,45 @@ var callDevices = rpc.declare({ object: 'gatygo', method: 'devices', expect: { d
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
 var CSS = [
-	'.gg-adv { --gg-ink-2:hsl(0 0% 32%); --gg-ink-3:hsl(0 0% 45%); --gg-warn-ink:hsl(32 90% 26%); --gg-bad-ink:hsl(0 70% 38%); --gg-accent-ink:hsl(212 80% 36%); --gg-ok-ink:hsl(130 55% 30%);',
-	'  --gg-warn-tint:hsl(42 95% 93%); --gg-warn-line:hsl(40 75% 76%); }',
-	'[data-darkmode="true"] .gg-adv { --gg-ink-2:hsl(0 0% 74%); --gg-ink-3:hsl(0 0% 62%); --gg-warn-ink:hsl(40 85% 68%); --gg-bad-ink:hsl(0 85% 76%); --gg-accent-ink:hsl(212 85% 72%); --gg-ok-ink:hsl(130 45% 70%);',
-	'  --gg-warn-tint:hsl(38 45% 15%); --gg-warn-line:hsl(38 40% 28%); }',
-	'.gg-backrow { margin:.25em 0 .5em; }',
-	'.gg-adv-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.25em 1.5em; }',
-	'.gg-adv-head h2 { margin:0; }',
+	// the main page's tokens (main.js), and the shades this page adds for rules and the log
+	'.gg-adv { --gg-ink:var(--text-color-highest); --gg-ink-2:hsl(0 0% 32%); --gg-ink-3:hsl(0 0% 45%); --gg-line:hsl(0 0% 86%); --gg-line-2:hsl(0 0% 92%);',
+	'  --gg-accent:var(--primary-color-high); --gg-accent-tint:hsl(210 80% 96%); --gg-on:var(--success-color-medium); --gg-off:hsl(0 0% 62%);',
+	'  --gg-warn-ink:hsl(32 90% 26%); --gg-warn-tint:hsl(42 95% 93%); --gg-warn-line:hsl(40 75% 76%);',
+	'  --gg-bad-ink:hsl(0 70% 38%); --gg-bad-tint:hsl(0 85% 96%); --gg-accent-ink:hsl(212 80% 36%); --gg-ok-ink:hsl(130 55% 30%);',
+	'  --gg-side:color-mix(in srgb, var(--gg-line-2) 45%, var(--background-color-low));',
+	'  --gg-ease:cubic-bezier(.23,1,.32,1); min-width:0; overflow-wrap:anywhere; }',
+	'[data-darkmode="true"] .gg-adv { --gg-ink-2:hsl(0 0% 74%); --gg-ink-3:hsl(0 0% 62%); --gg-line:hsl(0 0% 27%); --gg-line-2:hsl(0 0% 21%);',
+	'  --gg-accent-tint:hsl(210 30% 20%); --gg-off:hsl(0 0% 48%); --gg-warn-ink:hsl(40 85% 68%); --gg-warn-tint:hsl(38 45% 15%); --gg-warn-line:hsl(38 40% 28%);',
+	'  --gg-bad-ink:hsl(0 85% 76%); --gg-bad-tint:hsl(0 40% 16%); --gg-accent-ink:hsl(212 85% 72%); --gg-ok-ink:hsl(130 45% 70%); }',
+	// the card: the side list of sections, as the main page's list of countries, and the section shown
+	'.gg-adv .gg-card { margin-top:14px; border:1px solid var(--border-color-medium); border-radius:8px; background:var(--background-color-low); }',
+	'.gg-adv .gg-card.has-side { display:grid; grid-template-columns:350px minmax(0,1fr); overflow:hidden; }',
+	'.gg-side { display:flex; flex-direction:column; min-width:0; background:var(--gg-side); border-right:1px solid var(--gg-line); }',
+	'.gg-adv a.gg-home { display:flex; align-items:center; gap:10px; margin:10px 10px 0; padding:8px 10px; border-radius:8px; color:var(--gg-ink); text-decoration:none; transition:background-color 150ms var(--gg-ease); }',
+	'.gg-adv a.gg-home:hover { background:color-mix(in srgb, var(--gg-line-2) 70%, transparent); color:var(--gg-ink); text-decoration:none; }',
+	'.gg-home-w { font-size:15px; font-weight:700; letter-spacing:-.01em; }',
+	'.gg-home-to { display:inline-flex; align-items:center; gap:4px; margin-left:auto; font-size:12.5px; color:var(--gg-accent); white-space:nowrap; }',
+	'.gg-list { display:flex; flex-direction:column; gap:6px; padding:10px; }',
+	'.gg-adv .gg-row { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; margin:0; padding:7px 12px 7px 10px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); color:var(--gg-ink); font:inherit; font-size:13px; line-height:1.3; text-align:left; cursor:pointer; transition:border-color 150ms var(--gg-ease), background-color 150ms var(--gg-ease); }',
+	'.gg-adv .gg-row.is-on { border-color:var(--gg-accent); background:var(--gg-accent-tint); box-shadow:inset 0 0 0 1px var(--gg-accent); }',
+	'@media (hover:hover) and (pointer:fine) { .gg-adv .gg-row:not(.is-on):hover { border-color:var(--gg-ink-3); } }',
+	'.gg-row-ic { flex:none; display:grid; place-items:center; width:24px; color:var(--gg-ink-2); } .gg-row.is-on .gg-row-ic { color:var(--gg-accent); }',
+	'.gg-row-text { display:flex; flex-direction:column; gap:1px; flex:1 1 0; min-width:0; }',
+	'.gg-row-name { font-size:14px; } .gg-row.is-on .gg-row-name { font-weight:600; }',
+	'.gg-row-desc { font-size:12px; color:var(--gg-ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+	'.gg-row-n { flex:none; font-size:12px; color:var(--gg-ink-3); } .gg-row-n.is-bad { color:var(--gg-bad-ink); font-weight:600; }',
+	'.gg-side-foot { margin-top:auto; padding:9px 16px 10px; border-top:1px solid var(--gg-line); font-size:12px; line-height:1.5; color:var(--gg-ink-2); }',
+	'.gg-main { min-width:0; padding:20px 24px 24px; }',
+	'.gg-adv .gg-title { margin:0 0 6px; padding:0; border:0; font-size:22px; line-height:1.25; font-weight:600; letter-spacing:-.01em; color:var(--gg-ink); }',
+	'.gg-meta { margin:0 0 16px; max-width:72ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); } .gg-meta:empty { display:none; }',
+	'.gg-savebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid var(--gg-line); }',
+	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); }',
+	'.gg-adv .gg-savebar .cbi-button-apply { border-color:var(--gg-accent); background:var(--gg-accent); color:#fff; font-weight:600; }',
+	'.gg-adv a.gg-home:focus-visible, .gg-adv .gg-row:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; }',
+	'@media (prefers-reduced-motion:reduce) { .gg-adv *, .gg-adv *::after { transition-duration:0ms !important; } }',
 	'.gg-muted { color:var(--gg-ink-2); }',
 	// the main page's Update button, as a link to its confirmation
-	'.gg-upgrade { display:inline-flex; align-items:center; gap:6px; height:26px; margin:0 0 0 10px; padding:0 10px; border:1px solid var(--gg-warn-line); border-radius:6px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:12px; font-weight:600; line-height:1; white-space:nowrap; vertical-align:middle; text-decoration:none; }',
+	'.gg-upgrade { display:inline-flex; align-items:center; gap:6px; height:26px; margin:0 0 0 8px; padding:0 10px; border:1px solid var(--gg-warn-line); border-radius:6px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:12px; font-weight:600; line-height:1; white-space:nowrap; vertical-align:middle; text-decoration:none; }',
 	'.gg-upgrade:hover { color:var(--gg-warn-ink); text-decoration:none; }',
 	'.gg-upgrade-sep { width:1px; align-self:stretch; margin:0 2px; background:currentColor; opacity:.3; } .gg-upgrade-v { font-weight:400; opacity:.75; }',
 	'@media (max-width:640px) { .gg-upgrade { display:flex; width:fit-content; margin:6px 0 0; } }',
@@ -70,16 +99,61 @@ var CSS = [
 	'@media (max-width:640px) { .gg-dev-sub { display:block; margin-left:0; white-space:normal; overflow-wrap:anywhere; } .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }'
 ].join('\n');
 
-// Tabler's download icon (MIT), as on the main page
-function downloadIcon() {
-	var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-	var attrs = { 'width': 13, 'height': 13, 'viewBox': '0 0 24 24', 'fill': 'none', 'stroke': 'currentColor', 'stroke-width': 2.2,
+// Tabler icons (MIT), as on the main page: [stroke width, paths…]
+var ICONS = {
+	download: [ 2.2, 'M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2', 'M7 11l5 5l5 -5', 'M12 4l0 12' ],
+	link: [ 1.8, 'M9 15l6 -6', 'M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464', 'M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463' ],
+	shield: [ 1.8, 'M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3', 'M12 9v4', 'M12 16h.01' ],
+	route: [ 1.8, 'M21 17h-5.397a5 5 0 0 1 -4.096 -2.133l-.514 -.734a5 5 0 0 0 -4.096 -2.133h-3.897', 'M21 7h-5.395a5 5 0 0 0 -4.098 2.135l-.51 .73a5 5 0 0 1 -4.097 2.135h-3.9', 'M18 10l3 -3l-3 -3', 'M18 20l3 -3l-3 -3' ],
+	devices: [ 1.8, 'M13 9a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-10z', 'M18 8v-3a1 1 0 0 0 -1 -1h-13a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h9', 'M16 9h2' ],
+	log: [ 1.8, 'M14 3v4a1 1 0 0 0 1 1h4', 'M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z', 'M9 9h1', 'M9 13h6', 'M9 17h6' ],
+	tune: [ 1.8, 'M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 6h8', 'M16 6h4', 'M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 12h2', 'M10 12h10', 'M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 18h11', 'M19 18h1' ],
+	back: [ 2.2, 'M5 12h14', 'M5 12l6 6', 'M5 12l6 -6' ],
+	chevronDown: [ 2, 'M6 9l6 6l6 -6' ],
+	chevronUp: [ 2, 'M6 15l6 -6l6 6' ]
+};
+
+// NAME's icon, SIZE px; width and height are attributes: it never grows when the styles are missing
+function icon(name, size) {
+	var i = ICONS[name], ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+	var attrs = { 'width': size, 'height': size, 'viewBox': '0 0 24 24', 'fill': 'none', 'stroke': 'currentColor', 'stroke-width': i[0],
 		'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
 	for (var k in attrs) svg.setAttribute(k, attrs[k]);
-	[ 'M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2', 'M7 11l5 5l5 -5', 'M12 4l0 12' ].forEach(function(d) {
-		var p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.appendChild(p);
-	});
+	i.slice(1).forEach(function(d) { var p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.appendChild(p); });
 	return svg;
+}
+
+// The gatygo mark (docs/logo), as main.js draws it: an amber tile, three routes that merge and leave
+// through the right wall
+function mark(size) {
+	var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+	var el = function(tag, attrs) {
+		var n = document.createElementNS(ns, tag);
+		for (var k in attrs) n.setAttribute(k, attrs[k]);
+		return svg.appendChild(n);
+	};
+	[ [ 'width', size ], [ 'height', size ], [ 'viewBox', '20 20 216 216' ], [ 'aria-hidden', 'true' ] ]
+		.forEach(function(a) { svg.setAttribute(a[0], a[1]); });
+	el('rect', { 'x': 20, 'y': 20, 'width': 216, 'height': 216, 'rx': 52, 'fill': '#ffb020' });
+	var line = { 'fill': 'none', 'stroke': '#16181d', 'stroke-width': 32, 'stroke-linecap': 'round' };
+	[ 'M104 72H114C143 72 143 128 172 128', 'M54 184H114C143 184 143 128 172 128', 'M78 128H176' ]
+		.forEach(function(d) { line.d = d; el('path', line); });
+	line.d = 'M172 128H236'; line['stroke-linecap'] = 'butt';
+	el('path', line);
+	return svg;
+}
+
+// the sections of the page, in the side list's order
+var SECTION_KEYS = [ 'subscription', 'crash', 'rules', 'devices', 'log', 'advanced' ];
+
+// SAVED (the section the browser tab remembers) when it is one of them, else the first
+function sectionKey(saved) {
+	return SECTION_KEYS.indexOf(saved) >= 0 ? saved : 'subscription';
+}
+
+// what the home network gets when xray quits for good: the on_crash setting's choice, in words
+function crashLabel(v) {
+	return v == 'direct' ? _('Let devices use the regular internet') : _('Block the internet until the VPN is back');
 }
 
 // https://panel.example.com/sub/AbCdEfGhIjKl -> https://panel.example.com/sub/AbCd***IjKl:
@@ -711,8 +785,8 @@ return view.extend({
 
 		o = s.option(form.ListValue, 'on_crash', _('If the VPN stops by itself'),
 			_('It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN, but the home has no internet until someone presses Start.'));
-		o.value('block', _('Block the internet until the VPN is back'));
-		o.value('direct', _('Let devices use the regular internet'));
+		o.value('block', crashLabel('block'));
+		o.value('direct', crashLabel('direct'));
 		o.default = 'block';
 
 		// empty = the default the daemon uses (lib/config.sh)
@@ -747,46 +821,136 @@ return view.extend({
 		}, Promise.resolve());
 	},
 
+	// LuCI's footer (Save & Apply, Save, Reset) is not drawn: each section has its own bar
+	addFooter: function() {
+		return E([]);
+	},
+
+	// the save bar of a section: HINT on the left; Reset, then Save & Apply as LuCI's own button
+	// does it ('0': applied with the rollback when the router stops answering)
+	saveBar: function(hint) {
+		var ro = !this.haveUci || null;
+		return E('div', { 'class': 'gg-savebar' }, [
+			E('span', { 'class': 'gg-savebar-hint' }, [ hint || '' ]),
+			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'disabled': ro,
+				'click': ui.createHandlerFn(this, 'handleResetAll') }, _('Reset')),
+			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-apply important', 'disabled': ro,
+				'click': ui.createHandlerFn(this, function(ev) { return this.handleSaveApply(ev, '0'); }) }, _('Save & Apply'))
+		]);
+	},
+
+	// Reset: every gatygo change not applied yet goes, the field edits and the rules and devices that
+	// Add and Delete have staged already; the page is drawn again from the router's settings
+	handleResetAll: function(ev) {
+		return L.resolveDefault(callUciRevert('gatygo'), null).then(function() { location.reload(); });
+	},
+
+	// NODES go into section KEY's pane under its title; META (a node or text) is the line under the title
+	fill: function(key, nodes, meta) {
+		var pane = this.panes[key];
+		dom.append(pane.querySelector('.gg-pane-body'), nodes);
+		if (meta != null) dom.content(pane.querySelector('.gg-meta'), meta);
+	},
+
+	// show section KEY only, mark its row, and remember it in the browser tab (not in the address:
+	// LuCI reloads the page without its hash after Save & Apply)
+	showSection: function(key) {
+		key = sectionKey(key);
+		this.section = key;
+		SECTION_KEYS.forEach(function(k) {
+			this.panes[k].hidden = (k != key);
+			this.rows[k].classList.toggle('is-on', k == key);
+			if (k == key) this.rows[k].setAttribute('aria-current', 'page');
+			else this.rows[k].removeAttribute('aria-current');
+		}, this);
+		try { window.sessionStorage.setItem('gatygo-advanced-section', key); } catch (e) {}
+	},
+
+	// the side list's lines as the settings stand now, saved or not: the choice for a VPN that stops,
+	// how many rules and devices, the errors in the log
+	refreshSide: function() {
+		var set = L.bind(function(key, desc, n, bad) {
+			var row = this.rows[key];
+			if (desc != null) dom.content(row.querySelector('.gg-row-desc'), [ desc ]);
+			var el = row.querySelector('.gg-row-n');
+			el.textContent = n ? String(n) : '';
+			el.classList.toggle('is-bad', !!bad);
+		}, this);
+		set('crash', crashLabel(uci.get('gatygo', 'main', 'on_crash')));
+		set('rules', null, uci.sections('gatygo', 'rule').length + uci.sections('gatygo', 'block').length);
+		set('devices', null, uci.sections('gatygo', 'device').length);
+		set('log', null, this.logErrors ? N_(this.logErrors, '%d error', '%d errors').format(this.logErrors) : '', true);
+	},
+
 	render: function(data) {
-		var st = data[0], haveUci = (data[1] !== null);
+		var st = data[0], haveUci = (data[1] !== null), self = this;
+		this.haveUci = haveUci;
+		this.status = st;
 		this.rules = data[2];
 		this.devices = Array.isArray(data[3]) ? data[3] : [];
+		this.panes = {};
+		this.rows = {};
+
+		// [icon, name, the line under it]; the line of a VPN that stops is its choice (refreshSide)
+		var info = {
+			subscription: [ 'link', _('Subscription'), _('link, updates') ],
+			crash: [ 'shield', _('If the VPN stops'), '' ],
+			rules: [ 'route', _('My rules'), _('sites around the VPN or through it') ],
+			devices: [ 'devices', _('Devices going direct'), _('go around the VPN') ],
+			log: [ 'log', _('Log'), _('what happened') ],
+			advanced: [ 'tune', _('For experienced users'), _('IPv6, limits, DNS, log') ]
+		};
+		var list = E('nav', { 'class': 'gg-list' }), main = E('div', { 'class': 'gg-main' });
+		SECTION_KEYS.forEach(function(k) {
+			var i = info[k];
+			this.rows[k] = E('button', { 'type': 'button', 'class': 'gg-row', 'data-key': k, 'click': L.bind(this.showSection, this, k) }, [
+				E('span', { 'class': 'gg-row-ic' }, icon(i[0], 20)),
+				E('span', { 'class': 'gg-row-text' }, [ E('span', { 'class': 'gg-row-name' }, [ i[1] ]), E('span', { 'class': 'gg-row-desc' }, [ i[2] ]) ]),
+				E('span', { 'class': 'gg-row-n' })
+			]);
+			list.appendChild(this.rows[k]);
+			this.panes[k] = E('section', { 'class': 'gg-pane', 'data-section': k }, [
+				E('h3', { 'class': 'gg-title' }, [ i[1] ]),
+				E('p', { 'class': 'gg-meta' }),
+				E('div', { 'class': 'gg-pane-body' })
+			]);
+			main.appendChild(this.panes[k]);
+		}, this);
 
 		this.logPre = E('pre', { 'class': 'gg-log' }, _('Loading…'));
-		var logPane = E('div', { 'data-tab': 'log', 'data-tab-title': _('Log') }, [
-			E('div', { 'class': 'cbi-section' }, [
-				this.logPre,
-				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(this, 'renderLog') }, _('Refresh')),
-				' ', E('span', { 'class': 'gg-muted' }, _('Last 200 xray and gatygo lines of the system log'))
-			])
-		]);
-		var settingsPane = E('div', { 'data-tab': 'settings', 'data-tab-title': _('Settings') },
-			haveUci ? [] : [ E('div', { 'class': 'alert-message notice' }, _('Your account cannot read the gatygo settings.')) ]);
-
-		var rulesPane = E('div', { 'data-tab': 'rules', 'data-tab-title': _('My rules') },
-			haveUci ? [] : [ E('div', { 'class': 'alert-message notice' }, _('Your account cannot read the gatygo settings.')) ]);
-
-		var tabs = E('div', {}, [ settingsPane, rulesPane, logPane ]);
 		var versions = [ st.version ? 'gatygo ' + st.version : '', st.xray_version ? 'xray ' + st.xray_version : '' ].filter(String).join(' · ');
 		// a newer release: the main page shows the upgrade, this link opens its confirmation there
 		var up = st.upgrade || {}, upgrade = (up.available && !(up.run && up.run.state == 'running'))
 			? E('a', { 'class': 'gg-upgrade', 'href': L.url('admin/services/gatygo') + '?upgrade=1' },
-				[ downloadIcon(), _('Update'), E('span', { 'class': 'gg-upgrade-sep' }), E('span', { 'class': 'gg-upgrade-v' }, [ up.latest ]) ]) : '';
-		var page = E('div', { 'class': 'gg-adv' }, [
-			E('style', {}, CSS),
-			E('p', { 'class': 'gg-backrow' }, E('a', { 'href': L.url('admin/services/gatygo') }, '← ' + _('Back to gatygo'))),
-			E('div', { 'class': 'gg-adv-head' }, [ E('h2', {}, _('Advanced')), E('span', {}, [ E('span', { 'class': 'gg-muted' }, versions), upgrade ]) ]),
-			tabs
+				[ icon('download', 13), _('Update'), E('span', { 'class': 'gg-upgrade-sep' }), E('span', { 'class': 'gg-upgrade-v' }, [ up.latest ]) ]) : '';
+		var card = E('div', { 'class': 'gg-card has-side' }, [
+			E('div', { 'class': 'gg-side' }, [
+				E('a', { 'class': 'gg-home', 'href': L.url('admin/services/gatygo') }, [
+					mark(22), E('span', { 'class': 'gg-home-w' }, 'gatygo'),
+					E('span', { 'class': 'gg-home-to' }, [ icon('back', 14), _('to the main page') ])
+				]),
+				list,
+				E('div', { 'class': 'gg-side-foot' }, [ E('span', {}, [ versions ]), upgrade ])
+			]),
+			main
 		]);
+		var page = E('div', { 'class': 'gg-adv' }, [ E('style', {}, CSS), card ]);
 
-		var self = this;
 		return Promise.all([
 			haveUci ? this.renderSettings(st) : null,
 			haveUci ? this.renderRules() : null
 		]).then(function(nodes) {
-			if (nodes[0]) settingsPane.appendChild(nodes[0]);
-			if (nodes[1]) { rulesPane.appendChild(nodes[1]); rulesPane.appendChild(self.renderCheck()); }
-			ui.tabs.initTabGroup(tabs.childNodes);
+			var noUci = E('div', { 'class': 'alert-message notice' }, _('Your account cannot read the gatygo settings.'));
+			self.fill('subscription', nodes[0] || noUci);
+			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true));
+			self.fill('log', [ self.logPre,
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')),
+				' ', E('span', { 'class': 'gg-muted' }, _('Last 200 xray and gatygo lines of the system log')) ]);
+			SECTION_KEYS.forEach(function(k) { if (k != 'log') self.panes[k].appendChild(self.saveBar()); });
+			self.refreshSide();
+			var saved = null;
+			try { saved = window.sessionStorage.getItem('gatygo-advanced-section'); } catch (e) {}
+			self.showSection(sectionKey(saved));
 			self.renderLog();
 			self.pollRules(40);
 			return page;
