@@ -241,6 +241,25 @@ vm 'while uci -q delete gatygo.@rule[0]; do :; done; uci commit gatygo; /etc/ini
 expect "no rules left, the update ok again" "0 ok" 'echo "$(jq "[.routing.rules[] | select((.ruleTag // \"\") | startswith(\"gatygo-rule-\"))] | length" /etc/gatygo/xray.json) $(gatygo status | jq -r .last_update.result)"'
 
 echo "== 8. LAN client (netns)"
+# The lab's WAN (QEMU's user network) completes a handshake with any address, so where a connection
+# went is read from its conntrack entry: xray's (tproxy hands it over untouched, the reply goes back
+# to the LAN address) or direct (masqueraded on the WAN).
+# path NS ADDR PORT — the command that tells where a connection of netns NS (address ADDR) from
+# local port PORT to 192.0.2.1 went: xray or direct. A connection refused on its way (xray
+# restarting after Save & Apply) leaves no entry: up to 5 tries, each from a port of its own, then
+# "none" with what may say why.
+path() {
+    echo "for t in 0 1 2 3 4; do p=\$(($3 + t * 100))
+            ip netns exec $1 curl -s -o /dev/null -m 4 --local-port \$p http://192.0.2.1/
+            l=\$(grep -F \"src=$2 dst=192.0.2.1 sport=\$p dport=80 \" /proc/net/nf_conntrack)
+            [ -n \"\$l\" ] && break; sleep 3
+        done
+        case \$l in
+            '') echo \"none: running \$(gatygo status | jq -r .running), refused \$(nft list chain inet gatygo prerouting | grep 'jump conn_refuse' | grep -o 'packets [0-9]*' | cut -d' ' -f2 | tr '\\n' ' ')\" ;;
+            *'dst=$2 sport=80 dport='*) echo xray ;;
+            *) echo direct ;;
+        esac"
+}
 vm 'ip netns add c1 && ip link add veth-c1 type veth peer name veth-c1p && ip link set veth-c1p netns c1 && ip link set veth-c1 master br-lan up &&
     ip netns exec c1 sh -c "ip link set lo up; ip addr add 192.168.1.50/24 dev veth-c1p; ip link set veth-c1p up; ip route add default via 192.168.1.1"'
 check "client reaches the router" 'ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null'
@@ -252,8 +271,7 @@ vm 'ip netns exec c1 /tmp/tmo 3 nslookup example.com 192.168.1.1 >/dev/null 2>&1
 [ "$D2" = "$D1" ] && ok "DNS to the router itself is not redirected" || bad "DNS to the router itself is not redirected ($D1 -> $D2)"
 T0=$(tp_counter); vm 'ip netns exec c1 /tmp/tmo 3 nc 1.1.1.1 443 </dev/null >/dev/null 2>&1; true'; T1=$(tp_counter)
 [ "${T1:-0}" -gt "${T0:-0}" ] && ok "TCP from the LAN hits tproxy ($T0 -> $T1)" || bad "TCP from the LAN hits tproxy ($T0 -> $T1)"
-# 192.0.2.1 answers nobody: a connection means xray's local-only inbound took the packet from the nft rule
-check "TCP from the LAN is accepted by xray" 'ip netns exec c1 curl -s -o /dev/null -m 4 -w "%{time_connect}" http://192.0.2.1/ | awk "{ exit !(\$1 > 0) }"'
+expect "TCP from the LAN is accepted by xray" "xray" "$(path c1 192.168.1.50 41000)"
 check "the tproxy inbound cannot be reached directly from the LAN" '! ip netns exec c1 /tmp/tmo 3 nc 192.168.1.1 12345 </dev/null'
 # an address rule takes a LAN connection without a name (no TLS, no HTTP: nothing to sniff), as
 # xray's debug log names the rule. 1.1.1.1: in no list of the provider (192.0.2.0/24 is geoip:local,
@@ -300,32 +318,14 @@ expect "caps: over the device's cap a new connection is refused at once" "7" 'ip
 vm 'uci set gatygo.main.conn_per_device=600; uci commit gatygo; reload_config; sleep 12'
 
 echo "== 8d. devices going direct"
-# c1 goes direct by its MAC; c2 (no rule) is the rest of the home. The lab's WAN (QEMU's user
-# network) completes a handshake with any address, so where a connection went is read from its
-# conntrack entry: xray's (tproxy hands it over untouched, the reply goes back to the LAN address)
-# or direct (masqueraded on the WAN). The counters of the device rules tell the rest. Updates are
-# waited for: a new ruleset zeroes them.
+# c1 goes direct by its MAC; c2 (no rule) is the rest of the home. Where a connection went: path
+# (section 8). The counters of the device rules tell the rest. Updates are waited for: a new
+# ruleset zeroes them.
 vm 'ip netns add c2 && ip link add veth-c2 type veth peer name veth-c2p && ip link set veth-c2p netns c2 && ip link set veth-c2 master br-lan up &&
     ip netns exec c2 sh -c "ip link set lo up; ip addr add 192.168.1.51/24 dev veth-c2p; ip link set veth-c2p up; ip route add default via 192.168.1.1"
     ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; ip netns exec c2 ping -c1 -W2 192.168.1.1 >/dev/null; true'
 MAC1=$(vm 'ip netns exec c1 cat /sys/class/net/veth-c1p/address')
 check "devices: the router knows c1 ($MAC1), online" "gatygo devices | jq -e '.devices[] | select(.mac == \"$MAC1\" and .online)' >/dev/null"
-# path NS ADDR PORT — the command that tells where a connection of netns NS (address ADDR) from
-# local port PORT to 192.0.2.1 went: xray or direct. A connection refused on its way (xray
-# restarting after Save & Apply) leaves no entry: up to 5 tries, each from a port of its own, then
-# "none" with what may say why.
-path() {
-    echo "for t in 0 1 2 3 4; do p=\$(($3 + t * 100))
-            ip netns exec $1 curl -s -o /dev/null -m 4 --local-port \$p http://192.0.2.1/
-            l=\$(grep -F \"src=$2 dst=192.0.2.1 sport=\$p dport=80 \" /proc/net/nf_conntrack)
-            [ -n \"\$l\" ] && break; sleep 3
-        done
-        case \$l in
-            '') echo \"none: running \$(gatygo status | jq -r .running), refused \$(nft list chain inet gatygo prerouting | grep 'jump conn_refuse' | grep -o 'packets [0-9]*' | cut -d' ' -f2 | tr '\\n' ' ')\" ;;
-            *'dst=$2 sport=80 dport='*) echo xray ;;
-            *) echo direct ;;
-        esac"
-}
 counter() { vm "nft list chain inet gatygo $1 | grep -F '$2' | grep -o 'packets [0-9]*' | cut -d' ' -f2"; }
 expect "devices: before the rule c1 goes to xray" "xray" "$(path c1 192.168.1.50 41001)"
 vm "uci add gatygo device >/dev/null; uci set gatygo.@device[-1].mac=$MAC1; uci set gatygo.@device[-1].name=c1; uci commit gatygo
