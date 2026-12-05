@@ -91,8 +91,8 @@ gatygo_nft_ruleset() {
     _gatygo_adscp=''
     if [ -n "$_gatygo_amac" ]; then
         _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset app_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_amac")"
-        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip6 dscp %s fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @app_mac ip dscp %s counter return' "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP")"
-        _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip dscp %s %s\n\t\tether saddr @app_mac ip dscp %s return' "$GATYGO_APP_DSCP" "$_gatygo_d53" "$GATYGO_APP_DSCP")"
+        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip6 dscp %s fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @app_mac ip6 dscp %s counter return\n\t\tether saddr @app_mac ip dscp %s counter return' "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP")"
+        _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip dscp %s %s\n\t\tether saddr @app_mac ip dscp %s return\n\t\tether saddr @app_mac ip6 dscp %s return' "$GATYGO_APP_DSCP" "$_gatygo_d53" "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP")"
         _gatygo_f6="${_gatygo_f6:+$_gatygo_f6$GATYGO_NL}$(printf '\t\tiifname @lan_ifaces ether saddr @app_mac ip6 dscp %s counter return' "$GATYGO_APP_DSCP")"
     fi
     if [ -n "$_gatygo_aip" ]; then

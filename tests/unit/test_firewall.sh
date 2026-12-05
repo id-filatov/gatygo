@@ -81,6 +81,8 @@ _app=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @app_mac ip dscp 5 counte
 _refuse=$(printf '%s\n' "$_closed" | grep -n 'th dport 53 counter jump conn_refuse' | cut -d: -f1)
 assert_exit 0 "closed: the app devices' marked packets go out before the home network's DNS is refused ($_app < $_refuse)" \
     test "${_app:-99}" -lt "${_refuse:-0}"
+_app6=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @app_mac ip6 dscp 5 counter return' | head -n 1 | cut -d: -f1)
+assert_exit 0 "closed: over IPv6 too ($_app6 < $_refuse)" test "${_app6:-99}" -lt "${_refuse:-0}"
 # their marked DNS to the router: the resolver outside the tunnel, with the app devices alone too
 # (direct_dns, a resolver at home answering through the router)
 uci set gatygo.main.direct_dns=9.9.9.9

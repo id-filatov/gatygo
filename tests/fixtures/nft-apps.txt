@@ -29,6 +29,7 @@ table inet gatygo {
 		meta mark 0xff return
 		ct direction reply ct status dnat counter return
 		ether saddr @app_mac ip6 dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject
+		ether saddr @app_mac ip6 dscp 5 counter return
 		ether saddr @app_mac ip dscp 5 counter return
 		ip saddr @app_ip ip dscp 5 counter return
 		fib daddr type local return
@@ -48,6 +49,7 @@ table inet gatygo {
 		iifname != @lan_ifaces return
 		ether saddr @app_mac ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 10.0.2.3
 		ether saddr @app_mac ip dscp 5 return
+		ether saddr @app_mac ip6 dscp 5 return
 		ip saddr @app_ip ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 10.0.2.3
 		ip saddr @app_ip ip dscp 5 return
 		fib daddr type local return
