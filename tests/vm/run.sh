@@ -430,7 +430,7 @@ DL=$(vm 'u=http://downloads.openwrt.org/releases/25.12.5/targets/armsr/armv8
     a=$(nslookup downloads.openwrt.org 127.0.0.1 2>/dev/null | awk "/^Address/ && \$NF !~ /:/ { print \$NF }" | tail -n 1)
     (ip netns exec c1 curl -s -o /dev/null -m 15 --limit-rate 200k --local-port 42500 --resolve "downloads.openwrt.org:80:$a" "$u/$f"; echo $? > /tmp/dl.rc) &
     sleep 4; /etc/init.d/gatygo restart >/dev/null 2>&1; wait; cat /tmp/dl.rc
-    i=0; until gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || break; sleep 1; done')
+    i=0; until gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 180 ] || break; sleep 1; done')
 [ "$DL" = 28 ] && ok "app: a marked download lives through a restart of the VPN" || bad "app: a marked download lives through a restart of the VPN (curl exit $DL)"
 # a new address (DHCP): the report from it is enough; by its MAC the device still goes direct
 vm 'ip netns exec c1 sh -c "ip addr del 192.168.1.50/24 dev veth-c1p; ip addr add 192.168.1.52/24 dev veth-c1p; ip route add default via 192.168.1.1"; ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true'
@@ -439,7 +439,10 @@ check "app: the page sees the new address" "gatygo apps | jq -e '.devices[0].ip 
 # the WAN probe over one marked connection that goes direct: its packets leave without the mark
 # (counted alone: while the VPN restarts there is no ruleset to clear it, and a download cut off
 # above may still trail a packet or two)
-vm 'nft reset counters table inet gyprobe >/dev/null; true'
+check "app: the ruleset with the app's rules is back after the restart" \
+    'i=0; until nft list chain inet gatygo app_dscp >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 180 ] || exit 1; sleep 1; done'
+# a fresh rule, a fresh count (`nft reset counters` touches named counters only)
+vm 'nft flush chain inet gyprobe p; nft add rule inet gyprobe p oifname eth1 ip dscp 5 counter'
 expect "app: c1 at its new address still goes direct" "direct" "$(path c1 192.168.1.52 42003)"
 expect "app: no marked packet reached the WAN" "0" "nft list chain inet gyprobe p | grep -o 'packets [0-9]*' | cut -d' ' -f2"
 vm 'ip netns exec c1 sh -c "ip addr del 192.168.1.52/24 dev veth-c1p; ip addr add 192.168.1.50/24 dev veth-c1p; ip route add default via 192.168.1.1"; ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true'
@@ -596,8 +599,8 @@ check "connect after a delete" 'gatygo connect http://10.0.2.2:8787/sub && sleep
 expect "running after the reconnect" "true" 'gatygo status | jq -r .running'
 check "after the reconnect the rule works without typing it again" 'gatygo rules | jq -e ".rules | map(select(.domain == \"example.org\")) | length == 1" >/dev/null'
 check "and the device goes direct" "nft list set inet gatygo direct_mac | grep -q '$MAC1'"
-vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.@device[0]; uci set gatygo.main.loglevel=warning; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5
-    i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
+# put back for section 10 without a reload: its download would still run when section 10 starts
+vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.@device[0]; uci set gatygo.main.loglevel=warning; uci commit gatygo'
 
 echo "== 10. start again, reboot"
 # the cached config needs geo files that are gone (as after a sysupgrade): start gets them first
