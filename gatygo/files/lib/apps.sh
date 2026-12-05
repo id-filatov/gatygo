@@ -70,8 +70,8 @@ _gatygo_apps_locked() {
     _gatygo_w=0
     until gatygo_lock apps; do
         _gatygo_w=$((_gatygo_w + 1))
-        [ "$_gatygo_w" -lt 50 ] || return 1
-        sleep 0.1
+        [ "$_gatygo_w" -lt 5 ] || return 1
+        sleep 1
     done
     "$@"; _gatygo_rc=$?
     gatygo_unlock apps
