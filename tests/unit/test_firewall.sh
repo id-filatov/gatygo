@@ -51,6 +51,37 @@ _d 0 ip 192.168.1.60
 assert_eq "0 1" "$(gatygo_nft_ruleset | grep -c 'direct_mac') $(gatygo_nft_ruleset | grep -c 'set direct_ip')" \
     "devices by address only: no MAC set, no rule with it"
 
+# --- devices allowed for the gatygo app (their own config, gatygo_apps): only their packets the
+#     app marked (DSCP 5) leave prerouting before tproxy and the caps, and pass the IPv6 block; the
+#     mark is cleared before the WAN. One by its MAC, one whose MAC stands for several (by address).
+: > "$UCI_STUB_FILE"; : > "$SYSLOG_STUB_FILE"
+uci set gatygo.main=gatygo
+gatygo_load_config
+_K=0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0
+_a() { uci set "gatygo_apps.$1=device"; uci set "gatygo_apps.$1.key=$_K"; uci set "gatygo_apps.$1.name=$1"; uci set "gatygo_apps.$1.$2=$3"; }
+_a d0a0b0c0d0e01 mac 4A:11:22:33:44:55; _a d0a0b0c0d0e02 ip 192.168.1.70; uci set gatygo_apps.d0a0b0c0d0e02.mac=4a:11:22:33:44:56
+assert_eq "$(cat "$FIXTURES/nft-apps.txt")" "$(gatygo_nft_ruleset)" "app devices by MAC and by address"
+_a d0a0b0c0d0e03 mac zz:11:22:33:44:55; _a d0a0b0c0d0e04 mac 4a:11:22:33:44:55; _a d0a0b0c0d0e05 mac 4a:11:22:33:44:57
+uci -q delete gatygo_apps.d0a0b0c0d0e05.key
+: > "$SYSLOG_STUB_FILE"
+assert_eq "$(cat "$FIXTURES/nft-apps.txt")" "$(gatygo_nft_ruleset)" "a bad MAC, a repeat and a section without a key change nothing"
+assert_eq "3" "$(grep -c "app device 'd0a0b0c0d0e0[345]' skipped" "$SYSLOG_STUB_FILE")" "each skipped app device is logged"
+_closed=$(gatygo_nft_ruleset closed)
+_app=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @app_mac ip dscp 5 counter return' | cut -d: -f1)
+_refuse=$(printf '%s\n' "$_closed" | grep -n 'th dport 53 counter jump conn_refuse' | cut -d: -f1)
+assert_exit 0 "closed: the app devices' marked packets go out before the home network's DNS is refused ($_app < $_refuse)" \
+    test "${_app:-99}" -lt "${_refuse:-0}"
+_d 0 mac 8C:79:F5:1A:22:0B
+_pre=$(gatygo_nft_ruleset | sed -n '/chain prerouting/,/^	}/p' | grep -e '@direct_mac counter return' -e '@app_mac ip dscp 5' | tr -d '\t' | cut -c1-20 | tr '\n' '|')
+assert_eq "ether saddr @direct_|ether saddr @app_mac|" "$_pre" "a device going direct as a whole comes first"
+uci set gatygo.main.ipv6_block=0
+gatygo_load_config
+assert_eq "0 1" "$(gatygo_nft_ruleset | grep -c 'chain forward6') $(gatygo_nft_ruleset | grep -c 'chain app_dscp')" \
+    "IPv6 not blocked: no forward6, the mark is still cleared"
+: > "$UCI_STUB_FILE"; uci set gatygo.main=gatygo
+gatygo_load_config
+assert_eq "$(cat "$FIXTURES/nft-default.txt")" "$(gatygo_nft_ruleset)" "no app devices: the ruleset as before"
+
 # --- the resolver outside the tunnel follows the WAN's DNS (gatygo resolver-check, run when a
 #     network interface comes up or changes): what is in place and names another resolver is put
 #     in place again, nothing else
@@ -105,6 +136,25 @@ _reset
 gatygo_direct_dns_follow
 assert_eq "" "$(cat "$GATYGO_DNSMASQ_LOG")" "the same resolver: dnsmasq left alone"
 gatygo_dns_restore
+
+# --- gatygo_fw_refresh: Allow and Forget take effect at once, in the mode the table is in, with
+#     no table made where there is none (the VPN stopped)
+: > "$UCI_STUB_FILE"; uci set gatygo.main=gatygo
+gatygo_load_config
+_tbl=''   # the prerouting chain as nft lists it; empty: no table
+nft() {
+    case "$*" in
+        'list table inet gatygo') [ -n "$_tbl" ] ;;
+        'list chain inet gatygo prerouting') [ -n "$_tbl" ] && printf '%s\n' "$_tbl" ;;
+        '-f -') cat > "$tmp/loaded" ;;
+    esac
+}
+_reset; gatygo_fw_refresh
+assert_exit 1 "no table: none is made" test -e "$tmp/loaded"
+_tbl='		meta l4proto { tcp, udp } th dport 53 return'; _reset; gatygo_fw_refresh
+assert_eq "0 1" "$(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded") $(grep -c 'tproxy ip to' "$tmp/loaded")" "a running VPN: the ruleset again, open"
+_tbl='		meta l4proto { tcp, udp } th dport 53 counter packets 4 bytes 240 jump conn_refuse'; _reset; gatygo_fw_refresh
+assert_eq "1" "$(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded")" "a closed table stays closed"
 rm -rf "$tmp"
 
 report

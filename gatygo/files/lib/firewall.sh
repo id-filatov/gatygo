@@ -32,9 +32,16 @@
 # itself (a Pi-hole) would answer the device straight, from an address it never asked: such a
 # query is masqueraded, its answer comes back through the router. A device by its address is
 # matched over IPv4 only. Without devices the ruleset is as before.
+#
+# The devices allowed for the gatygo app (apps.sh) go direct with the packets the app marked only
+# (DSCP $GATYGO_APP_DSCP): those leave prerouting right after the devices going direct as a whole,
+# and pass the IPv6 block; the rest of such a device goes as any other. Their DNS is not marked and
+# is left alone. The mark is the app's word to the router, not the WAN's business: it is cleared
+# on the way out (chain app_dscp). Without such devices the ruleset is as before.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/apps.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/dns.sh"
 
 # a newline, for the blocks of the ruleset that may be left out
@@ -70,12 +77,29 @@ gatygo_nft_ruleset() {
         _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tip saddr @direct_ip counter return')"
         _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tip saddr @direct_ip %s\n\t\tip saddr @direct_ip return' "$_gatygo_d53")"
     fi
+    _gatygo_app=$(gatygo_apps_direct)
+    _gatygo_amac=$(printf '%s\n' "$_gatygo_app" | awk '$1 == "mac" { printf "%s%s", (n++ ? ", " : ""), $2 }')
+    _gatygo_aip=$(printf '%s\n' "$_gatygo_app" | awk '$1 == "ip" { printf "%s%s", (n++ ? ", " : ""), $2 }')
+    _gatygo_adscp=''
+    if [ -n "$_gatygo_amac" ]; then
+        _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset app_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_amac")"
+        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip dscp %s counter return' "$GATYGO_APP_DSCP")"
+        _gatygo_f6="${_gatygo_f6:+$_gatygo_f6$GATYGO_NL}$(printf '\t\tiifname @lan_ifaces ether saddr @app_mac ip6 dscp %s counter return' "$GATYGO_APP_DSCP")"
+    fi
+    if [ -n "$_gatygo_aip" ]; then
+        _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset app_ip {\n\t\ttype ipv4_addr\n\t\telements = { %s }\n\t}' "$_gatygo_aip")"
+        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tip saddr @app_ip ip dscp %s counter return' "$GATYGO_APP_DSCP")"
+    fi
+    if [ -n "$_gatygo_amac$_gatygo_aip" ]; then
+        _gatygo_adscp=$(printf '\tchain app_dscp {\n\t\ttype filter hook postrouting priority mangle; policy accept;\n\t\tiifname @lan_ifaces ip dscp %s counter ip dscp set cs0\n\t\tiifname @lan_ifaces ip6 dscp %s counter ip6 dscp set cs0\n\t}' "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP")
+    fi
     # each block, when there is one, ends its own lines in the heredoc below
     [ -z "$_gatygo_sets" ] || _gatygo_sets=$_gatygo_sets$GATYGO_NL
     [ -z "$_gatygo_pre" ] || _gatygo_pre=$_gatygo_pre$GATYGO_NL
     [ -z "$_gatygo_dnsd" ] || _gatygo_dnsd=$_gatygo_dnsd$GATYGO_NL
     [ -z "$_gatygo_f6" ] || _gatygo_f6=$_gatygo_f6$GATYGO_NL
     [ -z "$_gatygo_hairpin" ] || _gatygo_hairpin=$_gatygo_hairpin$GATYGO_NL
+    [ -z "$_gatygo_adscp" ] || _gatygo_adscp=$_gatygo_adscp$GATYGO_NL
     cat <<RULES
 table inet gatygo
 delete table inet gatygo
@@ -119,6 +143,7 @@ ${_gatygo_dnsd}		fib daddr type local return
 	}
 RULES
     printf '%s' "$_gatygo_hairpin"
+    printf '%s' "$_gatygo_adscp"
     if [ "$GATYGO_IPV6_BLOCK" = 1 ]; then
         cat <<RULES
 	chain forward6 {
@@ -136,6 +161,18 @@ gatygo_fw_apply() {
     ip rule del fwmark 0x1 lookup 100 2>/dev/null
     ip rule add fwmark 0x1 lookup 100
     ip route replace local default dev lo table 100
+}
+
+# gatygo_fw_refresh — load the ruleset again in the mode the table is in (closed when it refuses the
+# home network's DNS), for a change of the devices allowed for the app: it takes effect at once and
+# xray is not touched. No table (the VPN stopped): none is made.
+gatygo_fw_refresh() {
+    nft list table inet gatygo >/dev/null 2>&1 || return 0
+    if nft list chain inet gatygo prerouting 2>/dev/null | grep -q 'th dport 53 counter.* jump conn_refuse'; then
+        gatygo_fw_apply closed
+    else
+        gatygo_fw_apply
+    fi
 }
 
 # gatygo_direct_dns_follow — the resolver outside the tunnel is the WAN's DNS unless set (dns.sh),

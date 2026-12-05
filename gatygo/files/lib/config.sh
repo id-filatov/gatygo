@@ -20,6 +20,9 @@ GATYGO_SYSROOT=${GATYGO_SYSROOT:-}
 # (addr.sh)
 GATYGO_RESERVED4="0.0.0.0/8 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4"
 GATYGO_LOCAL6="fe80::/10 fc00::/7"
+# the mark the gatygo app puts on the packets of the programs it sends around the VPN (DSCP 5:
+# precedence 0, the usual Wi-Fi queue); apps.sh tells the app, firewall.sh lets them through
+GATYGO_APP_DSCP=${GATYGO_APP_DSCP:-5}
 
 # gatygo_cfg KEY DEFAULT — option gatygo.main.KEY, or DEFAULT when unset or empty
 gatygo_cfg() {
