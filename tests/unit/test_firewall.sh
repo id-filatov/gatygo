@@ -71,9 +71,20 @@ _app=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @app_mac ip dscp 5 counte
 _refuse=$(printf '%s\n' "$_closed" | grep -n 'th dport 53 counter jump conn_refuse' | cut -d: -f1)
 assert_exit 0 "closed: the app devices' marked packets go out before the home network's DNS is refused ($_app < $_refuse)" \
     test "${_app:-99}" -lt "${_refuse:-0}"
+# their marked DNS to the router: the resolver outside the tunnel, with the app devices alone too
+# (direct_dns, a resolver at home answering through the router)
+uci set gatygo.main.direct_dns=9.9.9.9
+gatygo_load_config
+assert_eq "2 1" "$(gatygo_nft_ruleset | grep -c 'ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 9.9.9.9$') $(gatygo_nft_ruleset | grep -c 'ct status dnat ip daddr 9.9.9.9 meta l4proto { tcp, udp } th dport 53 counter masquerade$')" \
+    "app devices alone: direct_dns answers their marked DNS, a resolver at home is masqueraded"
+uci -q delete gatygo.main.direct_dns
+gatygo_load_config
 _d 0 mac 8C:79:F5:1A:22:0B
 _pre=$(gatygo_nft_ruleset | sed -n '/chain prerouting/,/^	}/p' | grep -e '@direct_mac counter return' -e '@app_mac ip dscp 5' | tr -d '\t' | cut -c1-20 | tr '\n' '|')
 assert_eq "ether saddr @direct_|ether saddr @app_mac|" "$_pre" "a device going direct as a whole comes first"
+_dns=$(gatygo_nft_ruleset | sed -n '/chain dns_redirect/,/^	}/p' | grep -e '@direct_mac return' -e '@app_mac ip dscp 5 fib' | tr -d '\t' | cut -c1-20 | tr '\n' '|')
+assert_eq "ether saddr @direct_|ether saddr @app_mac|" "$_dns" "and in the DNS chain too"
+assert_eq "1" "$(gatygo_nft_ruleset | grep -c 'chain dns_hairpin')" "one hairpin for both kinds"
 uci set gatygo.main.ipv6_block=0
 gatygo_load_config
 assert_eq "0 1" "$(gatygo_nft_ruleset | grep -c 'chain forward6') $(gatygo_nft_ruleset | grep -c 'chain app_dscp')" \

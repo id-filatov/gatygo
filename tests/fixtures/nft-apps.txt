@@ -27,6 +27,7 @@ table inet gatygo {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname != @lan_ifaces return
 		meta mark 0xff return
+		ether saddr @app_mac ip6 dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject
 		ether saddr @app_mac ip dscp 5 counter return
 		ip saddr @app_ip ip dscp 5 counter return
 		fib daddr type local return
@@ -44,9 +45,17 @@ table inet gatygo {
 	chain dns_redirect {
 		type nat hook prerouting priority dstnat - 1; policy accept;
 		iifname != @lan_ifaces return
+		ether saddr @app_mac ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 10.0.2.3
+		ether saddr @app_mac ip dscp 5 return
+		ip saddr @app_ip ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 10.0.2.3
+		ip saddr @app_ip ip dscp 5 return
 		fib daddr type local return
 		ip daddr @reserved4 return
 		meta l4proto { tcp, udp } th dport 53 counter redirect to :5353
+	}
+	chain dns_hairpin {
+		type nat hook postrouting priority srcnat - 1; policy accept;
+		iifname @lan_ifaces oifname @lan_ifaces ct status dnat ip daddr 10.0.2.3 meta l4proto { tcp, udp } th dport 53 counter masquerade
 	}
 	chain app_dscp {
 		type filter hook postrouting priority mangle; policy accept;

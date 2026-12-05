@@ -35,9 +35,12 @@
 #
 # The devices allowed for the gatygo app (apps.sh) go direct with the packets the app marked only
 # (DSCP $GATYGO_APP_DSCP): those leave prerouting right after the devices going direct as a whole,
-# and pass the IPv6 block; the rest of such a device goes as any other. Their DNS is not marked and
-# is left alone. The mark is the app's word to the router, not the WAN's business: it is cleared
-# on the way out (chain app_dscp). Without such devices the ruleset is as before.
+# and pass the IPv6 block; the rest of such a device goes as any other. A DNS query the app marked
+# goes as one of a device going direct as a whole: to the router's address, to the direct resolver
+# (in every state of the VPN); to another resolver, left alone; to the router over IPv6, refused at
+# once. An unmarked one goes as any other. The mark is the app's word to the router, not the WAN's
+# business: it is cleared on the way out (chain app_dscp). Without such devices the ruleset is as
+# before.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
@@ -60,8 +63,11 @@ gatygo_nft_ruleset() {
     _gatygo_dev=$(gatygo_devices_direct)
     _gatygo_dmac=$(printf '%s\n' "$_gatygo_dev" | awk '$1 == "mac" { printf "%s%s", (n++ ? ", " : ""), $2 }')
     _gatygo_dip=$(printf '%s\n' "$_gatygo_dev" | awk '$1 == "ip" { printf "%s%s", (n++ ? ", " : ""), $2 }')
+    _gatygo_app=$(gatygo_apps_direct)
+    _gatygo_amac=$(printf '%s\n' "$_gatygo_app" | awk '$1 == "mac" { printf "%s%s", (n++ ? ", " : ""), $2 }')
+    _gatygo_aip=$(printf '%s\n' "$_gatygo_app" | awk '$1 == "ip" { printf "%s%s", (n++ ? ", " : ""), $2 }')
     _gatygo_sets='' _gatygo_pre='' _gatygo_dnsd='' _gatygo_f6='' _gatygo_hairpin=''
-    if [ -n "$_gatygo_dmac$_gatygo_dip" ]; then
+    if [ -n "$_gatygo_dmac$_gatygo_dip$_gatygo_amac$_gatygo_aip" ]; then
         _gatygo_ddns=$(gatygo_direct_dns)
         _gatygo_d53="fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to $_gatygo_ddns"
         _gatygo_hairpin=$(printf '\tchain dns_hairpin {\n\t\ttype nat hook postrouting priority srcnat - 1; policy accept;\n\t\tiifname @lan_ifaces oifname @lan_ifaces ct status dnat ip daddr %s meta l4proto { tcp, udp } th dport 53 counter masquerade\n\t}' "$_gatygo_ddns")
@@ -77,18 +83,17 @@ gatygo_nft_ruleset() {
         _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tip saddr @direct_ip counter return')"
         _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tip saddr @direct_ip %s\n\t\tip saddr @direct_ip return' "$_gatygo_d53")"
     fi
-    _gatygo_app=$(gatygo_apps_direct)
-    _gatygo_amac=$(printf '%s\n' "$_gatygo_app" | awk '$1 == "mac" { printf "%s%s", (n++ ? ", " : ""), $2 }')
-    _gatygo_aip=$(printf '%s\n' "$_gatygo_app" | awk '$1 == "ip" { printf "%s%s", (n++ ? ", " : ""), $2 }')
     _gatygo_adscp=''
     if [ -n "$_gatygo_amac" ]; then
         _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset app_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_amac")"
-        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip dscp %s counter return' "$GATYGO_APP_DSCP")"
+        _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip6 dscp %s fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @app_mac ip dscp %s counter return' "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP")"
+        _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tether saddr @app_mac ip dscp %s %s\n\t\tether saddr @app_mac ip dscp %s return' "$GATYGO_APP_DSCP" "$_gatygo_d53" "$GATYGO_APP_DSCP")"
         _gatygo_f6="${_gatygo_f6:+$_gatygo_f6$GATYGO_NL}$(printf '\t\tiifname @lan_ifaces ether saddr @app_mac ip6 dscp %s counter return' "$GATYGO_APP_DSCP")"
     fi
     if [ -n "$_gatygo_aip" ]; then
         _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset app_ip {\n\t\ttype ipv4_addr\n\t\telements = { %s }\n\t}' "$_gatygo_aip")"
         _gatygo_pre="${_gatygo_pre:+$_gatygo_pre$GATYGO_NL}$(printf '\t\tip saddr @app_ip ip dscp %s counter return' "$GATYGO_APP_DSCP")"
+        _gatygo_dnsd="${_gatygo_dnsd:+$_gatygo_dnsd$GATYGO_NL}$(printf '\t\tip saddr @app_ip ip dscp %s %s\n\t\tip saddr @app_ip ip dscp %s return' "$GATYGO_APP_DSCP" "$_gatygo_d53" "$GATYGO_APP_DSCP")"
     fi
     if [ -n "$_gatygo_amac$_gatygo_aip" ]; then
         _gatygo_adscp=$(printf '\tchain app_dscp {\n\t\ttype filter hook postrouting priority mangle; policy accept;\n\t\tiifname @lan_ifaces ip dscp %s counter ip dscp set cs0\n\t\tiifname @lan_ifaces ip6 dscp %s counter ip6 dscp set cs0\n\t}' "$GATYGO_APP_DSCP" "$GATYGO_APP_DSCP")
