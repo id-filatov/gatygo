@@ -471,6 +471,51 @@ vm 'kill $(cat /tmp/relay1.pid) $(cat /tmp/relay2.pid); ip addr del 10.99.0.1/32
     uci set gatygo.main.update_interval=""; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 5'
 expect "back on the main fixture" "📍 Bravo" 'gatygo status | jq -r .profile_used'
 
+echo "== 8f. a port forward from outside"
+# A peer outside (netns w1 behind veth-w: 203.0.113.2, and 2001:db8:ffff::2 over IPv6) reaches
+# c1's web server on port 8080. Over IPv4 through the router's port 8080: a DNAT as fw4 makes for a
+# port forward or UPnP. fw4 lets the new connections in, and the neighbour discovery on veth-w
+# (rules by hand, gone with the clean-up: veth-w is in no zone of fw4's).
+# The peer's address is not a reserved one: an answer to one leaves prerouting anyway. c1's
+# answers are the WAN's (the rules' counters), its own connections still go to xray.
+vm 'mkdir -p /tmp/pf && echo pong > /tmp/pf/x
+    ip netns add w1 && ip link add veth-w type veth peer name veth-wp && ip link set veth-wp netns w1
+    ip addr add 203.0.113.1/24 dev veth-w; ip -6 addr add 2001:db8:ffff::1/64 dev veth-w nodad; ip link set veth-w up
+    ip netns exec w1 sh -c "ip link set lo up; ip addr add 203.0.113.2/24 dev veth-wp; ip -6 addr add 2001:db8:ffff::2/64 dev veth-wp nodad
+        ip link set veth-wp up; ip route add default via 203.0.113.1; ip -6 route add default via 2001:db8:ffff::1"
+    ip -6 addr add fd00:aaaa::1/64 dev br-lan nodad
+    ip netns exec c1 sh -c "ip -6 addr add fd00:aaaa::50/64 dev veth-c1p nodad; ip -6 route add 2001:db8:ffff::/48 via fd00:aaaa::1"
+    nft add table ip gypf; nft add chain ip gypf pre "{ type nat hook prerouting priority dstnat; policy accept; }"
+    nft add rule ip gypf pre iifname veth-w tcp dport 8080 dnat to 192.168.1.50:8080
+    nft insert rule inet fw4 forward iifname veth-w accept; nft insert rule inet fw4 input iifname veth-w accept; sleep 2
+    # c1 speaks first: the lab bridge may not pass a neighbour solicitation from the router
+    ip netns exec c1 ping -6 -c1 -W2 -I fd00:aaaa::50 fd00:aaaa::1 >/dev/null
+    ip netns exec c1 uhttpd -f -p 192.168.1.50:8080 -p "[fd00:aaaa::50]:8080" -h /tmp/pf </dev/null >/dev/null 2>&1 &
+    echo $! > /tmp/pf.pid; sleep 1'
+P0=$(counter prerouting 'ct direction reply ct status dnat')
+expect "port forward: the peer outside gets c1's answer" "pong" 'ip netns exec w1 curl -s -m 6 http://203.0.113.1:8080/x'
+P1=$(counter prerouting 'ct direction reply ct status dnat')
+[ "${P1:-0}" -gt "${P0:-0}" ] && ok "port forward: c1's answers leave before tproxy ($P0 -> $P1)" || bad "port forward: c1's answers leave before tproxy ($P0 -> $P1)"
+expect "port forward: c1's own connections still go to xray" "xray" "$(path c1 192.168.1.50 41020)"
+# the closed ruleset (the VPN waits for its geo files): the forward still answers
+vm '. /usr/lib/gatygo/firewall.sh; gatygo_load_config; gatygo_fw_apply closed'
+expect "port forward: closed, the peer outside still gets the answer" "pong" 'ip netns exec w1 curl -s -m 6 http://203.0.113.1:8080/x'
+vm '. /usr/lib/gatygo/firewall.sh; gatygo_load_config; gatygo_fw_apply'
+# IPv6: no NAT, the IPv6 block (ipv6_block=1, the default) lets the answers through
+V0=$(counter forward6 'ct direction reply')
+expect "port forward: over IPv6 the peer outside gets c1's answer" "pong" 'ip netns exec w1 curl -s -m 6 -g "http://[fd00:aaaa::50]:8080/x"'
+V1=$(counter forward6 'ct direction reply')
+[ "${V1:-0}" -gt "${V0:-0}" ] && ok "port forward: c1's answers pass the IPv6 block ($V0 -> $V1)" || bad "port forward: c1's answers pass the IPv6 block ($V0 -> $V1)"
+B0=$(counter forward6 'ip6 daddr !=')
+vm 'ip netns exec c1 /tmp/tmo 4 curl -s -o /dev/null -m 3 -g "http://[2001:db8:ffff::2]:9/"; true'
+B1=$(counter forward6 'ip6 daddr !=')
+[ "${B1:-0}" -gt "${B0:-0}" ] && ok "port forward: c1's own IPv6 is still blocked ($B0 -> $B1)" || bad "port forward: c1's own IPv6 is still blocked ($B0 -> $B1)"
+vm 'kill $(cat /tmp/pf.pid) 2>/dev/null; rm -rf /tmp/pf /tmp/pf.pid; nft delete table ip gypf
+    for c in forward input; do for h in $(nft -a list chain inet fw4 $c | sed -n "s/.*veth-w.* # handle \([0-9]*\)$/\1/p"); do nft delete rule inet fw4 $c handle $h; done; done
+    ip netns exec c1 sh -c "ip -6 route del 2001:db8:ffff::/48; ip -6 addr del fd00:aaaa::50/64 dev veth-c1p"; ip -6 addr del fd00:aaaa::1/64 dev br-lan
+    ip netns del w1; ip link del veth-w 2>/dev/null; true'
+check "port forward: nothing of the test left in fw4" '! nft list table inet fw4 | grep -q veth-w'
+
 echo "== 9. stop cleans up"
 vm '/etc/init.d/gatygo stop; sleep 2'
 expect "the watcher goes with the service" "0 0" 'echo $(pgrep -f "[g]atygo watch" | wc -l) $(pgrep -f "[u]bus subscribe service" | wc -l)'
