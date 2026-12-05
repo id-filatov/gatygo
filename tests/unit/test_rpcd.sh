@@ -6,7 +6,7 @@ export GATYGO_BIN=/src/tests/stubs/gatygo-cli GATYGO_CLI_LOG="$tmp/calls" GATYGO
 : > "$GATYGO_CLI_LOG"
 call() { _m=$1; shift; printf '%s' "${1:-{\}}" | sh "$RPCD" call "$_m"; }
 
-assert_eq '["check","connect","devices","forget","log","newurl_dismiss","ping","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names thirteen methods"
+assert_eq '["apps","apps_allow","apps_forget","apps_reject","check","connect","devices","forget","log","newurl_dismiss","ping","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names seventeen methods"
 assert_eq '{}' "$(call newurl_dismiss)" "newurl_dismiss answers an empty object"
 assert_eq "1" "$(grep -c '^newurl dismiss$' "$GATYGO_CLI_LOG")" "and hides the notice through the CLI"
 assert_eq "true" "$(jq '.["luci-app-gatygo"].write.ubus.gatygo | index("newurl_dismiss") != null' /src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json)" "the page may call it"
@@ -74,6 +74,30 @@ assert_exit 0 "ACL: rules and route are read methods" jq -e '.["luci-app-gatygo"
 # --- the devices the router knows: read-only
 assert_eq "8c:79:f5:1a:22:0b" "$(call devices | jq -r '.devices[0].mac')" "devices passes the CLI JSON through"
 assert_exit 0 "ACL: devices is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("devices")' "$ACL"
+# --- the gatygo app's devices: the list to read, the buttons to write, by an id
+assert_eq '{"requests":[],"devices":[]}' "$(call apps | jq -c .)" "apps passes the CLI JSON through"
+for m in allow reject forget; do
+    assert_eq "id required" "$(call apps_$m '{}' | jq -r .error)" "apps_$m without an id"
+    assert_eq "id required" "$(call apps_$m '{"id":"x; reboot"}' | jq -r .error)" "apps_$m with an id that is not one"
+    assert_eq '{"ok":true}' "$(call apps_$m '{"id":"d0a0b0c0d0e01"}' | jq -c .)" "apps_$m"
+    assert_eq "1" "$(grep -c "^apps $m d0a0b0c0d0e01\$" "$GATYGO_CLI_LOG")" "apps_$m reaches the CLI with the id"
+    assert_exit 0 "ACL: apps_$m is a write method" jq -e ".[\"luci-app-gatygo\"].write.ubus.gatygo | index(\"apps_$m\")" "$ACL"
+done
+assert_exit 0 "ACL: apps is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("apps")' "$ACL"
+
+# --- the CGI the gatygo app talks to: a JSON POST of at most 16 KiB, passed to gatygo app-api with
+#     the device's address; anything else answered without reaching gatygo
+CGI=/src/luci-app-gatygo/root/www/cgi-bin/gatygo-app
+cgi() { printf '%s' "$3" | REQUEST_METHOD=$1 CONTENT_LENGTH=$2 REMOTE_ADDR=192.168.1.60 sh "$CGI"; }
+: > "$GATYGO_CLI_LOG"
+_out=$(cgi POST 15 '{"op":"hello"}')
+assert_eq "Content-Type: application/json" "$(printf '%s\n' "$_out" | head -n 1 | tr -d '\r')" "the answer is JSON"
+assert_eq '{"api":1,"from":"192.168.1.60"}' "$(printf '%s\n' "$_out" | tail -n 1)" "the body and the address reach gatygo app-api"
+assert_eq "bad_request" "$(cgi GET 0 '' | tail -n 1 | jq -r .error)" "GET is no request"
+assert_eq "bad_request" "$(cgi POST 16385 '{}' | tail -n 1 | jq -r .error)" "over 16 KiB"
+assert_eq "bad_request" "$(cgi POST abc '{}' | tail -n 1 | jq -r .error)" "a length that is not a number"
+assert_eq "1" "$(grep -c '^app-api$' "$GATYGO_CLI_LOG")" "only the good one reached gatygo"
+
 assert_eq "unknown method" "$(call bogus | jq -r .error)" "unknown method"
 
 # --- upgrade: one detached runner; the page's status call looks for a new release once a day

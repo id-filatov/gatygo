@@ -425,6 +425,49 @@ msgstr "Сбросить"
 msgid "Save & Apply"
 msgstr "Сохранить и применить"
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d request"
+msgid_plural "%d requests"
+msgstr[0] "%d запрос"
+msgstr[1] "%d запроса"
+msgstr[2] "%d запросов"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%s asks for access for its programs"
+msgstr "%s просит доступ для программ"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Allow"
+msgstr "Разрешить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Reject"
+msgstr "Отклонить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Direct: %s"
+msgstr "Напрямую: %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Forget"
+msgstr "Забыть"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "A device as a whole goes around the VPN, as without gatygo. With the gatygo app, only the programs chosen in it do."
+msgstr "Устройство целиком ходит мимо VPN, как без gatygo. С приложением gatygo — только выбранные в нём программы."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "These devices go around the VPN, as without gatygo. My rules do not apply to them."
+msgstr "Эти устройства ходят мимо VPN, как без gatygo. Мои правила на них не действуют."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "whole or single programs"
+msgstr "целиком или отдельные программы"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "go around the VPN"
+msgstr "ходят мимо VPN"
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Subscription"
 msgstr "Подписка"
@@ -444,10 +487,6 @@ msgstr "сайты мимо VPN или через него"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Devices"
 msgstr "Устройства"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "go around the VPN"
-msgstr "ходят мимо VPN"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Log"
@@ -513,8 +552,16 @@ msgid "Now, in %s"
 msgstr "Сейчас: %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "These devices go around the VPN, as without gatygo. My rules do not apply to them."
-msgstr "Эти устройства ходят мимо VPN, как без gatygo. Мои правила на них не действуют."
+msgid "Whole device"
+msgstr "Целиком"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Programs only — via the gatygo app"
+msgstr "Только программы — через приложение gatygo"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Allow and Forget work at once."
+msgstr "«Разрешить» и «Забыть» действуют сразу."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "All"

@@ -37,6 +37,9 @@ define Package/luci-app-gatygo/install
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-gatygo.json $(1)/usr/share/luci/menu.d/luci-app-gatygo.json
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-gatygo.json $(1)/usr/share/rpcd/acl.d/luci-app-gatygo.json
 	$(INSTALL_BIN) ./root/usr/libexec/rpcd/gatygo $(1)/usr/libexec/rpcd/gatygo
+	# the gatygo app's way in, served by LuCI's uhttpd
+	$(INSTALL_DIR) $(1)/www/cgi-bin
+	$(INSTALL_BIN) ./root/www/cgi-bin/gatygo-app $(1)/www/cgi-bin/gatygo-app
 	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/gatygo.*.lmo $(1)/usr/lib/lua/luci/i18n/
 endef

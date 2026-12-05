@@ -22,6 +22,8 @@ case $1 in
         ;;
     rules) echo '{"available":true,"api":true,"pending":false,"profile":"🌐 Auto","rules":[{"domain":"rare.example","to":"direct","status":"works"}]}' ;;
     route) echo '{"available":true,"to":"direct"}' ;;
+    apps) case ${2:-} in '') echo '{"requests":[],"devices":[]}' ;; *) echo '{"ok":true}' ;; esac ;;
+    app-api) cat > /dev/null; echo '{"api":1,"from":"'"${REMOTE_ADDR:-}"'"}' ;;
     devices) echo '{"devices":[{"mac":"8c:79:f5:1a:22:0b","ip":"192.168.1.140","name":"Samsung-TV","online":true,"private":false,"shared":false}]}' ;;
     upgrade)
         case $2 in

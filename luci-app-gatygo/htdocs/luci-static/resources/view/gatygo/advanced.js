@@ -5,6 +5,7 @@
 'require uci';
 'require ui';
 'require form';
+'require poll';
 
 // The page behind the gear of the main page: settings, the user's own rules and the log.
 // It has no menu entry of its own (its menu.d node has no title); the main page links to it.
@@ -15,6 +16,11 @@ var callForget = rpc.declare({ object: 'gatygo', method: 'forget', expect: { } }
 var callRules = rpc.declare({ object: 'gatygo', method: 'rules', expect: { } });
 var callRoute = rpc.declare({ object: 'gatygo', method: 'route', params: [ 'domain' ], expect: { } });
 var callDevices = rpc.declare({ object: 'gatygo', method: 'devices', expect: { devices: [] } });
+// the devices allowed for the gatygo app and the requests waiting (lib/apps.sh); the buttons
+var callApps = rpc.declare({ object: 'gatygo', method: 'apps', expect: { } });
+var callAppsAllow = rpc.declare({ object: 'gatygo', method: 'apps_allow', params: [ 'id' ], expect: { } });
+var callAppsReject = rpc.declare({ object: 'gatygo', method: 'apps_reject', params: [ 'id' ], expect: { } });
+var callAppsForget = rpc.declare({ object: 'gatygo', method: 'apps_forget', params: [ 'id' ], expect: { } });
 // pending gatygo changes of this session (Save without Apply) would put the old link back
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
@@ -158,6 +164,20 @@ var CSS = [
 	'.gg-now-dot { width:8px; height:8px; border-radius:50%; background:var(--gg-off); } .gg-now-dot.on { background:var(--gg-on); }',
 	'#cbi-gatygo-device tr.gg-off .gg-dev-n, #cbi-gatygo-device tr.gg-off .gg-dev-sub { color:var(--gg-ink-3); }',
 	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:30em; }',
+	// the gatygo app: the requests on top, the two groups under their headings, the app's devices as
+	// the rows above (name, address · MAC, the programs; online; Forget)
+	'.gg-reqs { display:flex; flex-direction:column; gap:8px; margin:0 0 14px; } .gg-reqs:empty { display:none; }',
+	'.gg-req { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 14px; border:1px solid var(--gg-warn-line); border-radius:8px; background:var(--gg-warn-tint); }',
+	'.gg-req-t { flex:1 1 16em; min-width:0; line-height:1.35; } .gg-req .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; }',
+	'.gg-adv .gg-dgrp { margin:16px 0 8px; padding:0; border:0; font-size:11.5px; line-height:1.4; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--gg-ink-3); } .gg-adv .gg-dgrp:first-child { margin-top:0; }',
+	'.gg-apps { display:flex; flex-direction:column; gap:6px; }',
+	'.gg-app { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; column-gap:14px; min-height:56px; padding:8px 10px 8px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'.gg-app-t { min-width:0; line-height:1.35; } .gg-app .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; overflow-wrap:anywhere; }',
+	'.gg-app-p { display:block; margin-top:2px; font-size:12.5px; color:var(--gg-ink-2); }',
+	'.gg-app.gg-off .gg-dev-n, .gg-app.gg-off .gg-dev-sub, .gg-app.gg-off .gg-app-p { color:var(--gg-ink-3); }',
+	'.gg-app-note { margin:10px 0 0; font-size:12.5px; color:var(--gg-ink-3); }',
+	'.gg-row-n.is-req { padding:1px 8px; border-radius:10px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-weight:600; }',
+	'@media (max-width:640px) { .gg-req-t { flex-basis:100%; } .gg-app { grid-template-columns:minmax(0,1fr) auto; row-gap:6px; } .gg-app .gg-now { grid-row:2; } }',
 	// a device is two lines (name; address and MAC): the field and the list items fit both
 	'.gg-dev-add .cbi-dropdown:not(.btn):not(.cbi-button) { height:auto; min-height:34px; }',
 	'.gg-dev-add .cbi-dropdown > ul > li[display], .gg-dev-add .cbi-dropdown[open] > ul.dropdown > li { padding:5px 10px; line-height:1.35; }',
@@ -553,6 +573,7 @@ return view.extend({
 	logFilter: 'all',  // 'all' | 'problems': warnings and errors
 	rules: null,
 	devices: [],
+	apps: { requests: [], devices: [] },
 
 	// The device of section SID as the router knows it now (lib/devices.sh): by its MAC (any of the
 	// entries of a MAC with several addresses), or by its address; null when the router has not
@@ -571,7 +592,8 @@ return view.extend({
 			callStatus(),
 			L.resolveDefault(uci.load('gatygo'), null),
 			L.resolveDefault(callRules(), null),
-			L.resolveDefault(callDevices(), [])
+			L.resolveDefault(callDevices(), []),
+			L.resolveDefault(callApps(), null)
 		]);
 	},
 
@@ -1183,7 +1205,64 @@ return view.extend({
 			this.rows[key].querySelector('.gg-row-n').textContent = n ? String(n) : '';
 		}, this);
 		set('rules', uci.sections('gatygo', 'rule').length + uci.sections('gatygo', 'block').length);
-		set('devices', uci.sections('gatygo', 'device').length);
+		var a = this.apps, n = a.requests.length, el = this.rows.devices.querySelector('.gg-row-n');
+		set('devices', uci.sections('gatygo', 'device').length + a.devices.length);
+		if (n) el.textContent = N_(n, '%d request', '%d requests').format(n);
+		el.classList.toggle('is-req', n > 0);
+	},
+
+	// The gatygo app's part of Devices going direct: shown only while a device has it or asks for
+	// it; else the section stays as it was (the page does not tell about the app).
+	appsShown: function() {
+		return this.apps.requests.length > 0 || this.apps.devices.length > 0;
+	},
+
+	// the requests, the headings and the app's devices drawn again from this.apps; the section's
+	// line, the side list's line and count with them
+	paintApps: function() {
+		var self = this, a = this.apps, shown = this.appsShown();
+		if (!this.appsBox) return;
+		var press = function(call, id) {
+			return ui.createHandlerFn(self, function() {
+				return call(id).then(function() { return self.refreshApps(); });
+			});
+		};
+		dom.content(this.appReqs, a.requests.map(function(r) {
+			return E('div', { 'class': 'gg-req' }, [
+				E('div', { 'class': 'gg-req-t' }, [
+					E('span', { 'class': 'gg-dev-n' }, [ _('%s asks for access for its programs').format(r.name) ]),
+					E('span', { 'class': 'gg-dev-sub' }, [ [ r.ip, r.mac, fmtAgo(Math.floor(Date.now() / 1000) - (+r.age || 0)) ].filter(Boolean).join(' · ') ])
+				]),
+				E('button', { 'class': 'cbi-button cbi-button-action important', 'click': press(callAppsAllow, r.id) }, _('Allow')),
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': press(callAppsReject, r.id) }, _('Reject'))
+			]);
+		}));
+		this.grpWhole.hidden = this.appsBox.hidden = !shown;
+		dom.content(this.appList, a.devices.map(function(d) {
+			var apps = Array.isArray(d.apps) ? d.apps.filter(function(x) { return typeof x == 'string' && x; }) : [];
+			return E('div', { 'class': 'gg-app' + (d.online ? '' : ' gg-off') }, [
+				E('div', { 'class': 'gg-app-t' }, [
+					d.name ? E('span', { 'class': 'gg-dev-n' }, [ d.name ]) : E('span', { 'class': 'gg-dev-n gg-noname' }, _('no name')),
+					E('span', { 'class': 'gg-dev-sub' }, [ [ d.ip, d.mac ].filter(Boolean).join(' · ') ]),
+					apps.length ? E('span', { 'class': 'gg-app-p' }, [ _('Direct: %s').format(apps.join(', ')) ]) : ''
+				]),
+				E('span', { 'class': 'gg-now' }, [ E('span', { 'class': 'gg-now-dot' + (d.online ? ' on' : '') }), d.online ? _('online') : _('offline') ]),
+				E('button', { 'class': 'cbi-button cbi-button-remove', 'click': press(callAppsForget, d.id) }, _('Forget'))
+			]);
+		}));
+		dom.content(this.panes.devices.querySelector('.gg-meta'), shown
+			? _('A device as a whole goes around the VPN, as without gatygo. With the gatygo app, only the programs chosen in it do.')
+			: _('These devices go around the VPN, as without gatygo. My rules do not apply to them.'));
+		this.rows.devices.querySelector('.gg-row-desc').textContent = shown ? _('whole or single programs') : _('go around the VPN');
+		this.refreshSide();
+	},
+
+	// ask the router again: a request comes from the home network at any time
+	refreshApps: function() {
+		return L.resolveDefault(callApps(), null).then(L.bind(function(a) {
+			if (a && Array.isArray(a.requests) && Array.isArray(a.devices)) this.apps = a;
+			this.paintApps();
+		}, this));
 	},
 
 	render: function(data) {
@@ -1191,6 +1270,7 @@ return view.extend({
 		this.status = st;
 		this.rules = data[2];
 		this.devices = Array.isArray(data[3]) ? data[3] : [];
+		if (data[4] && Array.isArray(data[4].requests) && Array.isArray(data[4].devices)) this.apps = data[4];
 		this.panes = {};
 		this.rows = {};
 
@@ -1260,7 +1340,15 @@ return view.extend({
 			var r = self.rules || {}, note = _('VPN provider rules take priority, but block rules come first of all. A site covers its subdomains.');
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
 				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);
-			self.fill('devices', nodes[2] || noUci.cloneNode(true), _('These devices go around the VPN, as without gatygo. My rules do not apply to them.'));
+			self.appReqs = E('div', { 'class': 'gg-reqs' });
+			self.grpWhole = E('h4', { 'class': 'gg-dgrp' }, [ _('Whole device') ]);
+			self.appList = E('div', { 'class': 'gg-apps' });
+			self.appsBox = E('div', {}, [
+				E('h4', { 'class': 'gg-dgrp' }, [ _('Programs only — via the gatygo app') ]),
+				self.appList,
+				E('p', { 'class': 'gg-app-note' }, [ _('Allow and Forget work at once.') ])
+			]);
+			self.fill('devices', [ self.appReqs, self.grpWhole, nodes[2] || noUci.cloneNode(true), self.appsBox ]);
 			var filter = segmented([ [ 'all', _('All') ], [ 'problems', _('Only problems') ] ], 'all', _('Log'),
 				function(v) { self.logFilter = v; self.paintLog(); });
 			self.fill('log', [
@@ -1276,7 +1364,8 @@ return view.extend({
 				if (k != 'log') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
 					: k == 'devices' ? _('Changes start working once saved.') : hint, ro));
 			});
-			self.refreshSide();
+			self.paintApps();
+			poll.add(L.bind(self.refreshApps, self), 10);
 			var saved = null;
 			try { saved = window.sessionStorage.getItem('gatygo-advanced-section'); } catch (e) {}
 			self.showSection(sectionKey(saved));
