@@ -6,3 +6,5 @@ private/
 *.apk
 bin/
 .playwright-mcp/
+docs/logo/gatygo-symbol.png
+docs/logo/gatygo-symbol-tg-logo.png
