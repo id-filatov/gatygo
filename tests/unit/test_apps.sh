@@ -119,6 +119,15 @@ R4=$(gatygo_apps_json | jq -r '.requests[] | select(.ip == "192.168.1.140") | .i
 _req="$GATYGO_RUN/apps/req.$R4"; jq -c '.time -= 601' "$_req" > "$_req.t" && mv "$_req.t" "$_req"
 assert_eq "expired" "$(api 192.168.1.140 '{"op":"poll","request":"'$R4'"}' | jq -r .state)" "ten minutes without an answer: expired"
 assert_eq "4" "$(gatygo_apps_json | jq '.requests | length')" "and no longer waiting"
+# the page reads without the lock: it removes nothing, and a file being written is no request
+: > "$GATYGO_RUN/apps/req.0123456789abcdef.t"
+_old="$GATYGO_RUN/apps/req.fedcba9876543210"
+echo '{"id":"fedcba9876543210","name":"old","platform":"macos","ip":"192.168.1.99","mac":"00:00:5e:00:53:01","shared":false,"time":1,"state":"pending"}' > "$_old"
+_n=$(gatygo_apps_json | jq '.requests | length')
+assert_exit 0 "the page's read leaves a file being written alone" test -e "$GATYGO_RUN/apps/req.0123456789abcdef.t"
+assert_exit 0 "and removes no expired request: that is for the one holding the lock" test -e "$_old"
+assert_eq "4" "$_n" "neither is listed"
+rm -f "$GATYGO_RUN/apps/req.0123456789abcdef.t"
 R5=$(gatygo_apps_json | jq -r '.requests[] | select(.ip == "192.168.1.70") | .id')
 assert_eq '{"ok":true}' "$(gatygo_apps_reject "$R5")" "reject"
 assert_eq "rejected" "$(api 192.168.1.70 '{"op":"poll","request":"'$R5'"}' | jq -r .state)" "the app hears it"
@@ -143,6 +152,11 @@ _bad bad_request '{"op":"request","name":"'"$_big"'","platform":"android"}' "a b
 _bad bad_request 'not json' "not JSON"
 _bad bad_request '["op","hello"]' "not an object"
 _bad unknown_op '{"op":"reboot"}' "an unknown operation"
+_bad bad_request '' "an empty body"
+# several JSON values in one body: only one object is a request (jq -e alone looks at the last)
+_bad bad_request '{"op":"request","name":"a\nb","platform":"linux"} {"op":null,"name":"ok","platform":"android"}' "two values, the first a bad request"
+_bad bad_request '{"op":"request","name":"ok","platform":"android"} {"op":"request","name":"ok2","platform":"android"}' "two good requests in one body"
+_bad bad_request '{"op":"report","key":"","apps":["\u0001"]} {"op":null,"key":"'$K2'","apps":[]}' "two values, the first a bad report"
 assert_eq "$_before" "$(command uci show gatygo_apps; ls "$GATYGO_RUN/apps")" "none of them wrote anything"
 # a name is data: kept as it came, never run
 R6=$(api 192.168.1.71 '{"op":"request","name":"$(touch '"$tmp"'/ran)'"'"';\"","platform":"macos"}' | jq -r .request)
@@ -164,6 +178,13 @@ _table=0; : > "$tmp/loads"
 R7=$(api 192.168.1.80 '{"op":"request","name":"y","platform":"macos"}' | jq -r .request)
 gatygo_apps_allow "$R7" >/dev/null
 assert_eq "0 false" "$(_n "$tmp/loads") $(api 192.168.1.80 '{"op":"hello"}' | jq -r .running)" "the VPN stopped: Allow makes no table, the app hears it is off"
+
+# --- Allow near the end of the ten minutes: the app still gets ten minutes to pick its key up
+R8=$(api 192.168.1.140 '{"op":"request","name":"late","platform":"macos"}' | jq -r .request)
+_req="$GATYGO_RUN/apps/req.$R8"; jq -c '.time -= 590' "$_req" > "$_req.t" && mv "$_req.t" "$_req"
+gatygo_apps_allow "$R8" >/dev/null
+jq -c '.time -= 20' "$_req" > "$_req.t" && mv "$_req.t" "$_req"
+assert_eq "approved" "$(api 192.168.1.140 '{"op":"poll","request":"'$R8'"}' | jq -r .state)" "allowed late: the key still waits for the app"
 
 # --- the command line: the CGI's call and the page's
 assert_eq "1" "$(printf '{"op":"hello"}' | REMOTE_ADDR=192.168.1.80 sh "$CLI" app-api | jq -r .api)" "gatygo app-api"

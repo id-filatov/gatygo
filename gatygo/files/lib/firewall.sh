@@ -165,14 +165,28 @@ gatygo_fw_apply() {
 
 # gatygo_fw_refresh — load the ruleset again in the mode the table is in (closed when it refuses the
 # home network's DNS), for a change of the devices allowed for the app: it takes effect at once and
-# xray is not touched. No table (the VPN stopped): none is made.
+# xray is not touched. No table (the VPN stopped): none is made. Under procd's lock of the service,
+# the one rc.common holds for start, stop and reload: a Stop removing the table meanwhile would
+# otherwise see it made again, with nothing behind its tproxy. A service busy for long: the change
+# waits for its next start.
+GATYGO_PROCD_LOCK=${GATYGO_PROCD_LOCK:-/var/lock/procd_gatygo.lock}
 gatygo_fw_refresh() {
-    nft list table inet gatygo >/dev/null 2>&1 || return 0
-    if nft list chain inet gatygo prerouting 2>/dev/null | grep -q 'th dport 53 counter.* jump conn_refuse'; then
-        gatygo_fw_apply closed
-    else
-        gatygo_fw_apply
-    fi
+    mkdir -p "${GATYGO_PROCD_LOCK%/*}"
+    (
+        # busybox flock has no timeout of its own: a try a second, 15 in all
+        _gatygo_w=0
+        until flock -n 9; do
+            _gatygo_w=$((_gatygo_w + 1))
+            [ "$_gatygo_w" -lt 15 ] || { gatygo_log warn "firewall: the service is busy; the change applies at its next start"; exit 0; }
+            sleep 1
+        done
+        nft list table inet gatygo >/dev/null 2>&1 || exit 0
+        if nft list chain inet gatygo prerouting 2>/dev/null | grep -q 'th dport 53 counter.* jump conn_refuse'; then
+            gatygo_fw_apply closed
+        else
+            gatygo_fw_apply
+        fi
+    ) 9>"$GATYGO_PROCD_LOCK"
 }
 
 # gatygo_direct_dns_follow — the resolver outside the tunnel is the WAN's DNS unless set (dns.sh),

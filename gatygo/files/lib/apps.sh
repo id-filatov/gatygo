@@ -78,13 +78,19 @@ _gatygo_apps_locked() {
     return "$_gatygo_rc"
 }
 
-# _gatygo_apps_reqs — every request still in time, as a JSON array; the expired go
+# _gatygo_apps_reqs [prune] — every request still in time, as a JSON array. With prune (under the
+# apps lock only) the expired go; without (the page's read) nothing is removed. A file being
+# written (req.<id>.t) is no request.
 _gatygo_apps_reqs() {
     mkdir -p "$GATYGO_RUN/apps"
     _gatygo_now=$(date +%s)
     for _gatygo_f in "$GATYGO_RUN"/apps/req.*; do
+        case $_gatygo_f in *.t) continue ;; esac
         [ -f "$_gatygo_f" ] || continue
-        if ! jq -e --argjson now "$_gatygo_now" '.time + 600 > $now' "$_gatygo_f" >/dev/null 2>&1; then rm -f "$_gatygo_f"; continue; fi
+        if ! jq -e --argjson now "$_gatygo_now" '.time + 600 > $now' "$_gatygo_f" >/dev/null 2>&1; then
+            [ "${1:-}" != prune ] || rm -f "$_gatygo_f"
+            continue
+        fi
         cat "$_gatygo_f"
     done | jq -sc '.'
 }
@@ -118,7 +124,7 @@ gatygo_apps_json() {
 _gatygo_apps_allow() {
     _gatygo_f=$GATYGO_RUN/apps/req.$1
     case $1 in *[!0-9a-f]* | '') return 2 ;; esac
-    _gatygo_r=$(_gatygo_apps_reqs | jq -c --arg id "$1" '.[] | select(.id == $id and .state == "pending")')
+    _gatygo_r=$(_gatygo_apps_reqs prune | jq -c --arg id "$1" '.[] | select(.id == $id and .state == "pending")')
     [ -n "$_gatygo_r" ] || return 2
     _gatygo_key=$(_gatygo_apps_rand 32)
     _gatygo_mac=$(printf '%s' "$_gatygo_r" | jq -r .mac) _gatygo_ip=$(printf '%s' "$_gatygo_r" | jq -r 'if .shared then .ip else "" end')
@@ -140,14 +146,16 @@ _gatygo_apps_allow() {
     [ -z "$_gatygo_ip" ] || uci set "gatygo_apps.$_gatygo_id.ip=$_gatygo_ip"
     uci set "gatygo_apps.$_gatygo_id.apps=[]"
     _gatygo_apps_save || return 1
-    printf '%s' "$_gatygo_r" | jq -c --arg key "$_gatygo_key" '.state = "approved" | .key = $key' > "$_gatygo_f.t" && mv "$_gatygo_f.t" "$_gatygo_f"
+    # the app gets ten minutes from now to pick its key up, however late the owner allowed
+    printf '%s' "$_gatygo_r" | jq -c --arg key "$_gatygo_key" --argjson now "$(date +%s)" '.state = "approved" | .key = $key | .time = $now' \
+        > "$_gatygo_f.t" && mv "$_gatygo_f.t" "$_gatygo_f"
     gatygo_log info "apps: $_gatygo_mac${_gatygo_ip:+ ($_gatygo_ip)} allowed"
 }
 
 # _gatygo_apps_reject ID — under the lock: the app hears "rejected" until the request expires
 _gatygo_apps_reject() {
     case $1 in *[!0-9a-f]* | '') return 2 ;; esac
-    _gatygo_r=$(_gatygo_apps_reqs | jq -c --arg id "$1" '.[] | select(.id == $id and .state == "pending")')
+    _gatygo_r=$(_gatygo_apps_reqs prune | jq -c --arg id "$1" '.[] | select(.id == $id and .state == "pending")')
     [ -n "$_gatygo_r" ] || return 2
     printf '%s' "$_gatygo_r" | jq -c '.state = "rejected"' > "$GATYGO_RUN/apps/req.$1.t" && mv "$GATYGO_RUN/apps/req.$1.t" "$GATYGO_RUN/apps/req.$1"
 }
@@ -228,7 +236,7 @@ _gatygo_apps_running() { nft list table inet gatygo >/dev/null 2>&1 && echo true
 
 # _gatygo_apps_request BODY IP MAC SHARED — under the lock: a request, or the device's waiting one
 _gatygo_apps_request() {
-    _gatygo_reqs=$(_gatygo_apps_reqs)
+    _gatygo_reqs=$(_gatygo_apps_reqs prune)
     _gatygo_who=$2; [ "$4" = 1 ] || _gatygo_who=$3
     _gatygo_id=$(printf '%s' "$_gatygo_reqs" | jq -r --arg w "$_gatygo_who" '.[] | select(.state == "pending" and (if .shared then .ip else .mac end) == $w) | .id' | head -n 1)
     if [ -z "$_gatygo_id" ]; then
@@ -244,7 +252,7 @@ _gatygo_apps_request() {
 # _gatygo_apps_poll BODY IP — under the lock: where the request stands; the key once, to its address
 _gatygo_apps_poll() {
     _gatygo_id=$(printf '%s' "$1" | jq -r .request)
-    _gatygo_r=$(_gatygo_apps_reqs | jq -c --arg id "$_gatygo_id" '.[] | select(.id == $id)')
+    _gatygo_r=$(_gatygo_apps_reqs prune | jq -c --arg id "$_gatygo_id" '.[] | select(.id == $id)')
     if [ -z "$_gatygo_r" ]; then echo '{"api":1,"state":"expired"}'; return 0; fi
     if [ "$(printf '%s' "$_gatygo_r" | jq -r .ip)" != "$2" ]; then echo '{"api":1,"error":"forbidden"}'; return 0; fi
     printf '%s' "$_gatygo_r" | jq -c '{api: 1, state} + (if .state == "approved" then {key} else {} end)'
@@ -257,7 +265,11 @@ _gatygo_apps_poll() {
 gatygo_apps_api() {
     _gatygo_body=$(head -c 16385)
     _gatygo_who=$(_gatygo_apps_who "$1") || { echo '{"api":1,"error":"forbidden"}'; return 0; }
-    [ "$(printf '%s' "$_gatygo_body" | wc -c)" -le 16384 ] && _gatygo_op=$(printf '%s' "$_gatygo_body" | jq -r 'if type == "object" then (.op // "") else error end' 2>/dev/null) \
+    # exactly one JSON object, and from here on that object as jq writes it: a second value in the
+    # body would pass `jq -e`, which looks at the last one only
+    [ "$(printf '%s' "$_gatygo_body" | wc -c)" -le 16384 ] \
+        && _gatygo_body=$(printf '%s' "$_gatygo_body" | jq -cs 'if length == 1 and (.[0] | type) == "object" then .[0] else error end' 2>/dev/null) \
+        && _gatygo_op=$(printf '%s' "$_gatygo_body" | jq -r '.op // ""') \
         || { echo '{"api":1,"error":"bad_request"}'; return 0; }
     case $_gatygo_op in
         hello) _gatygo_check='true' ;;

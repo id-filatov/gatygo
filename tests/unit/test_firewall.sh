@@ -141,20 +141,27 @@ gatygo_dns_restore
 #     no table made where there is none (the VPN stopped)
 : > "$UCI_STUB_FILE"; uci set gatygo.main=gatygo
 gatygo_load_config
-_tbl=''   # the prerouting chain as nft lists it; empty: no table
+# the table in place: its prerouting chain as nft lists it in $tmp/table (none: no table)
+export GATYGO_PROCD_LOCK="$tmp/procd_gatygo.lock"
 nft() {
     case "$*" in
-        'list table inet gatygo') [ -n "$_tbl" ] ;;
-        'list chain inet gatygo prerouting') [ -n "$_tbl" ] && printf '%s\n' "$_tbl" ;;
+        'list table inet gatygo') [ -s "$tmp/table" ] ;;
+        'list chain inet gatygo prerouting') [ -s "$tmp/table" ] && cat "$tmp/table" ;;
         '-f -') cat > "$tmp/loaded" ;;
     esac
 }
-_reset; gatygo_fw_refresh
+rm -f "$tmp/table"; _reset; gatygo_fw_refresh
 assert_exit 1 "no table: none is made" test -e "$tmp/loaded"
-_tbl='		meta l4proto { tcp, udp } th dport 53 return'; _reset; gatygo_fw_refresh
+printf '\t\tmeta l4proto { tcp, udp } th dport 53 return\n' > "$tmp/table"; _reset; gatygo_fw_refresh
 assert_eq "0 1" "$(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded") $(grep -c 'tproxy ip to' "$tmp/loaded")" "a running VPN: the ruleset again, open"
-_tbl='		meta l4proto { tcp, udp } th dport 53 counter packets 4 bytes 240 jump conn_refuse'; _reset; gatygo_fw_refresh
+printf '\t\tmeta l4proto { tcp, udp } th dport 53 counter packets 4 bytes 240 jump conn_refuse\n' > "$tmp/table"; _reset; gatygo_fw_refresh
 assert_eq "1" "$(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded")" "a closed table stays closed"
+# a Stop under way holds procd's lock and removes the table: the refresh waits for it and then
+# makes no table for a VPN that is off
+printf '\t\tmeta l4proto { tcp, udp } th dport 53 return\n' > "$tmp/table"; _reset
+( flock 9; sleep 2; rm -f "$tmp/table" ) 9>"$GATYGO_PROCD_LOCK" &
+sleep 1; gatygo_fw_refresh; wait
+assert_exit 1 "a Stop under way: the refresh waits for it and makes no table" test -e "$tmp/loaded"
 rm -rf "$tmp"
 
 report
