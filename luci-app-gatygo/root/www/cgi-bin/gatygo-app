@@ -1,9 +1,15 @@
 #!/bin/sh
 # The gatygo app's way in (lib/apps.sh, `gatygo app-api`): a JSON POST of at most 16 KiB from a
 # device of the home network; the answer is JSON. uhttpd gives the device's address (REMOTE_ADDR):
-# the router does not take the app's word for who it is.
+# the router does not take the app's word for who it is. Content-Type must be application/json: a
+# web page open in a browser at home can POST a form here (text/plain needs no preflight), JSON it
+# cannot without one, which uhttpd does not answer.
 GATYGO=${GATYGO_BIN:-/usr/bin/gatygo}
 printf 'Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n'
+case ${CONTENT_TYPE:-} in
+	application/json | 'application/json;'*) ;;
+	*) echo '{"api":1,"error":"bad_request"}'; exit 0 ;;
+esac
 case ${REQUEST_METHOD:-}:${CONTENT_LENGTH:-} in
 	POST: | POST:*[!0-9]*) ;;
 	POST:*) [ "$CONTENT_LENGTH" -le 16384 ] && { head -c "$CONTENT_LENGTH" | REMOTE_ADDR=${REMOTE_ADDR:-} "$GATYGO" app-api; exit 0; } ;;

@@ -407,7 +407,7 @@ EOF
     nft add rule inet gyprobe p oifname eth1 ip dscp 5 counter
     ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; ip netns exec c2 ping -c1 -W2 192.168.1.1 >/dev/null; true'
 # appc NS JSON — the command that sends the app's request JSON from netns NS
-appc() { echo "ip netns exec $1 curl -s -m 8 --data-binary '$2' http://192.168.1.1/cgi-bin/gatygo-app"; }
+appc() { echo "ip netns exec $1 curl -s -m 8 -H 'Content-Type: application/json' --data-binary '$2' http://192.168.1.1/cgi-bin/gatygo-app"; }
 expect "app: hello from the home network" "1 true 5" "$(appc c1 '{"op":"hello"}') | jsonfilter -e @.api -e @.running -e @.dscp | tr '\n' ' ' | sed 's/ \$//'"
 REQ=$(vm "$(appc c1 '{"op":"request","name":"e2e box","platform":"android"}') | jsonfilter -e @.request")
 check "app: the request waits on the page ($REQ)" "gatygo apps | jq -e '.requests[] | select(.id == \"$REQ\" and .ip == \"192.168.1.50\")' >/dev/null"

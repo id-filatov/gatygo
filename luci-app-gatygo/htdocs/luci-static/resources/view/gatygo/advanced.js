@@ -1222,19 +1222,27 @@ return view.extend({
 	paintApps: function() {
 		var self = this, a = this.apps, shown = this.appsShown();
 		if (!this.appsBox) return;
+		// a failed write is said; a request or device gone meanwhile (another tab) just leaves the list
 		var press = function(call, id) {
 			return ui.createHandlerFn(self, function() {
-				return call(id).then(function() { return self.refreshApps(); });
+				return call(id).then(function(r) {
+					if (r && r.error && r.error != 'not_found')
+						ui.addNotification(null, E('p', {}, [ _('The router could not save the change. Try again.') ]), 'error');
+				}, function(e) {
+					ui.addNotification(null, E('p', {}, [ _('The router did not answer: %s').format((e && e.message) || e) ]), 'error');
+				}).then(function() { return self.refreshApps(); });
 			});
 		};
+		// an account that may only read sees the buttons, as the save bar's, but cannot press them
+		var ro = this.appsReadonly ? true : null;
 		dom.content(this.appReqs, a.requests.map(function(r) {
 			return E('div', { 'class': 'gg-req' }, [
 				E('div', { 'class': 'gg-req-t' }, [
 					E('span', { 'class': 'gg-dev-n' }, [ _('%s asks for access for its programs').format(r.name) ]),
 					E('span', { 'class': 'gg-dev-sub' }, [ [ r.ip, r.mac, fmtAgo(Math.floor(Date.now() / 1000) - (+r.age || 0)) ].filter(Boolean).join(' · ') ])
 				]),
-				E('button', { 'class': 'cbi-button cbi-button-action important', 'click': press(callAppsAllow, r.id) }, _('Allow')),
-				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': press(callAppsReject, r.id) }, _('Reject'))
+				E('button', { 'class': 'cbi-button cbi-button-action important', 'disabled': ro, 'click': press(callAppsAllow, r.id) }, _('Allow')),
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'disabled': ro, 'click': press(callAppsReject, r.id) }, _('Reject'))
 			]);
 		}));
 		this.grpWhole.hidden = this.appsBox.hidden = !shown;
@@ -1247,7 +1255,7 @@ return view.extend({
 					apps.length ? E('span', { 'class': 'gg-app-p' }, [ _('Direct: %s').format(apps.join(', ')) ]) : ''
 				]),
 				E('span', { 'class': 'gg-now' }, [ E('span', { 'class': 'gg-now-dot' + (d.online ? ' on' : '') }), d.online ? _('online') : _('offline') ]),
-				E('button', { 'class': 'cbi-button cbi-button-remove', 'click': press(callAppsForget, d.id) }, _('Forget'))
+				E('button', { 'class': 'cbi-button cbi-button-remove', 'disabled': ro, 'click': press(callAppsForget, d.id) }, _('Forget'))
 			]);
 		}));
 		dom.content(this.panes.devices.querySelector('.gg-meta'), shown
@@ -1364,6 +1372,7 @@ return view.extend({
 				if (k != 'log') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
 					: k == 'devices' ? _('Changes start working once saved.') : hint, ro));
 			});
+			self.appsReadonly = ro;
 			self.paintApps();
 			poll.add(L.bind(self.refreshApps, self), 10);
 			var saved = null;

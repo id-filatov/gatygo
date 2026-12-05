@@ -433,6 +433,10 @@ msgstr[1] "%d запроса"
 msgstr[2] "%d запросов"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The router could not save the change. Try again."
+msgstr "Роутер не смог сохранить изменение. Попробуйте ещё раз."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "%s asks for access for its programs"
 msgstr "%s просит доступ для программ"
 

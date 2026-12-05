@@ -42,6 +42,14 @@ for who in 10.0.2.2 192.168.1.118 192.168.1.99 fd00::5 ''; do
     assert_eq "forbidden" "$(api "$who" '{"op":"hello"}' | jq -r .error)" "not a device of the home network: '$who'"
 done
 
+# hello and poll ask only the neighbour table; the list of the network's devices (for a MAC that
+# stands for several) is for request and report
+gatygo_devices_json() { echo x >> "$tmp/dj"; echo '{"devices":[]}'; }
+: > "$tmp/dj"
+api $TV '{"op":"hello"}' >/dev/null; api $TV '{"op":"poll","request":"0123456789abcdef"}' >/dev/null
+assert_eq "0" "$(_n "$tmp/dj")" "hello and poll do not list the network's devices"
+. "$GATYGO_LIB/devices.sh"
+
 # --- a request: the name and platform from the app, the address and MAC from the router
 R=$(api $TV '{"op":"request","name":"Mi Box S","platform":"android"}' | jq -r .request)
 assert_eq "16" "${#R}" "a request gets an id"
@@ -67,13 +75,19 @@ assert_eq "mac $TVMAC" "$(gatygo_apps_direct)" "its marked packets go direct, by
 # --- reports: the programs it sends direct, that it is online, my rules for it
 _rep() { api "$1" '{"op":"report","key":"'$K'","apps":'"$2"'}'; }
 assert_eq '{"state":"ok","dscp":5,"running":true}' "$(_rep $TV '["qBittorrent","Counter-Strike 2"]' | jq -c '{state, dscp, running}')" "report"
-assert_eq '{"apps":["qBittorrent","Counter-Strike 2"],"online":true,"ip":"192.168.1.60","mac":"00:1b:21:aa:01:60","name":"Box 2"}' \
-    "$(gatygo_apps_json | jq -c '.devices[0] | {apps, online, ip, mac, name}')" "the page sees its programs"
+assert_eq '{"apps":["Counter-Strike 2","qBittorrent"],"online":true,"ip":"192.168.1.60","mac":"00:1b:21:aa:01:60","name":"Box 2"}' \
+    "$(gatygo_apps_json | jq -c '.devices[0] | {apps, online, ip, mac, name}')" "the page sees its programs (sorted)"
 : > "$tmp/commits"
 _rep $TV '["qBittorrent","Counter-Strike 2"]' >/dev/null
 assert_eq "0" "$(_n "$tmp/commits")" "the same programs: nothing written to the flash"
+_rep $TV '["Counter-Strike 2","qBittorrent","qBittorrent"]' >/dev/null
+assert_eq "0" "$(_n "$tmp/commits")" "the same programs in another order, one twice: nothing written"
+assert_eq '["Counter-Strike 2","qBittorrent"]' "$(gatygo_apps_json | jq -c '.devices[0].apps')" "kept sorted, once each"
 _rep $TV '["qBittorrent"]' >/dev/null
-assert_eq "1" "$(_n "$tmp/commits")" "other programs: written"
+assert_eq "0" "$(_n "$tmp/commits")" "other programs within a minute of the last write: not yet (the flash)"
+_wrote=$(ls "$GATYGO_RUN"/apps/wrote.* | head -n 1); echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
+_rep $TV '["qBittorrent"]' >/dev/null
+assert_eq "1" "$(_n "$tmp/commits")" "a minute later: written"
 # no report for 15 minutes: offline
 _seen=$(ls "$GATYGO_RUN"/apps/seen.* | head -n 1); read -r _t _a < "$_seen"; echo "$((_t - 901)) $_a" > "$_seen"
 assert_eq "false" "$(gatygo_apps_json | jq -r '.devices[0].online')" "no report for 15 minutes: offline"
@@ -94,6 +108,11 @@ assert_eq "mac $TVMAC 1" "$(gatygo_apps_direct) $(_n "$tmp/loads")" "its marked 
 uci set 'gatygo.@block[0]=block'; uci set 'gatygo.@block[0].domain=blocked.example'
 uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].ip=203.0.113.0/24'; uci set 'gatygo.@rule[0].to=proxy'
 uci set 'gatygo.@rule[1]=rule'; uci set 'gatygo.@rule[1].domain=direct.example'; uci set 'gatygo.@rule[1].to=direct'
+# the rules are made after the lock is let go: many rules must not keep the buttons waiting
+gatygo_rules_json() { [ -d "$GATYGO_RUN/apps.lock" ] && echo held >> "$tmp/rl"; echo '[]'; }
+: > "$tmp/rl"; _rep 192.168.1.61 '[]' >/dev/null
+assert_eq "0" "$(_n "$tmp/rl")" "the rules for the app are made outside the lock"
+. "$GATYGO_LIB/rules.sh"
 H=$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)
 assert_eq '{"block":["blocked.example"],"vpn":["203.0.113.0/24"]}' "$(_rep 192.168.1.61 '[]' | jq -c .rules)" "the rules for the app"
 assert_eq "false" "$(api 192.168.1.61 '{"op":"report","key":"'$K'","apps":[],"rules_hash":"'$H'"}' | jq 'has("rules")')" "unchanged rules are not sent again"
@@ -143,6 +162,9 @@ _bad bad_request '{"op":"request","name":"","platform":"android"}' "an empty nam
 _bad bad_request '{"op":"request","name":"x","platform":"linux"}' "an unknown platform"
 _bad bad_request "$(printf '{"op":"request","name":"\377\376","platform":"android"}')" "bytes that are not UTF-8"
 _bad bad_request '{"op":"request","name":["x"],"platform":"android"}' "a name that is not a string"
+for c in 0085 009b 061c 200e 200f 202a 202e 2066 2069; do
+    _bad bad_request '{"op":"request","name":"Mi\u'$c'Box","platform":"android"}' "a name with U+$c (a control or text-direction character)"
+done
 _bad bad_request '{"op":"report","key":"'$K2'","apps":"qBittorrent"}' "programs not as a list"
 _bad bad_request '{"op":"report","key":"'$K2'","apps":'"$(jq -nc '[range(51) | "p\(.)"]')"'}' "51 programs"
 _bad bad_request '{"op":"report","key":"'$K2'","apps":["'"$(printf '%061d' 0)"'"]}' "a program name of 61 characters"
@@ -158,6 +180,7 @@ _bad bad_request '{"op":"request","name":"a\nb","platform":"linux"} {"op":null,"
 _bad bad_request '{"op":"request","name":"ok","platform":"android"} {"op":"request","name":"ok2","platform":"android"}' "two good requests in one body"
 _bad bad_request '{"op":"report","key":"","apps":["\u0001"]} {"op":null,"key":"'$K2'","apps":[]}' "two values, the first a bad report"
 assert_eq "$_before" "$(command uci show gatygo_apps; ls "$GATYGO_RUN/apps")" "none of them wrote anything"
+assert_exit 1 "the log holds none of what they sent" grep -q -e 'evil' -e 'touch ' -e 'a\\nb' "$SYSLOG_STUB_FILE"
 # a name is data: kept as it came, never run
 R6=$(api 192.168.1.71 '{"op":"request","name":"$(touch '"$tmp"'/ran)'"'"';\"","platform":"macos"}' | jq -r .request)
 assert_eq "\$(touch $tmp/ran)';\"" "$(gatygo_apps_json | jq -r '.requests[] | select(.id == "'$R6'") | .name')" "a name is kept as it came"
@@ -185,6 +208,22 @@ _req="$GATYGO_RUN/apps/req.$R8"; jq -c '.time -= 590' "$_req" > "$_req.t" && mv 
 gatygo_apps_allow "$R8" >/dev/null
 jq -c '.time -= 20' "$_req" > "$_req.t" && mv "$_req.t" "$_req"
 assert_eq "approved" "$(api 192.168.1.140 '{"op":"poll","request":"'$R8'"}' | jq -r .state)" "allowed late: the key still waits for the app"
+
+# --- a device whose MAC comes to stand for several (a repeater put in front of it), and back: the
+#     report moves it to its address and back to its MAC
+echo "192.168.1.90     0x1         0x2         00:44:55:66:77:88     *        br-lan" >> "$tmp/sr/proc/net/arp"
+R9=$(api 192.168.1.90 '{"op":"request","name":"pc","platform":"windows"}' | jq -r .request)
+gatygo_apps_allow "$R9" >/dev/null
+K9=$(api 192.168.1.90 '{"op":"poll","request":"'$R9'"}' | jq -r .key)
+api 192.168.1.90 '{"op":"report","key":"'$K9'","apps":[]}' >/dev/null
+assert_eq "1 0" "$(gatygo_apps_direct | grep -c '^mac 00:44:55:66:77:88$') $(gatygo_apps_direct | grep -c '^ip 192.168.1.90$')" "by its MAC first"
+echo "192.168.1.91     0x1         0x2         00:44:55:66:77:88     *        br-lan" >> "$tmp/sr/proc/net/arp"
+echo "1796300000 00:aa:00:00:00:91 192.168.1.91 behind-repeater *" >> "$tmp/sr/tmp/dhcp.leases"
+api 192.168.1.90 '{"op":"report","key":"'$K9'","apps":[]}' >/dev/null
+assert_eq "0 1" "$(gatygo_apps_direct | grep -c '^mac 00:44:55:66:77:88$') $(gatygo_apps_direct | grep -c '^ip 192.168.1.90$')" "its MAC now shared: by its address"
+sed -i '/192\.168\.1\.91/d' "$tmp/sr/proc/net/arp" "$tmp/sr/tmp/dhcp.leases"
+api 192.168.1.90 '{"op":"report","key":"'$K9'","apps":[]}' >/dev/null
+assert_eq "1 0" "$(gatygo_apps_direct | grep -c '^mac 00:44:55:66:77:88$') $(gatygo_apps_direct | grep -c '^ip 192.168.1.90$')" "its own MAC again: by its MAC"
 
 # --- the command line: the CGI's call and the page's
 assert_eq "1" "$(printf '{"op":"hello"}' | REMOTE_ADDR=192.168.1.80 sh "$CLI" app-api | jq -r .api)" "gatygo app-api"

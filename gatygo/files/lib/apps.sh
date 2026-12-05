@@ -53,16 +53,20 @@ gatygo_apps_direct() {
 # _gatygo_apps_rand N — N lowercase hex digits from the kernel's random source
 _gatygo_apps_rand() { head -c 32 /dev/urandom | sha256sum | cut -c1-"$1"; }
 
-# _gatygo_apps_who IP — print "<mac> <shared>" of the device of the home network at IP (IPv4, a
-# complete or permanent neighbour entry on a LAN interface; shared 1: its MAC stands for several
-# devices, devices.sh), exit 1 for anything else
+# _gatygo_apps_who IP — print the MAC of the device of the home network at IP (IPv4, a complete or
+# permanent neighbour entry on a LAN interface), exit 1 for anything else
 _gatygo_apps_who() {
     case $1 in '' | *[!0-9.]*) return 1 ;; esac
     _gatygo_m=$(awk -v ip="$1" -v ifs=" $GATYGO_LAN_IFACES " 'NR > 1 && $1 == ip && ($3 == "0x2" || $3 == "0x6") && index(ifs, " " $6 " ") { print tolower($4); exit }' \
         "$GATYGO_SYSROOT/proc/net/arp" 2>/dev/null)
-    _gatygo_m=$(gatygo_device_mac_norm "$_gatygo_m") || return 1
-    _gatygo_sh=$(gatygo_devices_json | jq -r --arg m "$_gatygo_m" 'if any(.devices[]; .mac == $m and .shared) then 1 else 0 end')
-    printf '%s %s\n' "$_gatygo_m" "${_gatygo_sh:-0}"
+    gatygo_device_mac_norm "$_gatygo_m"
+}
+
+# _gatygo_apps_shared MAC — print 1 when MAC stands for several devices (a repeater putting its own
+# MAC on the devices behind it, devices.sh), else 0; the whole list of the network's devices, so
+# only for a request or a report
+_gatygo_apps_shared() {
+    gatygo_devices_json | jq -r --arg m "$1" 'if any(.devices[]; .mac == $m and .shared) then 1 else 0 end'
 }
 
 # _gatygo_apps_locked CMD... — run CMD under the apps lock (requests and settings change together)
@@ -184,10 +188,12 @@ gatygo_apps_allow() { _gatygo_apps_button _gatygo_apps_allow "$1" && gatygo_fw_r
 gatygo_apps_reject() { _gatygo_apps_button _gatygo_apps_reject "$1"; }
 gatygo_apps_forget() { _gatygo_apps_button _gatygo_apps_forget "$1" && gatygo_fw_refresh; }
 
-# jq: a string of 1..$max characters, none of them a control character, and nothing that was not
-# UTF-8 (jq reads such bytes as U+FFFD)
+# jq: a string of 1..$max characters, none of them a control character (C0, DEL, C1), a character
+# that turns the text's direction (a name made to read as another), or what was not UTF-8 (jq reads
+# such bytes as U+FFFD)
 GATYGO_APPS_JQ_STR='def okstr($max): type == "string" and length >= 1 and length <= $max
-    and (explode | all(. >= 32 and . != 127 and . != 65533));'
+    and (explode | all(. >= 32 and (. < 127 or . > 159) and . != 1564 and . != 8206 and . != 8207
+        and (. < 8234 or . > 8238) and (. < 8294 or . > 8297) and . != 65533));'
 
 # _gatygo_apps_rules — my rules for the app: {block: [...], vpn: [...]}, domains and addresses
 _gatygo_apps_rules() {
@@ -196,7 +202,9 @@ _gatygo_apps_rules() {
 }
 
 # _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs and
-# address noted; prints the answer
+# address noted; prints forgotten (no such key), refresh (its MAC or address changed: the ruleset
+# to load again) or ok. The programs come sorted, once each; a change of them alone is written at
+# most once a minute (the flash), the report after that writes it.
 _gatygo_apps_report() {
     _gatygo_h=$(printf '%s' "$1" | jq -r .key | tr -d '\n' | sha256sum | cut -d' ' -f1)
     _gatygo_id=''
@@ -204,13 +212,16 @@ _gatygo_apps_report() {
         [ "$(uci -q get "gatygo_apps.$_gatygo_s.key" 2>/dev/null)" = "$_gatygo_h" ] && { _gatygo_id=$_gatygo_s; break; }
     done
     if [ -z "$_gatygo_id" ]; then
-        echo '{"api":1,"state":"forgotten"}'
+        echo forgotten
         return 0
     fi
-    _gatygo_ch=0 _gatygo_fw=0
-    _gatygo_apps=$(printf '%s' "$1" | jq -c .apps)
+    _gatygo_ch=0 _gatygo_fw=0 _gatygo_now=$(date +%s)
+    _gatygo_apps=$(printf '%s' "$1" | jq -c '.apps | unique')
+    _gatygo_wrote=$(cat "$GATYGO_RUN/apps/wrote.$_gatygo_id" 2>/dev/null)
     if [ "$(uci -q get "gatygo_apps.$_gatygo_id.apps" 2>/dev/null)" != "$_gatygo_apps" ]; then
-        uci set "gatygo_apps.$_gatygo_id.apps=$_gatygo_apps"; _gatygo_ch=1
+        _gatygo_newapps=1
+    else
+        _gatygo_newapps=0
     fi
     if [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" != "$3" ]; then
         uci set "gatygo_apps.$_gatygo_id.mac=$3"; _gatygo_ch=1 _gatygo_fw=1
@@ -221,9 +232,21 @@ _gatygo_apps_report() {
     elif [ "$4" != 1 ] && [ -n "$_gatygo_was" ]; then
         uci -q delete "gatygo_apps.$_gatygo_id.ip"; _gatygo_ch=1 _gatygo_fw=1
     fi
-    [ "$_gatygo_ch" = 0 ] || _gatygo_apps_save || return 1
-    echo "$(date +%s) $2" > "$GATYGO_RUN/apps/seen.$_gatygo_id"
-    [ "$_gatygo_fw" = 0 ] || gatygo_fw_refresh
+    # the programs with the address that changed, or when the last write is a minute old
+    if [ "$_gatygo_newapps" = 1 ] && { [ "$_gatygo_ch" = 1 ] || [ $((_gatygo_now - ${_gatygo_wrote:-0})) -ge 60 ]; }; then
+        uci set "gatygo_apps.$_gatygo_id.apps=$_gatygo_apps"; _gatygo_ch=1
+    fi
+    if [ "$_gatygo_ch" = 1 ]; then
+        _gatygo_apps_save || return 1
+        echo "$_gatygo_now" > "$GATYGO_RUN/apps/wrote.$_gatygo_id"
+    fi
+    echo "$_gatygo_now $2" > "$GATYGO_RUN/apps/seen.$_gatygo_id"
+    [ "$_gatygo_fw" = 0 ] && echo ok || echo refresh
+}
+
+# _gatygo_apps_report_answer BODY — the answer to a report of a device the router knows, made after
+# the lock is let go (my rules may be many)
+_gatygo_apps_report_answer() {
     _gatygo_rules=$(_gatygo_apps_rules)
     _gatygo_rh=$(printf '%s' "$_gatygo_rules" | sha256sum | cut -d' ' -f1)
     jq -nc --argjson dscp "$GATYGO_APP_DSCP" --argjson running "$(_gatygo_apps_running)" --argjson rules "$_gatygo_rules" \
@@ -264,7 +287,7 @@ _gatygo_apps_poll() {
 # router sees now (IPv4) is answered.
 gatygo_apps_api() {
     _gatygo_body=$(head -c 16385)
-    _gatygo_who=$(_gatygo_apps_who "$1") || { echo '{"api":1,"error":"forbidden"}'; return 0; }
+    _gatygo_mac=$(_gatygo_apps_who "$1") || { echo '{"api":1,"error":"forbidden"}'; return 0; }
     # exactly one JSON object, and from here on that object as jq writes it: a second value in the
     # body would pass `jq -e`, which looks at the last one only
     [ "$(printf '%s' "$_gatygo_body" | wc -c)" -le 16384 ] \
@@ -282,12 +305,21 @@ gatygo_apps_api() {
     esac
     printf '%s' "$_gatygo_body" | jq -e "$GATYGO_APPS_JQ_STR $_gatygo_check" >/dev/null 2>&1 || { echo '{"api":1,"error":"bad_request"}'; return 0; }
     mkdir -p "$GATYGO_RUN/apps"
-    set -- "$_gatygo_body" "$1" $_gatygo_who
+    _gatygo_sh=0
+    case $_gatygo_op in request | report) _gatygo_sh=$(_gatygo_apps_shared "$_gatygo_mac") ;; esac
+    set -- "$_gatygo_body" "$1" "$_gatygo_mac" "${_gatygo_sh:-0}"
     case $_gatygo_op in
         hello) jq -nc --arg v "$GATYGO_VERSION" --argjson dscp "$GATYGO_APP_DSCP" --argjson running "$(_gatygo_apps_running)" \
             '{api: 1, gatygo: $v, running: $running, dscp: $dscp}' ;;
         request) _gatygo_apps_locked _gatygo_apps_request "$@" || echo '{"api":1,"error":"busy"}' ;;
         poll) _gatygo_apps_locked _gatygo_apps_poll "$@" || echo '{"api":1,"error":"busy"}' ;;
-        report) _gatygo_apps_locked _gatygo_apps_report "$@" || echo '{"api":1,"error":"busy"}' ;;
+        report)
+            _gatygo_st=$(_gatygo_apps_locked _gatygo_apps_report "$@") || { echo '{"api":1,"error":"busy"}'; return 0; }
+            case $_gatygo_st in
+                forgotten) echo '{"api":1,"state":"forgotten"}'; return 0 ;;
+                refresh) gatygo_fw_refresh >/dev/null ;;
+            esac
+            _gatygo_apps_report_answer "$1"
+            ;;
     esac
 }

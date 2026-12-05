@@ -88,7 +88,7 @@ assert_exit 0 "ACL: apps is a read method" jq -e '.["luci-app-gatygo"].read.ubus
 # --- the CGI the gatygo app talks to: a JSON POST of at most 16 KiB, passed to gatygo app-api with
 #     the device's address; anything else answered without reaching gatygo
 CGI=/src/luci-app-gatygo/root/www/cgi-bin/gatygo-app
-cgi() { printf '%s' "$3" | REQUEST_METHOD=$1 CONTENT_LENGTH=$2 REMOTE_ADDR=192.168.1.60 sh "$CGI"; }
+cgi() { printf '%s' "$3" | REQUEST_METHOD=$1 CONTENT_LENGTH=$2 CONTENT_TYPE=${4-application/json} REMOTE_ADDR=192.168.1.60 sh "$CGI"; }
 : > "$GATYGO_CLI_LOG"
 _out=$(cgi POST 15 '{"op":"hello"}')
 assert_eq "Content-Type: application/json" "$(printf '%s\n' "$_out" | head -n 1 | tr -d '\r')" "the answer is JSON"
@@ -96,7 +96,11 @@ assert_eq '{"api":1,"from":"192.168.1.60"}' "$(printf '%s\n' "$_out" | tail -n 1
 assert_eq "bad_request" "$(cgi GET 0 '' | tail -n 1 | jq -r .error)" "GET is no request"
 assert_eq "bad_request" "$(cgi POST 16385 '{}' | tail -n 1 | jq -r .error)" "over 16 KiB"
 assert_eq "bad_request" "$(cgi POST abc '{}' | tail -n 1 | jq -r .error)" "a length that is not a number"
+# a web page in a browser at home may POST here as a form (text/plain, no preflight): JSON only
+assert_eq "bad_request" "$(cgi POST 15 '{"op":"hello"}' text/plain | tail -n 1 | jq -r .error)" "text/plain, as a web page's form sends"
+assert_eq "bad_request" "$(cgi POST 15 '{"op":"hello"}' '' | tail -n 1 | jq -r .error)" "no type at all"
 assert_eq "1" "$(grep -c '^app-api$' "$GATYGO_CLI_LOG")" "only the good one reached gatygo"
+assert_eq '{"api":1,"from":"192.168.1.60"}' "$(cgi POST 15 '{"op":"hello"}' 'application/json; charset=utf-8' | tail -n 1)" "JSON with a charset is JSON"
 
 assert_eq "unknown method" "$(call bogus | jq -r .error)" "unknown method"
 
