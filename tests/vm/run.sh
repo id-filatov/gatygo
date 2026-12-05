@@ -484,7 +484,13 @@ expect "app DNS: the marked queries left for the WAN without the mark" "0" "nft 
 vm 'ip -6 addr add fd00:aaaa::1/64 dev br-lan nodad; ip netns exec c1 ip -6 addr add fd00:aaaa::50/64 dev veth-c1p nodad; sleep 2'
 check "app DNS: c1's marked query over IPv6 to the router is refused at once" \
     't0=$(date +%s); ip netns exec c1 /tmp/tmo 5 nslookup example.com fd00:aaaa::1 >/dev/null 2>&1 && exit 1; [ $(($(date +%s) - t0)) -lt 3 ]'
-vm 'ip -6 addr del fd00:aaaa::1/64 dev br-lan; ip netns exec c1 ip -6 addr del fd00:aaaa::50/64 dev veth-c1p; true'
+# to another resolver over IPv6 (through the router: a route of c1's own), not taken either
+vm 'ip netns exec c1 ip -6 route add 2001:db8:ffff::/48 via fd00:aaaa::1'
+R2=$(counter dns_redirect 'redirect to')
+vm 'ip netns exec c1 /tmp/tmo 5 nslookup example.com 2001:db8:ffff::53 >/dev/null 2>&1; true'
+R3=$(counter dns_redirect 'redirect to')
+[ "$R3" = "$R2" ] && ok "app DNS: c1's marked query over IPv6 to another resolver is not taken" || bad "app DNS: c1's marked query over IPv6 to another resolver is not taken ($R2 -> $R3)"
+vm 'ip netns exec c1 ip -6 route del 2001:db8:ffff::/48; ip -6 addr del fd00:aaaa::1/64 dev br-lan; ip netns exec c1 ip -6 addr del fd00:aaaa::50/64 dev veth-c1p; true'
 # a direct resolver at home (here dnsmasq in c2), with only the app's devices to send to it
 vm "ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
         --address=/hairpin.test/192.0.2.99 -C /dev/null --pid-file=/tmp/c2dns.pid
