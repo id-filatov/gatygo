@@ -32,6 +32,11 @@
 # itself (a Pi-hole) would answer the device straight, from an address it never asked: such a
 # query is masqueraded, its answer comes back through the router. A device by its address is
 # matched over IPv4 only. Without devices the ruleset is as before.
+#
+# A connection that came from outside to a device at home (a port forward, UPnP) is the WAN's: the
+# device's answers cannot go through the tunnel (xray would reset them), so they leave prerouting
+# before everything above, whatever the VPN does. Over IPv6 (no NAT there) they pass the IPv6
+# block. The peer already knows the WAN's address: it came to it.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
@@ -98,6 +103,7 @@ ${_gatygo_sets}	chain prerouting {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname != @lan_ifaces return
 		meta mark $GATYGO_MARK return
+		ct direction reply ct status dnat counter return
 ${_gatygo_pre}${_gatygo_dns53}		fib daddr type local return
 		ip daddr @reserved4 return
 		meta l4proto { tcp, udp } th dport 53 return
@@ -123,6 +129,7 @@ RULES
         cat <<RULES
 	chain forward6 {
 		type filter hook forward priority filter - 1; policy accept;
+		iifname @lan_ifaces ct direction reply counter return
 ${_gatygo_f6}		iifname @lan_ifaces ip6 daddr != { $_gatygo_res6 } counter drop
 	}
 RULES

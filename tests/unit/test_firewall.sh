@@ -9,6 +9,16 @@ assert_eq "$(cat "$FIXTURES/nft-default.txt")" "$(gatygo_nft_ruleset)" "default 
 # the VPN waits for its geo files with on_crash=block: no DNS for the home network either (the
 # router's own lookups do not pass prerouting)
 assert_eq "$(cat "$FIXTURES/nft-closed.txt")" "$(gatygo_nft_ruleset closed)" "closed: DNS from the home network refused too"
+# a device's answer on a connection that came from outside (a port forward, UPnP) cannot go through
+# the tunnel: it leaves prerouting before tproxy, the caps and the closed DNS, and passes the IPv6
+# block
+_closed=$(gatygo_nft_ruleset closed)
+_reply=$(printf '%s\n' "$_closed" | grep -n 'ct direction reply ct status dnat counter return' | cut -d: -f1)
+_refuse=$(printf '%s\n' "$_closed" | grep -n 'th dport 53 counter jump conn_refuse' | cut -d: -f1)
+assert_exit 0 "closed: an answer on a forwarded port goes out before anything else ($_reply < $_refuse)" \
+    test "${_reply:-99}" -lt "${_refuse:-0}"
+assert_eq "1" "$(gatygo_nft_ruleset | sed -n '/chain forward6/,/^	}/p' | grep -c 'iifname @lan_ifaces ct direction reply counter return')" \
+    "an answer over IPv6 passes the IPv6 block"
 
 uci set gatygo.main.lan_ifaces="br-lan eth2"
 uci set gatygo.main.mark=0x10
