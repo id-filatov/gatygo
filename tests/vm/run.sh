@@ -517,6 +517,9 @@ check "forget again is a no-op" 'gatygo forget'
 # connect again, then delete while it runs
 check "connect again" 'gatygo connect http://10.0.2.2:8787/sub && sleep 5'
 expect "running again" "true" 'gatygo status | jq -r .running'
+# the user's own settings, a rule and a device: none of them is the provider's
+vm "uci set gatygo.main.loglevel=info; uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=example.org; uci set gatygo.@rule[-1].to=direct
+    uci add gatygo device >/dev/null; uci set gatygo.@device[-1].mac=$MAC1; uci commit gatygo"
 check "forget on a running VPN" 'gatygo forget'
 check "state and run dir empty" 'test -z "$(ls -A /etc/gatygo)" && test -z "$(ls -A /var/run/gatygo)"'
 expect "xray stopped" "false" 'gatygo status | jq -r .running'
@@ -527,11 +530,16 @@ check "LAN client resolves via the router" 'ip netns exec c1 /tmp/tmo 5 nslookup
 check "gatygo's geo files gone" '! test -e /usr/share/xray/geosite.dat && ! test -e /usr/share/xray/geoip.dat'
 check "the xray core stays" 'test -x /usr/lib/gatygo/core/xray'
 check "the boot link stays, as after an install" 'test -e /etc/rc.d/S95gatygo'
-expect "settings are the defaults" "0 - - 12345" 'echo "$(uci -q get gatygo.main.enabled) $(uci -q get gatygo.main.sub_url || echo -) $(uci -q get gatygo.main.profile || echo -) $(uci -q get gatygo.main.tproxy_port)"'
+expect "the link and the country gone, the VPN off, the user's settings kept" "0 - - info" 'echo "$(uci -q get gatygo.main.enabled) $(uci -q get gatygo.main.sub_url || echo -) $(uci -q get gatygo.main.profile || echo -) $(uci -q get gatygo.main.loglevel)"'
+check "the rule and the device stay" "test \"\$(uci -q get gatygo.@rule[0].domain)\" = example.org && test \"\$(uci -q get gatygo.@device[0].mac)\" = $MAC1"
 check "the device ID kept" 'test "$(uci -q get gatygo.main.hwid)" = "$(cat /tmp/hwid.pre)"'
 # and a new link connects at once (section 10 goes on from a running VPN)
 check "connect after a delete" 'gatygo connect http://10.0.2.2:8787/sub && sleep 5'
 expect "running after the reconnect" "true" 'gatygo status | jq -r .running'
+check "after the reconnect the rule works without typing it again" 'gatygo rules | jq -e ".rules | map(select(.domain == \"example.org\")) | length == 1" >/dev/null'
+check "and the device goes direct" "nft list set inet gatygo direct_mac | grep -q '$MAC1'"
+vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.@device[0]; uci set gatygo.main.loglevel=warning; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5
+    i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
 
 echo "== 10. start again, reboot"
 # the cached config needs geo files that are gone (as after a sysupgrade): start gets them first

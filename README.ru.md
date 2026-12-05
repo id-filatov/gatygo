@@ -77,7 +77,7 @@ wget -qO- https://raw.githubusercontent.com/id-filatov/gatygo/main/install.sh | 
 ```
 gatygo start|stop|restart        управление сервисом
 gatygo connect <url>             сохранить ссылку, включить и запустить
-gatygo forget                    удалить подписку и сбросить настройки
+gatygo forget                    удалить подписку; настройки и правила остаются
 gatygo update                    обновить подписку
 gatygo select <profile>          переключить профиль
 gatygo apply [wait]              пересобрать конфиг из сохранённой подписки

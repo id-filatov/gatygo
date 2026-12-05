@@ -43,7 +43,8 @@ define Package/gatygo/install
 	$(INSTALL_BIN) ./files/gatygo.init $(1)/etc/init.d/gatygo
 	$(INSTALL_DATA) ./files/gatygo.hotplug $(1)/etc/hotplug.d/iface/90-gatygo
 	$(INSTALL_CONF) ./files/gatygo.config $(1)/etc/config/gatygo
-	# the same file once more, read by `gatygo forget` to put the settings back
+	# the same file once more: the package defaults, for putting the settings back by hand (the
+	# upgrade e2e, tests/vm/upgrade.sh)
 	$(INSTALL_DATA) ./files/gatygo.config $(1)/usr/lib/gatygo/defaults.config
 	$(INSTALL_DATA) ./files/gatygo.keep $(1)/lib/upgrade/keep.d/gatygo
 endef

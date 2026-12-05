@@ -1,13 +1,12 @@
 #!/bin/sh
-# gatygo forget: drop the subscription and everything it brought, the way a fresh install is.
-# The VPN is stopped first; the xray core (not tied to a subscription) and the device ID (derived
-# from the hardware: a new one would come out the same) stay.
+# gatygo forget: drop the subscription and everything it brought: the link, the chosen country,
+# the files downloaded from the provider. The VPN is stopped first. What is the user's own stays,
+# as it is not the provider's and a new link may follow: the settings, my rules, the devices going
+# direct and the ones allowed for the gatygo app (their own config), the xray core (not tied to a
+# subscription) and the device ID (derived from the hardware: a new one would come out the same).
 # Requires config.sh and service.sh (the update lock).
 
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
-GATYGO_DEFAULTS=${GATYGO_DEFAULTS:-${GATYGO_LIB:-/usr/lib/gatygo}/defaults.config}
-
-. "${GATYGO_LIB:-/usr/lib/gatygo}/rules.sh"
 
 # gatygo_forget — exit 0 done, 2 an update is running (nothing touched), 1 the VPN could not be
 # stopped (nothing erased), 3 the settings could not be written (a full overlay: the link may
@@ -42,16 +41,12 @@ gatygo_forget() {
         case $_gatygo_f in "$GATYGO_RUN"/update.lock | "$GATYGO_RUN"/upgrade.lock | "$GATYGO_RUN"/upgrade.json) continue ;; esac
         rm -rf "$_gatygo_f"
     done
-    # the settings back to the package defaults, the device ID kept
-    _gatygo_hwid=$(uci -q get gatygo.main.hwid 2>/dev/null)
-    uci -q delete gatygo.main
+    # the provider's part of the settings: its link and the country chosen among its own; with
+    # nothing to connect to, the VPN is off
     uci set gatygo.main=gatygo
-    sed -n "s/^[[:space:]]*option \([a-z0-9_]*\) '\(.*\)'\$/\1=\2/p" "$GATYGO_DEFAULTS" | while IFS= read -r _gatygo_o; do
-        uci set "gatygo.main.$_gatygo_o"
-    done
-    [ -n "$_gatygo_hwid" ] && uci set gatygo.main.hwid="$_gatygo_hwid"
-    # the user's rules are settings too
-    gatygo_rules_clear
+    uci -q delete gatygo.main.sub_url
+    uci -q delete gatygo.main.profile
+    uci set gatygo.main.enabled=0
     if ! uci commit gatygo; then
         gatygo_update_unlock
         return 3

@@ -323,7 +323,7 @@ function maskUrl(u) {
 
 // Delete the subscription. A fresh status picks the words: the VPN may have started or stopped
 // since the page opened, and a crashed xray with on_crash=block keeps the LAN closed until the
-// stop. Afterwards the router is as after a fresh install: the main page shows the setup screen.
+// stop. Afterwards the main page shows the setup screen; the settings, rules and devices stay.
 function confirmForget() {
 	var main = L.url('admin/services/gatygo');
 	return callStatus().then(function(st) {

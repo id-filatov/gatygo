@@ -1,12 +1,11 @@
 #!/bin/sh
-# gatygo forget: the subscription and everything it brought go, the settings return to the
-# package defaults, the xray core and the device ID stay.
+# gatygo forget: the subscription and everything it brought go (the link, the chosen country, the
+# files); the user's own settings, rules and devices, the xray core and the device ID stay.
 . "$(dirname "$0")/../lib.sh"
 tmp=$(mktemp -d)
 CLI=/src/gatygo/files/gatygo
 export GATYGO_STATE="$tmp/state" GATYGO_RUN="$tmp/run" GATYGO_ASSETS="$tmp/assets" GATYGO_CORE_DIR="$tmp/core" \
-       GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log" \
-       GATYGO_DEFAULTS=/src/gatygo/files/gatygo.config
+       GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log"
 HWID=0123456789abcdef0123456789abcdef
 
 # what a connected router holds
@@ -27,19 +26,19 @@ _populate() {
     uci set gatygo.main.profile="📍 Bravo"
     uci set gatygo.main.tproxy_port=23456
     uci set gatygo.main.hwid=$HWID
+    uci set gatygo.main.ipv6_block=0
+    uci set gatygo.main.on_crash=direct
+    uci set gatygo.main.update_interval=off
+    uci set gatygo.main.direct_dns=192.0.2.53
+    uci set gatygo.main.conn_per_device=300
     uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=rare.example'; uci set 'gatygo.@rule[0].to=direct'
     uci set 'gatygo.@rule[1]=rule'; uci set 'gatygo.@rule[1].domain=example.org'; uci set 'gatygo.@rule[1].to=proxy'
     uci set 'gatygo.@rule[2]=rule'; uci set 'gatygo.@rule[2].ip=203.0.113.0/24'; uci set 'gatygo.@rule[2].to=direct'
     uci set 'gatygo.@block[0]=block'; uci set 'gatygo.@block[0].domain=other.example'
+    uci set 'gatygo.@device[0]=device'; uci set 'gatygo.@device[0].mac=3c:22:fb:90:11:ae'
+    uci set gatygo_apps.cfg0a1b2c=device; uci set gatygo_apps.cfg0a1b2c.name=Box
     : > "$GATYGO_INIT_LOG"; : > "$SYSLOG_STUB_FILE"
 }
-# the package defaults as `uci show gatygo.main.` prints them
-_defaults() { sed -n "s/^[[:space:]]*option \([a-z0-9_]*\) '\(.*\)'\$/gatygo.main.\1=\2/p" "$GATYGO_DEFAULTS"; }
-# forget reads the defaults with the same pattern: a line it cannot carry (a list, another quoting)
-# would be dropped by both unnoticed, so the shipped file is held to what the pattern reads
-assert_eq "$(grep -c '^[[:space:]]*option ' "$GATYGO_DEFAULTS")" "$(_defaults | wc -l | tr -d ' ')" "every default option is read: single-quoted values only"
-assert_eq "0" "$(grep -c '^[[:space:]]*list ' "$GATYGO_DEFAULTS")" "no list options in the defaults: the reset does not carry lists"
-
 # --- a connected router
 _populate
 assert_exit 0 "forget succeeds" sh "$CLI" forget
@@ -49,11 +48,16 @@ assert_exit 0 "the state dir itself stays (sysupgrade keep list)" test -d "$GATY
 assert_eq "" "$(ls -A "$GATYGO_RUN")" "the run dir is empty, the update lock released too"
 assert_eq "other.dat" "$(ls "$GATYGO_ASSETS")" "gatygo's geo files go, anything else stays"
 assert_exit 0 "the xray core stays" test -s "$GATYGO_CORE_DIR/xray"
-assert_eq "$(_defaults | sed "s/^gatygo.main.hwid=\$/gatygo.main.hwid=$HWID/" | sort)" "$(uci show gatygo.main. | sort)" \
-    "the settings are the package defaults, the device ID kept"
-assert_exit 1 "the user's rules go with the subscription" uci -q get 'gatygo.@rule[0]'
-assert_eq "" "$(uci show gatygo.@rule)" "every one of them"
-assert_exit 1 "block rules go too" uci -q get 'gatygo.@block[0]'
+assert_exit 1 "the link goes" uci -q get gatygo.main.sub_url
+assert_exit 1 "the chosen country goes" uci -q get gatygo.main.profile
+assert_eq "0" "$(uci get gatygo.main.enabled)" "the VPN is off: there is nothing to connect to"
+assert_eq "$HWID 23456 0 direct off 192.0.2.53 300" \
+    "$(for o in hwid tproxy_port ipv6_block on_crash update_interval direct_dns conn_per_device; do uci get gatygo.main.$o; done | tr '\n' ' ' | sed 's/ $//')" \
+    "the user's own settings and the device ID stay"
+assert_eq "3" "$(uci show gatygo.@rule | grep -c '=rule$')" "the user's rules stay: they are not the provider's"
+assert_eq "other.example" "$(uci get 'gatygo.@block[0].domain')" "block rules stay"
+assert_eq "3c:22:fb:90:11:ae" "$(uci get 'gatygo.@device[0].mac')" "the devices going direct stay"
+assert_eq "Box" "$(uci get gatygo_apps.cfg0a1b2c.name)" "the devices allowed for the app stay"
 assert_eq "1" "$(grep -c '\[info\] subscription removed$' "$SYSLOG_STUB_FILE")" "one log line says so"
 assert_exit 1 "the link never reaches the log" grep -q SECRETTOKEN "$SYSLOG_STUB_FILE"
 

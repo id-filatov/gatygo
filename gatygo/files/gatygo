@@ -45,7 +45,7 @@ cmd_connect() {
 }
 
 # Drop the subscription (lib/forget.sh): the VPN stops, everything the subscription brought is
-# erased, the settings return to their defaults. Exit 2: an update is running, try again later.
+# erased; the user's settings, rules and devices stay. Exit 2: an update is running, try again later.
 cmd_forget() {
 	. "$GATYGO_LIB/service.sh"
 	. "$GATYGO_LIB/forget.sh"

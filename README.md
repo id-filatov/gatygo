@@ -76,7 +76,7 @@ gatygo. The patches are under the MPL-2.0, as Xray-core.
 ```
 gatygo start|stop|restart        service control
 gatygo connect <url>             store the link, enable and start
-gatygo forget                    delete the subscription, reset settings
+gatygo forget                    delete the subscription; settings and rules stay
 gatygo update                    update the subscription
 gatygo select <profile>          switch profile
 gatygo apply [wait]              rebuild the config from the cached subscription
