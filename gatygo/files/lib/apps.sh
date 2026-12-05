@@ -197,11 +197,13 @@ GATYGO_APPS_JQ_STR='def okstr($max): type == "string" and length >= 1 and length
 
 # _gatygo_apps_rules — my rules for the app, in the order the router's xray tries them, the first
 # that matches winning (order.jq): [{to: block|vpn|direct, domain or ip}], the blocks first, a
-# domain with its subdomains; "proxy" is "vpn" in the API. The provider's rules are not there: they
-# do not touch what the app sends direct.
+# domain with its subdomains; "proxy" is "vpn" in the API. Two rules of one rank never take the
+# same connection: they go in the order of their values, so the settings' order alone changes
+# neither the list nor its hash. The provider's rules are not there: they do not touch what the
+# app sends direct.
 _gatygo_apps_rules() {
-    gatygo_rules_json quiet | jq -c -L "${GATYGO_LIB:-/usr/lib/gatygo}" 'include "order";
-        ([.[] | select(.to == "block")] | in_rule_order) + ([.[] | select(.to != "block")] | in_rule_order)
+    gatygo_rules_json quiet | jq -c -L "${GATYGO_LIB:-/usr/lib/gatygo}" 'include "order"; sort_by(.domain // .ip)
+        | ([.[] | select(.to == "block")] | in_rule_order) + ([.[] | select(.to != "block")] | in_rule_order)
         | map({to: (if .to == "proxy" then "vpn" else .to end)} + (if has("domain") then {domain} else {ip} end))'
 }
 

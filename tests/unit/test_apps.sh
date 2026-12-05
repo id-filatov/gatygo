@@ -130,6 +130,12 @@ uci set 'gatygo.@rule[4].domain=kino.example'; uci set 'gatygo.@rule[4].to=proxy
 assert_eq "$H" "$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)" "the rules reordered in the settings: the same list, the same hash"
 uci set 'gatygo.@rule[2].to=proxy'
 assert_exit 1 "a rule that goes elsewhere: another hash" test "$H" = "$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)"
+# two rules of one rank never take the same connection: their order is the values', not the settings'
+uci set 'gatygo.@rule[5].domain=other.example'
+H2=$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)
+uci set 'gatygo.@rule[4].domain=other.example'; uci set 'gatygo.@rule[4].to=direct'
+uci set 'gatygo.@rule[5].domain=kino.example'; uci set 'gatygo.@rule[5].to=proxy'
+assert_eq "$H2" "$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)" "two rules of one rank swapped in the settings: the same hash"
 
 # --- a device behind a repeater (its MAC stands for several): by its address
 R2=$(api 192.168.1.30 '{"op":"request","name":"Laptop","platform":"windows"}' | jq -r .request)
