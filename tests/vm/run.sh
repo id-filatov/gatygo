@@ -6,7 +6,7 @@
 # VM's ssh is forwarded to 127.0.0.1:2222 on that machine and reaches it as 10.0.2.2. The mock panel
 # runs there with python3. FIXTURE defaults to tests/fixtures/subscription.json. LUCI_PASSWORD is the
 # VM's root password for the LuCI login check (default: empty).
-# The VM's /etc/config/gatygo from before the run (the lab may hold a real subscription) is put back
+# The VM's /etc/config/gatygo and gatygo_apps from before the run (the lab may hold a real subscription) are put back
 # at the end; everything the run created is removed.
 set -u
 : "${LAB_HOST:?set LAB_HOST to the ssh target of the lab host}" "${LAB_DIR:?set LAB_DIR to the lab directory there}"
@@ -45,9 +45,9 @@ vm 'printf "%s\n" "#!/bin/sh" "t=\$1; shift" "\"\$@\" & p=\$!" "( sleep \"\$t\";
 check "tmo helper works" '/tmp/tmo 1 sleep 5; test $? -ne 0 && /tmp/tmo 3 true'
 
 echo "== 1. install"
-vm 'cp /etc/config/gatygo /root/gatygo.config.pre-e2e 2>/dev/null; true'
+vm 'cp /etc/config/gatygo /root/gatygo.config.pre-e2e 2>/dev/null; cp /etc/config/gatygo_apps /root/gatygo_apps.config.pre-e2e 2>/dev/null; true'
 # page scripts copied to the VM by hand would hide a file the package forgot
-vm 'ip netns del c1 2>/dev/null; ip link del veth-c1 2>/dev/null; /etc/init.d/gatygo stop 2>/dev/null; apk del luci-app-gatygo gatygo >/dev/null 2>&1; rm -rf /etc/gatygo /var/run/gatygo /etc/config/gatygo /www/luci-static/resources/view/gatygo; true'
+vm 'ip netns del c1 2>/dev/null; ip link del veth-c1 2>/dev/null; /etc/init.d/gatygo stop 2>/dev/null; apk del luci-app-gatygo gatygo >/dev/null 2>&1; rm -rf /etc/gatygo /var/run/gatygo /etc/config/gatygo /etc/config/gatygo_apps /www/luci-static/resources/view/gatygo; true'
 # geo files of unknown origin with a fresh mtime must not block the first update (they got 304 and stayed)
 vm 'mkdir -p /usr/share/xray; echo junk > /usr/share/xray/geosite.dat; echo junk > /usr/share/xray/geoip.dat'
 check "apk installs" 'apk add --allow-untrusted /tmp/gatygo.apk >/dev/null 2>&1'
@@ -392,6 +392,64 @@ check "devices: none left, no set of them" '! nft list set inet gatygo direct_ma
 expect "devices: c1 goes to xray again" "xray" "$(path c1 192.168.1.50 41004)"
 vm 'ip netns del c2; ip link del veth-c2 2>/dev/null; true'
 
+echo "== 8e. programs going direct (the gatygo app)"
+# c1 has the app: the packets of its chosen programs carry DSCP 5 (here: from local ports
+# 42000-42999); c2 marks the same way but is not allowed. The app talks to the CGI on the router's
+# LAN address. A probe on the WAN counts packets that leave with the app's mark (the router's own
+# NTP leaves with a DSCP of its own, so not "any mark").
+vm 'ip netns add c2 && ip link add veth-c2 type veth peer name veth-c2p && ip link set veth-c2p netns c2 && ip link set veth-c2 master br-lan up &&
+    ip netns exec c2 sh -c "ip link set lo up; ip addr add 192.168.1.51/24 dev veth-c2p; ip link set veth-c2p up; ip route add default via 192.168.1.1"
+    for n in c1 c2; do ip netns exec $n nft -f - <<EOF
+table ip mk { chain o { type filter hook output priority 0; policy accept; tcp sport 42000-42999 ip dscp set 5; }; }
+EOF
+    done
+    nft add table inet gyprobe; nft add chain inet gyprobe p "{ type filter hook postrouting priority 300; policy accept; }"
+    nft add rule inet gyprobe p oifname eth1 ip dscp 5 counter
+    ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; ip netns exec c2 ping -c1 -W2 192.168.1.1 >/dev/null; true'
+# appc NS JSON — the command that sends the app's request JSON from netns NS
+appc() { echo "ip netns exec $1 curl -s -m 8 --data-binary '$2' http://192.168.1.1/cgi-bin/gatygo-app"; }
+expect "app: hello from the home network" "1 true 5" "$(appc c1 '{"op":"hello"}') | jsonfilter -e @.api -e @.running -e @.dscp | tr '\n' ' ' | sed 's/ \$//'"
+REQ=$(vm "$(appc c1 '{"op":"request","name":"e2e box","platform":"android"}') | jsonfilter -e @.request")
+check "app: the request waits on the page ($REQ)" "gatygo apps | jq -e '.requests[] | select(.id == \"$REQ\" and .ip == \"192.168.1.50\")' >/dev/null"
+check "app: Allow" "ubus call gatygo apps_allow '{\"id\":\"$REQ\"}' | jq -e .ok >/dev/null"
+# the JSON built first: macOS's bash 3.2 brace-expands {a,b} written inside "$( "..." )"
+PB="{\"op\":\"poll\",\"request\":\"$REQ\"}"
+POLL=$(vm "$(appc c1 "$PB")")
+KEY=$(printf '%s' "$POLL" | jq -r '.key // empty' 2>/dev/null)
+[ "${#KEY}" = 32 ] && ok "app: the device that asked gets its key" || bad "app: the device that asked gets its key (got: $POLL)"
+REP="{\"op\":\"report\",\"key\":\"$KEY\",\"apps\":[\"e2e\"]}"
+expect "app: a report" "ok" "$(appc c1 "$REP") | jsonfilter -e @.state"
+expect "app: c1's marked connection goes direct" "direct" "$(path c1 192.168.1.50 42001)"
+expect "app: c1's other connections go to xray" "xray" "$(path c1 192.168.1.50 41010)"
+expect "app: c2 marks the same but is not allowed: xray" "xray" "$(path c2 192.168.1.51 42002)"
+# a marked download keeps going while the VPN restarts: it never was xray's
+DL=$(vm 'u=http://downloads.openwrt.org/releases/25.12.5/targets/armsr/armv8
+    f=$(curl -s -m 8 $u/ | grep -o "openwrt-[^\"]*combined[^\"]*\.img\.gz" | head -n 1)
+    [ -n "$f" ] || { echo "no file at $u"; exit 0; }
+    # the netns has the router'"'"'s resolv.conf (127.0.0.1, its own loopback there): the address from here
+    a=$(nslookup downloads.openwrt.org 127.0.0.1 2>/dev/null | awk "/^Address/ && \$NF !~ /:/ { print \$NF }" | tail -n 1)
+    (ip netns exec c1 curl -s -o /dev/null -m 15 --limit-rate 200k --local-port 42500 --resolve "downloads.openwrt.org:80:$a" "$u/$f"; echo $? > /tmp/dl.rc) &
+    sleep 4; /etc/init.d/gatygo restart >/dev/null 2>&1; wait; cat /tmp/dl.rc
+    i=0; until gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || break; sleep 1; done')
+[ "$DL" = 28 ] && ok "app: a marked download lives through a restart of the VPN" || bad "app: a marked download lives through a restart of the VPN (curl exit $DL)"
+# a new address (DHCP): the report from it is enough; by its MAC the device still goes direct
+vm 'ip netns exec c1 sh -c "ip addr del 192.168.1.50/24 dev veth-c1p; ip addr add 192.168.1.52/24 dev veth-c1p; ip route add default via 192.168.1.1"; ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true'
+expect "app: a report from the new address" "ok" "$(appc c1 "$REP") | jsonfilter -e @.state"
+check "app: the page sees the new address" "gatygo apps | jq -e '.devices[0].ip == \"192.168.1.52\"' >/dev/null"
+# the WAN probe over one marked connection that goes direct: its packets leave without the mark
+# (counted alone: while the VPN restarts there is no ruleset to clear it, and a download cut off
+# above may still trail a packet or two)
+vm 'nft reset counters table inet gyprobe >/dev/null; true'
+expect "app: c1 at its new address still goes direct" "direct" "$(path c1 192.168.1.52 42003)"
+expect "app: no marked packet reached the WAN" "0" "nft list chain inet gyprobe p | grep -o 'packets [0-9]*' | cut -d' ' -f2"
+vm 'ip netns exec c1 sh -c "ip addr del 192.168.1.52/24 dev veth-c1p; ip addr add 192.168.1.50/24 dev veth-c1p; ip route add default via 192.168.1.1"; ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true'
+SID=$(vm 'gatygo apps | jq -r ".devices[0].id"')
+check "app: Forget" "ubus call gatygo apps_forget '{\"id\":\"$SID\"}' | jq -e .ok >/dev/null"
+expect "app: forgotten, c1's marked connection goes to xray" "xray" "$(path c1 192.168.1.50 42004)"
+expect "app: the app hears it" "forgotten" "$(appc c1 "$REP") | jsonfilter -e @.state"
+check "app: none left, no set or chain of theirs" '! nft list set inet gatygo app_mac >/dev/null 2>&1 && ! nft list chain inet gatygo app_dscp >/dev/null 2>&1'
+vm 'nft delete table inet gyprobe; for n in c1 c2; do ip netns exec $n nft delete table ip mk; done; ip netns del c2; ip link del veth-c2 2>/dev/null; true'
+
 echo "== 8b. xray quits by itself"
 # procd restarts it 5 times, 5 s apart, then gives up: the instance stays, not running
 vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
@@ -560,7 +618,7 @@ check "core removed with the package" '! test -e /usr/lib/gatygo/core'
 check "table gone after removal" '! nft list table inet gatygo >/dev/null 2>&1'
 check "dnsmasq restored after removal" 'test -z "$(uci -q get dhcp.@dnsmasq[0].noresolv)"'
 # the fixture geo files must not survive either: a real subscription would keep them (304 on the newer mtime)
-vm 'rm -rf /etc/gatygo /var/run/gatygo /etc/config/gatygo /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat; [ -f /root/gatygo.config.pre-e2e ] && mv /root/gatygo.config.pre-e2e /etc/config/gatygo; true'
+vm 'rm -rf /etc/gatygo /var/run/gatygo /etc/config/gatygo /etc/config/gatygo_apps /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat; [ -f /root/gatygo.config.pre-e2e ] && mv /root/gatygo.config.pre-e2e /etc/config/gatygo; [ -f /root/gatygo_apps.config.pre-e2e ] && mv /root/gatygo_apps.config.pre-e2e /etc/config/gatygo_apps; true'
 check "no e2e state left behind" '! test -e /etc/gatygo && ! test -e /usr/share/xray/geosite.dat && test "$(uci -q get gatygo.main.profile)" != "📍 Bravo"'
 
 ssh "$LAB_HOST" 'pkill -f sub_server.py; true'

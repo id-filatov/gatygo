@@ -1,7 +1,7 @@
 #!/bin/sh
 # gatygo command line. The service itself is /etc/init.d/gatygo (procd).
 #   gatygo start|stop|restart        service control
-#   gatygo forget                    drop the subscription: stop, erase what it brought, default settings
+#   gatygo forget                    drop the subscription: stop, erase what it brought; settings and rules stay
 #   gatygo update [settings]         run the subscription update cycle now; settings: the one Save & Apply
 #                                    runs, skipped when updates are only by hand and neither the link nor
 #                                    Send device ID changed since the last download
@@ -14,6 +14,8 @@
 #   gatygo route <domain|address>    JSON: where the domain or address goes now (tunnel, direct, blocked)
 #   gatygo rules                     JSON: the user's rules and what each does in the current country
 #   gatygo devices                   JSON: the devices the router knows (the page offers them to go direct)
+#   gatygo apps [allow|reject|forget <id>]  JSON: the devices allowed for the gatygo app, the requests waiting | the page's buttons
+#   gatygo app-api                   the gatygo app's request (JSON on stdin, REMOTE_ADDR), for /cgi-bin/gatygo-app
 #   gatygo status                    JSON for scripts and the LuCI page
 #   gatygo nodes                     JSON: outbounds with balancer selection and traffic
 #   gatygo log [N]                   last N xray/gatygo lines of the system log (default 200)
