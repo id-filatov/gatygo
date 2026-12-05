@@ -11,6 +11,9 @@
 #   --arg loglevel S          --argjson check_port N   --arg check_pass S
 #   --argjson user_rules [{domain or ip, to: "proxy"|"direct"|"block"}]   (lib/rules.sh)
 
+# in_rule_order: the order of the user's rules, shared with the gatygo app's (apps.sh)
+include "order";
+
 def sniffing_from_socks:
   ([.inbounds[]? | select(.protocol == "socks") | .sniffing] | first)
   // {enabled: true, routeOnly: false, destOverride: ["http", "tls", "quic"]};
@@ -39,15 +42,6 @@ def tunnel_target($cfg; $catch):
   elif (($cfg.routing.balancers // []) | length) > 0 then {balancerTag: $cfg.routing.balancers[0].tag}
   else [($cfg.outbounds // [])[] | select(.protocol | IN("freedom", "blackhole", "dns") | not) | {outboundTag: .tag}] | first
   end;
-
-# The user's rules in the order xray is to try them: domains, more specific first, then addresses,
-# IPv4 before IPv6, narrower subnets first (a single address is /32 or /128), an equal mask in the
-# order of the settings: a domain rule wins over an address rule for the same connection.
-def in_rule_order:
-  ([.[] | select(has("domain"))] | sort_by(-(.domain | split(".") | length)))
-  + ([.[] | select(has("ip"))]
-     | sort_by(.ip | contains(":") as $v6
-         | [$v6, -(if contains("/") then split("/")[1] | tonumber elif $v6 then 128 else 32 end)]));
 
 # A tag of gatygo's own among the outbounds: $base, or the first of $base-2, -3, ... that the
 # subscription does not use (a provider may have its own dns-out or api).

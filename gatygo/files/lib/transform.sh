@@ -28,7 +28,7 @@ gatygo_transform() {
     if jq --argjson tproxy_port "$_gatygo_tp" --argjson dns_port "$_gatygo_dp" --argjson mark "$_gatygo_mark" \
           --arg loglevel "$_gatygo_lvl" --argjson check_port "$_gatygo_cp" --arg check_pass "$_gatygo_pass" \
           --argjson user_rules "$_gatygo_ur" \
-          -f "${GATYGO_LIB:-/usr/lib/gatygo}/transform.jq" "$_gatygo_in" > "$_gatygo_tmp" 2>/dev/null; then
+          -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/transform.jq" "$_gatygo_in" > "$_gatygo_tmp" 2>/dev/null; then
         mv "$_gatygo_tmp" "$_gatygo_out"
     else
         rm -f "$_gatygo_tmp"

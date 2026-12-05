@@ -195,10 +195,14 @@ GATYGO_APPS_JQ_STR='def okstr($max): type == "string" and length >= 1 and length
     and (explode | all(. >= 32 and (. < 127 or . > 159) and . != 1564 and . != 8206 and . != 8207
         and (. < 8234 or . > 8238) and (. < 8294 or . > 8297) and . != 65533));'
 
-# _gatygo_apps_rules — my rules for the app: {block: [...], vpn: [...]}, domains and addresses
+# _gatygo_apps_rules — my rules for the app, in the order the router's xray tries them, the first
+# that matches winning (order.jq): [{to: block|vpn|direct, domain or ip}], the blocks first, a
+# domain with its subdomains; "proxy" is "vpn" in the API. The provider's rules are not there: they
+# do not touch what the app sends direct.
 _gatygo_apps_rules() {
-    gatygo_rules_json quiet | jq -c '{block: [.[] | select(.to == "block") | (.domain // .ip)],
-        vpn: [.[] | select(.to == "proxy") | (.domain // .ip)]}'
+    gatygo_rules_json quiet | jq -c -L "${GATYGO_LIB:-/usr/lib/gatygo}" 'include "order";
+        ([.[] | select(.to == "block")] | in_rule_order) + ([.[] | select(.to != "block")] | in_rule_order)
+        | map({to: (if .to == "proxy" then "vpn" else .to end)} + (if has("domain") then {domain} else {ip} end))'
 }
 
 # _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs and
