@@ -27,6 +27,7 @@ table inet gatygo {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname != @lan_ifaces return
 		meta mark 0xff return
+		ct direction reply ct status dnat counter return
 		ether saddr @app_mac ip6 dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject
 		ether saddr @app_mac ip dscp 5 counter return
 		ip saddr @app_ip ip dscp 5 counter return
@@ -64,6 +65,7 @@ table inet gatygo {
 	}
 	chain forward6 {
 		type filter hook forward priority filter - 1; policy accept;
+		iifname @lan_ifaces ct direction reply counter return
 		iifname @lan_ifaces ether saddr @app_mac ip6 dscp 5 counter return
 		iifname @lan_ifaces ip6 daddr != { fe80::/10, fc00::/7 } counter drop
 	}
