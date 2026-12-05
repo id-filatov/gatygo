@@ -446,12 +446,74 @@ vm 'nft flush chain inet gyprobe p; nft add rule inet gyprobe p oifname eth1 ip 
 expect "app: c1 at its new address still goes direct" "direct" "$(path c1 192.168.1.52 42003)"
 expect "app: no marked packet reached the WAN" "0" "nft list chain inet gyprobe p | grep -o 'packets [0-9]*' | cut -d' ' -f2"
 vm 'ip netns exec c1 sh -c "ip addr del 192.168.1.52/24 dev veth-c1p; ip addr add 192.168.1.50/24 dev veth-c1p; ip route add default via 192.168.1.1"; ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true'
+# DNS of the chosen programs: the app marks its queries to the router, and those go to the resolver
+# outside the tunnel (the counter of c1's rule), whatever the VPN does. Here every query a netns
+# sends is marked while its table mkdns is there; c2 marks too but is not allowed. A reload makes
+# new rules: the counts start again.
+q() { echo "ip netns exec $1 /tmp/tmo 5 nslookup ${3:-downloads.openwrt.org} $2 >/dev/null 2>&1"; }
+MKDNS='ip netns exec $n nft -f - <<EOF
+table inet mkdns { chain o { type filter hook output priority 0; policy accept; meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 ip dscp set 5; meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 ip6 dscp set 5; }; }
+EOF'
+MKOFF='ip netns exec c1 nft delete table inet mkdns'
+UP='i=0; until nft list chain inet gatygo app_dscp >/dev/null 2>&1 && gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 180 ] || break; sleep 1; done'
+Q0=$(counter dns_redirect 'ether saddr @app_mac')
+check "app DNS: c1's unmarked query is answered" "$(q c1 192.168.1.1)"
+Q1=$(counter dns_redirect 'ether saddr @app_mac')
+[ "$Q1" = "$Q0" ] && ok "app DNS: unmarked, it stays with xray" || bad "app DNS: unmarked, it stays with xray ($Q0 -> $Q1)"
+vm "for n in c1 c2; do $MKDNS
+done
+nft flush chain inet gyprobe p; nft add rule inet gyprobe p oifname eth1 ip dscp 5 counter"
+check "app DNS: c1's marked query is answered" "$(q c1 192.168.1.1)"
+Q2=$(counter dns_redirect 'ether saddr @app_mac')
+[ "${Q2:-0}" -gt "${Q1:-0}" ] && ok "app DNS: by the resolver outside the tunnel ($Q1 -> $Q2)" || bad "app DNS: by the resolver outside the tunnel ($Q1 -> $Q2)"
+vm "$(q c2 192.168.1.1); true"
+Q3=$(counter dns_redirect 'ether saddr @app_mac')
+[ "$Q3" = "$Q2" ] && ok "app DNS: c2 marks the same but is not allowed: xray" || bad "app DNS: c2 marks the same but is not allowed: xray ($Q2 -> $Q3)"
+R0=$(counter dns_redirect 'redirect to')
+vm "$(q c1 1.1.1.1); true"
+R1=$(counter dns_redirect 'redirect to')
+[ "$R1" = "$R0" ] && ok "app DNS: c1's marked query to another resolver is not taken" || bad "app DNS: c1's marked query to another resolver is not taken ($R0 -> $R1)"
+expect "app DNS: the marked queries left for the WAN without the mark" "0" "nft list chain inet gyprobe p | grep -o 'packets [0-9]*' | cut -d' ' -f2"
+vm 'ip -6 addr add fd00:aaaa::1/64 dev br-lan nodad; ip netns exec c1 ip -6 addr add fd00:aaaa::50/64 dev veth-c1p nodad; sleep 2'
+check "app DNS: c1's marked query over IPv6 to the router is refused at once" \
+    't0=$(date +%s); ip netns exec c1 /tmp/tmo 5 nslookup example.com fd00:aaaa::1 >/dev/null 2>&1 && exit 1; [ $(($(date +%s) - t0)) -lt 3 ]'
+vm 'ip -6 addr del fd00:aaaa::1/64 dev br-lan; ip netns exec c1 ip -6 addr del fd00:aaaa::50/64 dev veth-c1p; true'
+# a direct resolver at home (here dnsmasq in c2), with only the app's devices to send to it
+vm "ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
+        --address=/hairpin.test/192.0.2.99 -C /dev/null --pid-file=/tmp/c2dns.pid
+    uci set gatygo.main.direct_dns=192.168.1.51; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5
+    i=0; while gatygo updating && [ \$i -lt 90 ]; do i=\$((i + 1)); sleep 1; done; $UP"
+check "app DNS: a resolver at home answers c1's marked query through the router" \
+    'ip netns exec c1 /tmp/tmo 5 nslookup hairpin.test 192.168.1.1 2>/dev/null | grep -q 192.0.2.99'
+vm "kill \$(cat /tmp/c2dns.pid) 2>/dev/null; rm -f /tmp/c2dns.pid; uci delete gatygo.main.direct_dns; uci commit gatygo
+    /etc/init.d/gatygo reload; sleep 5; i=0; while gatygo updating && [ \$i -lt 90 ]; do i=\$((i + 1)); sleep 1; done; $UP"
+# closed: the ruleset of a VPN waiting for its geo files
+vm '. /usr/lib/gatygo/firewall.sh; gatygo_load_config; gatygo_fw_apply closed'
+check "app DNS: closed (geo files awaited), c2's DNS is refused" \
+    "nft list chain inet gatygo prerouting | grep -q 'th dport 53 counter.* jump conn_refuse' && ! $(q c2 192.168.1.1)"
+Q4=$(counter dns_redirect 'ether saddr @app_mac')
+check "app DNS: closed, c1's marked query is answered" "$(q c1 192.168.1.1)"
+Q5=$(counter dns_redirect 'ether saddr @app_mac')
+[ "${Q5:-0}" -gt "${Q4:-0}" ] && ok "app DNS: closed, by the resolver outside the tunnel ($Q4 -> $Q5)" || bad "app DNS: closed, by the resolver outside the tunnel ($Q4 -> $Q5)"
+check "app DNS: closed, c1's unmarked query is refused" "$MKOFF && ! $(q c1 192.168.1.1)"
+vm "n=c1; $MKDNS
+. /usr/lib/gatygo/firewall.sh; gatygo_load_config; gatygo_fw_apply"
+# xray quits for good with on_crash=block (the default)
+vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
+check "app DNS: xray gave up, the home network stays closed" 'gatygo status | jq -e ".running == false" >/dev/null && nft list table inet gatygo >/dev/null'
+Q6=$(counter dns_redirect 'ether saddr @app_mac')
+check "app DNS: xray gone, c1's marked query is answered" "$(q c1 192.168.1.1)"
+Q7=$(counter dns_redirect 'ether saddr @app_mac')
+[ "${Q7:-0}" -gt "${Q6:-0}" ] && ok "app DNS: xray gone, by the resolver outside the tunnel ($Q6 -> $Q7)" || bad "app DNS: xray gone, by the resolver outside the tunnel ($Q6 -> $Q7)"
+check "app DNS: xray gone, c1's unmarked query gets no answer" "$MKOFF && ! $(q c1 192.168.1.1)"
+vm "/etc/init.d/gatygo start; sleep 5; $UP"
+check "app DNS: start puts xray back" 'gatygo status | jq -e ".running == true and .crash == null" >/dev/null'
 SID=$(vm 'gatygo apps | jq -r ".devices[0].id"')
 check "app: Forget" "ubus call gatygo apps_forget '{\"id\":\"$SID\"}' | jq -e .ok >/dev/null"
 expect "app: forgotten, c1's marked connection goes to xray" "xray" "$(path c1 192.168.1.50 42004)"
 expect "app: the app hears it" "forgotten" "$(appc c1 "$REP") | jsonfilter -e @.state"
 check "app: none left, no set or chain of theirs" '! nft list set inet gatygo app_mac >/dev/null 2>&1 && ! nft list chain inet gatygo app_dscp >/dev/null 2>&1'
-vm 'nft delete table inet gyprobe; for n in c1 c2; do ip netns exec $n nft delete table ip mk; done; ip netns del c2; ip link del veth-c2 2>/dev/null; true'
+vm 'nft delete table inet gyprobe; for n in c1 c2; do ip netns exec $n nft delete table ip mk; done; ip netns exec c1 nft delete table inet mkdns 2>/dev/null; ip netns del c2; ip link del veth-c2 2>/dev/null; true'
 
 echo "== 8b. xray quits by itself"
 # procd restarts it 5 times, 5 s apart, then gives up: the instance stays, not running
