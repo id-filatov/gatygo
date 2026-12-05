@@ -419,6 +419,13 @@ KEY=$(printf '%s' "$POLL" | jq -r '.key // empty' 2>/dev/null)
 [ "${#KEY}" = 32 ] && ok "app: the device that asked gets its key" || bad "app: the device that asked gets its key (got: $POLL)"
 REP="{\"op\":\"report\",\"key\":\"$KEY\",\"apps\":[\"e2e\"]}"
 expect "app: a report" "ok" "$(appc c1 "$REP") | jsonfilter -e @.state"
+# my rules for the app, as the router's xray tries them: the more specific domain first, whatever
+# the settings' order ("proxy" is "vpn" in the API); read from the settings, no reload needed
+vm 'uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=kino.example; uci set gatygo.@rule[-1].to=proxy
+    uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=cdn.kino.example; uci set gatygo.@rule[-1].to=direct; uci commit gatygo'
+expect "app: my rules, in the router's order" '[{"to":"direct","domain":"cdn.kino.example"},{"to":"vpn","domain":"kino.example"}]' \
+    "$(appc c1 "$REP") | jq -c .rules"
+vm 'while uci -q delete gatygo.@rule[0]; do :; done; uci commit gatygo'
 expect "app: c1's marked connection goes direct" "direct" "$(path c1 192.168.1.50 42001)"
 expect "app: c1's other connections go to xray" "xray" "$(path c1 192.168.1.50 41010)"
 expect "app: c2 marks the same but is not allowed: xray" "xray" "$(path c2 192.168.1.51 42002)"
