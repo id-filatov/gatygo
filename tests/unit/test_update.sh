@@ -694,6 +694,45 @@ assert_exit 0 "off: the upgrade's apply" env GATYGO_UPGRADE_RUN=1 sh "$CLI" appl
 assert_exit 1 "off: the upgrade's apply asks for no update" test -e "$GATYGO_RUN/update-wanted"
 uci set gatygo.main.update_interval=''; uci set gatygo.main.sub_url="$_sub"; rm -f "$GATYGO_STATE/sub-urls.env"
 
+# --- a Stop under way (rc.common holds procd's lock of the service) puts dnsmasq back before procd
+#     stops xray: an update, a switch or a rebuild that saw xray running before it does not point
+#     dnsmasq at the xray that is going (the router and the home network would be left without DNS)
+. "$GATYGO_LIB/dns.sh"
+export GATYGO_PROCD_LOCK="$tmp/procd_gatygo.lock" UBUS_STUB_RUNNING_FILE="$tmp/xray-runs"
+_dnsmasq() { echo "$(uci -q get 'dhcp.@dnsmasq[0].server')|$(uci -q get 'dhcp.@dnsmasq[0].noresolv')"; }
+# _stop_under_way — gatygo set up as start leaves it, then a Stop: procd's lock, dnsmasq put back,
+# xray stopped 5 s later (procd_kill), the lock let go
+_stop_under_way() {
+    touch "$tmp/xray-runs"; gatygo_dns_apply "$GATYGO_STATE/xray.json"; rm -f "$tmp/stop-locked"
+    ( flock 9; touch "$tmp/stop-locked"; gatygo_dns_restore; sleep 5; rm -f "$tmp/xray-runs" ) 9>"$GATYGO_PROCD_LOCK" &
+    _stop=$!
+    until [ -e "$tmp/stop-locked" ]; do sleep 0.1; done
+}
+_stop_under_way
+sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "an update during a Stop goes through"
+wait "$_stop"
+assert_eq "|" "$(_dnsmasq)" "an update during a Stop: dnsmasq stays as the Stop put it back"
+assert_exit 1 "and no backup of the Stop's settings is left to restore later" test -e "$GATYGO_STATE/dnsmasq.backup"
+_stop_under_way
+sh "$CLI" select "📍 Charlie" >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a switch during a Stop goes through"
+wait "$_stop"
+assert_eq "|" "$(_dnsmasq)" "a switch during a Stop: dnsmasq stays as the Stop put it back"
+_stop_under_way
+uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=other.example'; uci set 'gatygo.@rule[0].to=direct'
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a rebuild during a Stop goes through"
+wait "$_stop"
+assert_eq "|" "$(_dnsmasq)" "a rebuild during a Stop: dnsmasq stays as the Stop put it back"
+# the init script's own (reload runs `gatygo apply`, a start without a config `gatygo update`)
+# holds the lock already (fd 1000, as rc.common takes it): it goes at once
+touch "$tmp/xray-runs"; uci set 'gatygo.@rule[0].domain=third.example'
+exec 1000>"$GATYGO_PROCD_LOCK"; flock 1000
+_t0=$(date +%s); sh "$CLI" apply 2>>"$tmp/stderr.log"; _t1=$(date +%s)
+exec 1000>&-
+case $(_dnsmasq) in "127.0.0.1#"*"|1") _t_ok ;; *) _t_bad "the reload's own rebuild points dnsmasq at xray: $(_dnsmasq)" ;; esac
+assert_eq "1" "$((_t1 - _t0 < 5))" "and does not wait for the lock its init script holds"
+gatygo_dns_restore; rm -f "$tmp/xray-runs"; uci delete 'gatygo.@rule[0]'
+unset GATYGO_PROCD_LOCK UBUS_STUB_RUNNING_FILE
+
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -cE '127\.0\.0\.1|localhost')" "system log and stderr never contain the subscription host"
 
 kill $_mock 2>/dev/null; rm -rf "$tmp"
