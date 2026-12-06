@@ -5,6 +5,7 @@
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/addr.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/service.sh"
 
 # gatygo_relay_hosts XRAY_JSON — unique outbound server host names (IP literals skipped), one per line.
 # No jq regex functions: OpenWrt's `jq` package is built without oniguruma (only `jq-full` has it).
@@ -72,3 +73,24 @@ gatygo_dns_restore() {
     rm -f "$_gatygo_bk"
     _gatygo_dnsmasq_reload
 }
+
+# For a command outside the init script (an update, a profile switch, a rebuild of the config):
+# whether xray runs is seen under procd's lock of the service (gatygo_procd_locked), as start and
+# stop leave it. A Stop puts dnsmasq back before procd stops xray: an apply that saw xray running a
+# moment before would point dnsmasq at an xray that is going, the router and the home network left
+# without DNS; one interleaved with the Stop's own writes through uci's shared changes (/tmp/.uci)
+# would leave noresolv and the relay names without xray's entry.
+
+# gatygo_dns_if_running XRAY_JSON [CMD [ARG...]] — gatygo_dns_apply, then CMD under the same lock,
+# while xray runs. Exit 1: it does not.
+gatygo_dns_if_running() { gatygo_procd_locked _gatygo_dns_if_running "$@"; }
+_gatygo_dns_if_running() {
+    gatygo_xray_running || return 1
+    gatygo_dns_apply "$1"
+    shift
+    [ "$#" = 0 ] || "$@"
+}
+
+# gatygo_dns_unless_running — gatygo_dns_restore while xray does not run
+gatygo_dns_unless_running() { gatygo_procd_locked _gatygo_dns_unless_running; }
+_gatygo_dns_unless_running() { gatygo_xray_running || gatygo_dns_restore; }

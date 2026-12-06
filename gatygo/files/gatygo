@@ -220,13 +220,12 @@ cmd_update() {
 	}
 	trap gatygo_update_unlock EXIT
 	# without xray the router's own DNS must not point at xray (design decision 2)
-	gatygo_xray_running || gatygo_dns_restore
+	gatygo_dns_unless_running
 	gatygo_update
 	_rc=$?
 	if gatygo_xray_running; then
 		gatygo_load_config
-		gatygo_dns_apply "$GATYGO_STATE/xray.json"
-		gatygo_cron_sync "$(gatygo_update_schedule)"
+		gatygo_dns_if_running "$GATYGO_STATE/xray.json" gatygo_cron_sync "$(gatygo_update_schedule)"
 	# the VPN waited with default geo files that did not fit its config: an update that went
 	# through brought a config and files that do
 	elif [ "$_rc" = 0 ] && [ -f "$GATYGO_RUN/geo-wait" ] && [ ! -f "$GATYGO_RUN/stopped" ]; then
@@ -303,7 +302,7 @@ cmd_select() {
 	*) gatygo_select_result ok applied "profile applied" "$_prof" "$_changed" ;;
 	esac
 	if [ "$_changed" = 1 ] && gatygo_xray_running; then
-		gatygo_dns_apply "$GATYGO_STATE/xray.json"
+		gatygo_dns_if_running "$GATYGO_STATE/xray.json"
 		_gatygo_reload
 	fi
 	printf '%s\n' "$_prof"
@@ -367,7 +366,7 @@ cmd_apply() {
 	# more from it (its messages, a moved address); the upgrade runs the update when it is over
 	[ "${GATYGO_UPGRADE_RUN:-}" = 1 ] && gatygo_auto_update && touch "$GATYGO_RUN/update-wanted"
 	if [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = changed ] && gatygo_xray_running; then
-		gatygo_dns_apply "$GATYGO_STATE/xray.json"
+		gatygo_dns_if_running "$GATYGO_STATE/xray.json"
 		_gatygo_reload
 	fi
 }
