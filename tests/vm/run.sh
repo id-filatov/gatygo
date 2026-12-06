@@ -660,7 +660,8 @@ check "table removed" '! nft list table inet gatygo >/dev/null 2>&1'
 check "policy rule removed" '! ip rule | grep -q "fwmark 0x1"'
 check "cron line removed" '! grep -q "# gatygo$" /etc/crontabs/root'
 check "dnsmasq restored" 'test -z "$(uci -q get dhcp.@dnsmasq[0].noresolv)" && ! test -e /etc/gatygo/dnsmasq.backup'
-check "LAN client resolves via the router again" 'ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1'
+# dnsmasq restarts with its own servers back: on a slow router (the TCG lab) it answers ~5 s later
+check "LAN client resolves via the router again" 'i=0; until ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 15 ] || exit 1; sleep 1; done'
 # Save & Apply (reload_config is what LuCI runs) with the VPN stopped by hand: the subscription is
 # downloaded with the new settings, the VPN stays off
 n0=$(subs)
@@ -707,7 +708,7 @@ expect "xray stopped" "false" 'gatygo status | jq -r .running'
 check "table removed" '! nft list table inet gatygo >/dev/null 2>&1'
 check "cron line removed" '! grep -q "# gatygo$" /etc/crontabs/root'
 check "dnsmasq restored" 'test -z "$(uci -q get dhcp.@dnsmasq[0].noresolv)" && ! uci -q get dhcp.@dnsmasq[0].server | grep -q "127.0.0.1#5353"'
-check "LAN client resolves via the router" 'ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1'
+check "LAN client resolves via the router" 'i=0; until ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 15 ] || exit 1; sleep 1; done'
 check "gatygo's geo files gone" '! test -e /usr/share/xray/geosite.dat && ! test -e /usr/share/xray/geoip.dat'
 check "the xray core stays" 'test -x /usr/lib/gatygo/core/xray'
 check "the boot link stays, as after an install" 'test -e /etc/rc.d/S95gatygo'
