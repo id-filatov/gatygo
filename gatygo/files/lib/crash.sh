@@ -48,10 +48,13 @@ gatygo_crash_clear() {
     rm -f "$GATYGO_RUN/crash.env" "$GATYGO_RUN/crash.log"
 }
 
-# gatygo_on_crash — procd gave up on xray
-gatygo_on_crash() {
+# gatygo_on_crash — procd gave up on xray. Seen under procd's lock of the service (lib/service.sh):
+# a Start meanwhile brings xray back and sets up the firewall and dnsmasq for it, which must not be
+# taken down under it; a Stop puts them back itself. Either way no crash is left to act on.
+gatygo_on_crash() { gatygo_procd_locked "the crash of xray" _gatygo_on_crash; }
+_gatygo_on_crash() {
     gatygo_load_config
-    _gatygo_code=$(gatygo_xray_crashed)
+    _gatygo_code=$(gatygo_xray_crashed) || return 0
     if [ "$GATYGO_ON_CRASH" = direct ]; then
         gatygo_dns_restore
         gatygo_fw_remove
