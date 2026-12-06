@@ -162,7 +162,9 @@ stop_service() {
 }
 
 # procd forgets a stopped service and its config trigger with it. Register the service again
-# with the trigger alone, so that Save & Apply still reaches reload_service.
+# with the trigger alone, so that Save & Apply still reaches reload_service. Until then procd still
+# lists an xray that is exiting; this runs under procd's lock, which the commands outside the init
+# script wait for (lib/dns.sh): they see no xray.
 service_stopped() {
 	procd_open_service gatygo "$initscript"
 	procd_close_service

@@ -79,11 +79,13 @@ gatygo_dns_restore() {
 # stop leave it. A Stop puts dnsmasq back before procd stops xray: an apply that saw xray running a
 # moment before would point dnsmasq at an xray that is going, the router and the home network left
 # without DNS; one interleaved with the Stop's own writes through uci's shared changes (/tmp/.uci)
-# would leave noresolv and the relay names without xray's entry.
+# would leave noresolv and the relay names without xray's entry. procd still lists an xray that is
+# exiting until the Stop registers the service again (service_stopped), under the lock: past it,
+# xray is not seen.
 
 # gatygo_dns_if_running XRAY_JSON [CMD [ARG...]] — gatygo_dns_apply, then CMD under the same lock,
 # while xray runs. Exit 1: it does not.
-gatygo_dns_if_running() { gatygo_procd_locked _gatygo_dns_if_running "$@"; }
+gatygo_dns_if_running() { gatygo_procd_locked dnsmasq _gatygo_dns_if_running "$@"; }
 _gatygo_dns_if_running() {
     gatygo_xray_running || return 1
     gatygo_dns_apply "$1"
@@ -92,5 +94,5 @@ _gatygo_dns_if_running() {
 }
 
 # gatygo_dns_unless_running — gatygo_dns_restore while xray does not run
-gatygo_dns_unless_running() { gatygo_procd_locked _gatygo_dns_unless_running; }
+gatygo_dns_unless_running() { gatygo_procd_locked dnsmasq _gatygo_dns_unless_running; }
 _gatygo_dns_unless_running() { gatygo_xray_running || gatygo_dns_restore; }

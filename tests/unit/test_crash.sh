@@ -4,7 +4,7 @@
 . "$(dirname "$0")/../lib.sh"
 tmp=$(mktemp -d)
 export GATYGO_STATE="$tmp/state" GATYGO_RUN="$tmp/run" GATYGO_DNSMASQ_INIT=/src/tests/stubs/dnsmasq-init \
-       GATYGO_DNSMASQ_LOG="$tmp/dnsmasq.log"
+       GATYGO_DNSMASQ_LOG="$tmp/dnsmasq.log" GATYGO_PROCD_LOCK="$tmp/procd_gatygo.lock"
 mkdir -p "$GATYGO_STATE" "$GATYGO_RUN"; : > "$UCI_STUB_FILE"; : > "$GATYGO_DNSMASQ_LOG"
 . "$GATYGO_LIB/crash.sh"
 # the firewall commands are not in the test image: note what would have been run
@@ -83,6 +83,17 @@ gatygo_crash_record 1 0
 gatygo_crash_clear
 assert_exit 1 "clear removes the record" test -e "$GATYGO_RUN/crash.env"
 assert_exit 1 "and the lines" test -e "$GATYGO_RUN/crash.log"
+
+# --- a Start under way (procd's lock of the service) brings xray back meanwhile: no crash is left
+#     to act on, nothing of the tunnel is taken down under the new xray
+printf "SERVER='1.1.1.1'\nNORESOLV=''\n" > "$GATYGO_STATE/dnsmasq.backup"; : > "$tmp/fw.log"; rm -f "$GATYGO_RUN/crash.env" "$tmp/start-locked"
+( flock 9; touch "$tmp/start-locked"; sleep 2; touch "$tmp/xray-runs" ) 9>"$GATYGO_PROCD_LOCK" &
+until [ -e "$tmp/start-locked" ]; do sleep 0.1; done
+UBUS_STUB_CRASHED=1 UBUS_STUB_RUNNING_FILE="$tmp/xray-runs" gatygo_on_crash 2>/dev/null; wait
+assert_eq "" "$(cat "$tmp/fw.log")" "a Start under way: the firewall rules stay"
+assert_exit 0 "and the router's DNS settings" test -f "$GATYGO_STATE/dnsmasq.backup"
+assert_exit 1 "and no crash is noted" test -e "$GATYGO_RUN/crash.env"
+rm -f "$tmp/xray-runs" "$GATYGO_STATE/dnsmasq.backup"
 
 rm -rf "$tmp"
 report

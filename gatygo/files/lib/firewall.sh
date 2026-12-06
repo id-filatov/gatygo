@@ -182,7 +182,7 @@ gatygo_fw_apply() {
 # removing the table meanwhile would otherwise see it made again, with nothing behind its tproxy. A
 # service busy for long: the change waits for its next start, and is no failure.
 gatygo_fw_refresh() {
-    gatygo_procd_locked _gatygo_fw_refresh
+    gatygo_procd_locked firewall _gatygo_fw_refresh
     _gatygo_rc=$?
     [ "$_gatygo_rc" != 75 ] || return 0
     return "$_gatygo_rc"

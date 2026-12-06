@@ -127,19 +127,21 @@ gatygo_updating() { gatygo_locked update; }
 # start, stop and reload alike
 GATYGO_PROCD_LOCK=${GATYGO_PROCD_LOCK:-/var/lock/procd_gatygo.lock}
 
-# gatygo_procd_locked CMD [ARG...] — run CMD (a function too) under procd's lock of the service: a
-# command outside the init script that changes what start and stop set up sees the service as they
-# leave it, not half-way. One the init script runs holds the lock already (fd 1000, inherited) and
-# goes at once. Busybox flock has no timeout of its own: a try a second, 15 in all; a service busy
-# for longer: CMD is not run, exit 75. Else CMD's exit status.
+# gatygo_procd_locked WHAT CMD [ARG...] — run CMD (a function too) under procd's lock of the
+# service: a command outside the init script that changes what start and stop set up sees the
+# service as they leave it, not half-way. One the init script runs holds the lock already (fd 1000,
+# inherited) and goes at once. Busybox flock has no timeout of its own: a try a second, 15 in all;
+# a service busy for longer: CMD is not run, the log names WHAT is left to it, exit 75. Else CMD's
+# exit status.
 gatygo_procd_locked() {
+    _gatygo_what=$1; shift
     mkdir -p "${GATYGO_PROCD_LOCK%/*}"
     (
         if ! flock -n 1000 2>/dev/null; then
             _gatygo_w=0
             until flock -n 9; do
                 _gatygo_w=$((_gatygo_w + 1))
-                [ "$_gatygo_w" -lt 15 ] || { gatygo_log warn "the service stays busy (start, stop or reload): what it sets up is left to it"; exit 75; }
+                [ "$_gatygo_w" -lt 15 ] || { gatygo_log warn "$_gatygo_what: the service stays busy (start, stop or reload), it is left to it"; exit 75; }
                 sleep 1
             done
         fi
