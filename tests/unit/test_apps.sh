@@ -83,11 +83,19 @@ assert_eq "0" "$(_n "$tmp/commits")" "the same programs: nothing written to the 
 _rep $TV '["Counter-Strike 2","qBittorrent","qBittorrent"]' >/dev/null
 assert_eq "0" "$(_n "$tmp/commits")" "the same programs in another order, one twice: nothing written"
 assert_eq '["Counter-Strike 2","qBittorrent"]' "$(gatygo_apps_json | jq -c '.devices[0].apps')" "kept sorted, once each"
+_rep $TV '["Steam"]' >/dev/null
 _rep $TV '["qBittorrent"]' >/dev/null
 assert_eq "0" "$(_n "$tmp/commits")" "other programs within a minute of the last write: not yet (the flash)"
+assert_eq '["qBittorrent"]' "$(gatygo_apps_json | jq -c '.devices[0].apps')" "the page sees the last of them at once (RAM)"
+assert_eq '["Counter-Strike 2","qBittorrent"]' "$(command uci get "gatygo_apps.$S.apps")" "the flash keeps the written ones"
+# after a reboot RAM is empty: the page sees what the flash has until the next report
+mv "$GATYGO_RUN/apps/apps.$S" "$tmp/apps.ram"
+assert_eq '["Counter-Strike 2","qBittorrent"]' "$(gatygo_apps_json | jq -c '.devices[0].apps')" "nothing in RAM: the flash's"
+mv "$tmp/apps.ram" "$GATYGO_RUN/apps/apps.$S"
 _wrote=$(ls "$GATYGO_RUN"/apps/wrote.* | head -n 1); echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
 _rep $TV '["qBittorrent"]' >/dev/null
 assert_eq "1" "$(_n "$tmp/commits")" "a minute later: written"
+assert_eq '["qBittorrent"]' "$(command uci get "gatygo_apps.$S.apps")" "the last of them"
 # no report for 15 minutes: offline
 _seen=$(ls "$GATYGO_RUN"/apps/seen.* | head -n 1); read -r _t _a < "$_seen"; echo "$((_t - 901)) $_a" > "$_seen"
 assert_eq "false" "$(gatygo_apps_json | jq -r '.devices[0].online')" "no report for 15 minutes: offline"
@@ -145,8 +153,10 @@ assert_eq "ip 192.168.1.30" "$(gatygo_apps_direct | grep '^ip ')" "a shared MAC:
 
 # --- the same device allowed twice (the app installed again): one section, one element
 R3=$(api 192.168.1.61 '{"op":"request","name":"Box 3","platform":"android"}' | jq -r .request)
+assert_exit 0 "the old one's programs are in RAM" test -e "$GATYGO_RUN/apps/apps.$S"
 gatygo_apps_allow "$R3" >/dev/null
 assert_eq "1" "$(gatygo_apps_direct | grep -c "^mac $TVMAC$")" "allowed again: the old one replaced"
+assert_exit 1 "its programs in RAM gone with it" test -e "$GATYGO_RUN/apps/apps.$S"
 assert_eq "forgotten" "$(_rep 192.168.1.61 '[]' | jq -r .state)" "the old key is gone with it"
 
 # --- limits: five waiting at most, one per device, ten minutes, Reject
@@ -210,9 +220,12 @@ assert_exit 1 "and never run" test -e "$tmp/ran"
 
 # --- Forget: at once; the app hears it at its next report
 S2=$(gatygo_apps_json | jq -r '.devices[] | select(.ip == "192.168.1.30") | .id')
+api 192.168.1.30 '{"op":"report","key":"'$K2'","apps":["Steam"]}' >/dev/null
+assert_exit 0 "its programs are in RAM" test -e "$GATYGO_RUN/apps/apps.$S2"
 : > "$tmp/loads"
 assert_eq '{"ok":true}' "$(gatygo_apps_forget "$S2")" "forget"
 assert_eq "1 0" "$(_n "$tmp/loads") $(gatygo_apps_direct | grep -c '^ip ')" "the ruleset without it, at once"
+assert_exit 1 "its programs in RAM gone with it" test -e "$GATYGO_RUN/apps/apps.$S2"
 assert_eq "forgotten" "$(api 192.168.1.30 '{"op":"report","key":"'$K2'","apps":[]}' | jq -r .state)" "the app hears it"
 assert_eq '{"error":"not_found"}' "$(gatygo_apps_forget d000000000000)" "forget: no such device"
 

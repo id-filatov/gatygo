@@ -419,6 +419,11 @@ KEY=$(printf '%s' "$POLL" | jq -r '.key // empty' 2>/dev/null)
 [ "${#KEY}" = 32 ] && ok "app: the device that asked gets its key" || bad "app: the device that asked gets its key (got: $POLL)"
 REP="{\"op\":\"report\",\"key\":\"$KEY\",\"apps\":[\"e2e\"]}"
 expect "app: a report" "ok" "$(appc c1 "$REP") | jsonfilter -e @.state"
+# other programs within the minute: the page sees them at once (RAM), the flash keeps the first
+REP2="{\"op\":\"report\",\"key\":\"$KEY\",\"apps\":[\"e2e2\"]}"
+vm "$(appc c1 "$REP2") >/dev/null"
+expect "app: the page sees the last report's programs at once" '["e2e2"] ["e2e"]' \
+    'echo "$(gatygo apps | jq -c ".devices[0].apps") $(uci get gatygo_apps.$(gatygo apps | jq -r ".devices[0].id").apps)"'
 # my rules for the app, as the router's xray tries them: the more specific domain first, whatever
 # the settings' order ("proxy" is "vpn" in the API); read from the settings, no reload needed
 vm 'uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=kino.example; uci set gatygo.@rule[-1].to=proxy
