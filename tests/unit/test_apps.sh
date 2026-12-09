@@ -96,10 +96,41 @@ _wrote=$(ls "$GATYGO_RUN"/apps/wrote.* | head -n 1); echo "$(( $(cat "$_wrote") 
 _rep $TV '["qBittorrent"]' >/dev/null
 assert_eq "1" "$(_n "$tmp/commits")" "a minute later: written"
 assert_eq '["qBittorrent"]' "$(command uci get "gatygo_apps.$S.apps")" "the last of them"
+# the answer carries the router's version, as hello's
+assert_eq "$(api $TV '{"op":"hello"}' | jq -r .gatygo)" "$(_rep $TV '["qBittorrent"]' | jq -r .gatygo)" "the answer carries gatygo's version, as hello's"
+# --- a name from the report (renamed in the app): the page sees it at once (RAM), the flash takes
+#     it as the programs, at most once a minute
+_repn() { api $TV '{"op":"report","key":"'$K'","apps":["qBittorrent"],"name":'"$1"'}'; }
+: > "$tmp/commits"
+assert_eq "ok" "$(_repn '"Гостиная TV"' | jq -r .state)" "a report with a new name"
+assert_eq "Гостиная TV" "$(gatygo_apps_json | jq -r '.devices[0].name')" "the page sees the new name at once"
+assert_eq "0 Box 2" "$(_n "$tmp/commits") $(command uci get "gatygo_apps.$S.name")" "within a minute of the last write: not on the flash yet"
+mv "$GATYGO_RUN/apps/name.$S" "$tmp/name.ram"
+assert_eq "Box 2" "$(gatygo_apps_json | jq -r '.devices[0].name')" "nothing in RAM (a reboot): the flash's"
+mv "$tmp/name.ram" "$GATYGO_RUN/apps/name.$S"
+echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
+_repn '"Гостиная TV"' >/dev/null
+assert_eq "1 Гостиная TV" "$(_n "$tmp/commits") $(command uci get "gatygo_apps.$S.name")" "a minute later: written"
+echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
+_repn '"Гостиная TV"' >/dev/null
+assert_eq "1" "$(_n "$tmp/commits")" "the same name: nothing written"
+# a name is data: kept as it came, never run
+for n in '"Кино в зале"' '"TV 📺 Box"' '"Box \"1\" '"'"'2'"'"'"' '"<script>alert(1)</script>"' '"$(touch '"$tmp"'/ran2)"'; do
+    _want=$(printf '%s' "$n" | jq -r .)
+    assert_eq "ok $_want" "$(_repn "$n" | jq -r .state) $(gatygo_apps_json | jq -r '.devices[0].name')" "a name kept as it came: $n"
+done
+assert_exit 1 "and never run" test -e "$tmp/ran2"
+# a name that is not one is left out; the rest of the report is taken as ever
+_good=$(gatygo_apps_json | jq -r '.devices[0].name')
+for n in '"   "' '""' '"a\nb"' '"x‮y"' '"‏"' '"'"$(printf '%041d' 0)"'"' '42' '["x"]' 'null'; do
+    _a=$(api $TV '{"op":"report","key":"'$K'","apps":["Steam"],"name":'"$n"'}' | jq -r .state)
+    assert_eq "ok $_good [\"Steam\"]" "$_a $(gatygo_apps_json | jq -r '.devices[0] | "\(.name) \(.apps | tojson)"')" "a name left out, the report taken: $n"
+    _rep $TV '["qBittorrent"]' >/dev/null
+done
 # no report for 15 minutes: offline
 _seen=$(ls "$GATYGO_RUN"/apps/seen.* | head -n 1); read -r _t _a < "$_seen"; echo "$((_t - 901)) $_a" > "$_seen"
 assert_eq "false" "$(gatygo_apps_json | jq -r '.devices[0].online')" "no report for 15 minutes: offline"
-assert_eq "forgotten" "$(api $TV '{"op":"report","key":"00000000000000000000000000000000","apps":[]}' | jq -r .state)" "an unknown key"
+assert_eq '{"api":1,"state":"forgotten"}' "$(api $TV '{"op":"report","key":"00000000000000000000000000000000","apps":[],"name":"x"}')" "an unknown key: forgotten, nothing more"
 
 # --- a new address (DHCP): the report from it is enough, nothing to allow again; by its MAC the
 #     ruleset stays as it is
@@ -153,10 +184,11 @@ assert_eq "ip 192.168.1.30" "$(gatygo_apps_direct | grep '^ip ')" "a shared MAC:
 
 # --- the same device allowed twice (the app installed again): one section, one element
 R3=$(api 192.168.1.61 '{"op":"request","name":"Box 3","platform":"android"}' | jq -r .request)
-assert_exit 0 "the old one's programs are in RAM" test -e "$GATYGO_RUN/apps/apps.$S"
+assert_exit 0 "the old one's programs and name are in RAM" test -e "$GATYGO_RUN/apps/apps.$S" -a -e "$GATYGO_RUN/apps/name.$S"
 gatygo_apps_allow "$R3" >/dev/null
 assert_eq "1" "$(gatygo_apps_direct | grep -c "^mac $TVMAC$")" "allowed again: the old one replaced"
 assert_exit 1 "its programs in RAM gone with it" test -e "$GATYGO_RUN/apps/apps.$S"
+assert_exit 1 "its name in RAM gone with it" test -e "$GATYGO_RUN/apps/name.$S"
 assert_eq "forgotten" "$(_rep 192.168.1.61 '[]' | jq -r .state)" "the old key is gone with it"
 
 # --- limits: five waiting at most, one per device, ten minutes, Reject
@@ -220,12 +252,13 @@ assert_exit 1 "and never run" test -e "$tmp/ran"
 
 # --- Forget: at once; the app hears it at its next report
 S2=$(gatygo_apps_json | jq -r '.devices[] | select(.ip == "192.168.1.30") | .id')
-api 192.168.1.30 '{"op":"report","key":"'$K2'","apps":["Steam"]}' >/dev/null
-assert_exit 0 "its programs are in RAM" test -e "$GATYGO_RUN/apps/apps.$S2"
+api 192.168.1.30 '{"op":"report","key":"'$K2'","apps":["Steam"],"name":"Laptop 2"}' >/dev/null
+assert_exit 0 "its programs and name are in RAM" test -e "$GATYGO_RUN/apps/apps.$S2" -a -e "$GATYGO_RUN/apps/name.$S2"
 : > "$tmp/loads"
 assert_eq '{"ok":true}' "$(gatygo_apps_forget "$S2")" "forget"
 assert_eq "1 0" "$(_n "$tmp/loads") $(gatygo_apps_direct | grep -c '^ip ')" "the ruleset without it, at once"
 assert_exit 1 "its programs in RAM gone with it" test -e "$GATYGO_RUN/apps/apps.$S2"
+assert_exit 1 "its name in RAM gone with it" test -e "$GATYGO_RUN/apps/name.$S2"
 assert_eq "forgotten" "$(api 192.168.1.30 '{"op":"report","key":"'$K2'","apps":[]}' | jq -r .state)" "the app hears it"
 assert_eq '{"error":"not_found"}' "$(gatygo_apps_forget d000000000000)" "forget: no such device"
 

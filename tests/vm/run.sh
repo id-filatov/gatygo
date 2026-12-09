@@ -424,6 +424,19 @@ REP2="{\"op\":\"report\",\"key\":\"$KEY\",\"apps\":[\"e2e2\"]}"
 vm "$(appc c1 "$REP2") >/dev/null"
 expect "app: the page sees the last report's programs at once" '["e2e2"] ["e2e"]' \
     'echo "$(gatygo apps | jq -c ".devices[0].apps") $(uci get gatygo_apps.$(gatygo apps | jq -r ".devices[0].id").apps)"'
+expect "app: the report's answer carries gatygo's version" "$(vm 'cat /usr/lib/gatygo/version')" "$(appc c1 "$REP") | jsonfilter -e @.gatygo"
+# repn NAME [KEY] — a report with a name (renamed in the app); an apostrophe as ', appc quotes with '
+repn() { jq -nc --arg k "${2:-$KEY}" --arg n "$1" '{op: "report", key: $k, apps: ["e2e"], name: $n}' | sed "s/'/\\\\u0027/g"; }
+# the page has a new name at once; names are data, kept as they came
+for n in 'Гостиная TV' "TV 📺 \"Box\" 'one'" '<script>alert(1)</script>'; do
+    expect "app: a report with the name $n" "ok" "$(appc c1 "$(repn "$n")") | jsonfilter -e @.state"
+    expect "app: the page has it at once, as it came: $n" "$n" 'gatygo apps | jq -r ".devices[0].name"'
+done
+# a name that is not one is left out, the report is taken all the same
+for n in '   ' "$(printf 'a\nb')" "$(printf 'x\342\200\256y')"; do
+    expect "app: a report with a bad name ($(printf '%s' "$n" | od -An -c | tr -s ' '))" "ok" "$(appc c1 "$(repn "$n")") | jsonfilter -e @.state"
+    expect "app: the bad name left out" '<script>alert(1)</script>' 'gatygo apps | jq -r ".devices[0].name"'
+done
 # my rules for the app, as the router's xray tries them: the more specific domain first, whatever
 # the settings' order ("proxy" is "vpn" in the API); read from the settings, no reload needed
 vm 'uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=kino.example; uci set gatygo.@rule[-1].to=proxy
@@ -733,8 +746,21 @@ echo "== 10. start again, reboot"
 vm 'rm -f /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat; /etc/init.d/gatygo start; sleep 5'
 expect "running after start" "true" 'gatygo status | jq -r .running'
 check "start brought the missing geo files back" 'test -s /usr/share/xray/geosite.dat && test -s /usr/share/xray/geoip.dat'
+# a name from the app: within the minute of the last write the page has the newer one (RAM), after
+# a reboot the one on the flash
+vm 'ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true'
+REQ=$(vm "$(appc c1 '{"op":"request","name":"e2e reboot","platform":"android"}') | jsonfilter -e @.request")
+vm "ubus call gatygo apps_allow '{\"id\":\"$REQ\"}' >/dev/null"
+PB="{\"op\":\"poll\",\"request\":\"$REQ\"}"
+K10=$(vm "$(appc c1 "$PB") | jsonfilter -e @.key")
+# the one written goes through uci as it came: quotes, an apostrophe, markup, not Latin
+FN="Зал \"TV\" 'one' <b>x</b> 📺"
+vm "$(appc c1 "$(repn "$FN" "$K10")") >/dev/null; $(appc c1 "$(repn 'in RAM' "$K10")") >/dev/null"
+expect "app: a newer name within the minute: the page has it, the flash the one before" "in RAM|$FN" \
+    'echo "$(gatygo apps | jq -r ".devices[0].name")|$(uci get gatygo_apps.$(gatygo apps | jq -r ".devices[0].id").name)"'
 vm 'reboot' >/dev/null 2>&1; sleep 5
 ssh "$LAB_HOST" "cd $LAB_DIR && ./openwrt.sh wait >/dev/null" && sleep 15
+expect "app: after the reboot the page has the name on the flash" "$FN" 'gatygo apps | jq -r ".devices[0].name"'
 expect "running after reboot" "true" 'gatygo status | jq -r .running'
 expect "last update result survives the reboot" "ok" 'gatygo status | jq -r .last_update.result'
 check "table present after reboot" 'nft list table inet gatygo >/dev/null'

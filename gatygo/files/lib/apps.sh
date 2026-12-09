@@ -48,8 +48,8 @@ gatygo_apps_direct() {
 
 # --- requests, Allow, Forget and the app's API. The requests wait in RAM ($GATYGO_RUN/apps:
 # req.<id>, JSON), as do the time and address of each device's last report (seen.<section>:
-# "<time> <address>") and its programs (apps.<section>: the JSON list, the page's until a reboot;
-# the flash's copy may lag a minute behind).
+# "<time> <address>"), its programs (apps.<section>: the JSON list) and the name the app last sent
+# (name.<section>): the page's until a reboot, the flash's copy may lag a minute behind.
 
 # _gatygo_apps_rand N — N lowercase hex digits from the kernel's random source
 _gatygo_apps_rand() { head -c 32 /dev/urandom | sha256sum | cut -c1-"$1"; }
@@ -112,7 +112,8 @@ gatygo_apps_json() {
     for _gatygo_id in $(_gatygo_apps_ids); do
         _gatygo_seen=$(cat "$GATYGO_RUN/apps/seen.$_gatygo_id" 2>/dev/null)
         _gatygo_apps=$(cat "$GATYGO_RUN/apps/apps.$_gatygo_id" 2>/dev/null) || _gatygo_apps=$(uci -q get "gatygo_apps.$_gatygo_id.apps" 2>/dev/null)
-        jq -nc --arg id "$_gatygo_id" --arg name "$(uci -q get "gatygo_apps.$_gatygo_id.name" 2>/dev/null)" \
+        _gatygo_name=$(cat "$GATYGO_RUN/apps/name.$_gatygo_id" 2>/dev/null) || _gatygo_name=$(uci -q get "gatygo_apps.$_gatygo_id.name" 2>/dev/null)
+        jq -nc --arg id "$_gatygo_id" --arg name "$_gatygo_name" \
             --arg platform "$(uci -q get "gatygo_apps.$_gatygo_id.platform" 2>/dev/null)" \
             --arg ip "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" --arg mac "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" \
             --arg apps "$_gatygo_apps" --arg seen "$_gatygo_seen" --argjson now "$_gatygo_now" '
@@ -141,7 +142,7 @@ _gatygo_apps_allow() {
         else
             [ -z "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" ] && [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" = "$_gatygo_mac" ] || continue
         fi
-        uci -q delete "gatygo_apps.$_gatygo_id"; rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id"
+        uci -q delete "gatygo_apps.$_gatygo_id"; rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id" "$GATYGO_RUN/apps/name.$_gatygo_id"
     done
     _gatygo_id=d$(_gatygo_apps_rand 12)
     uci set "gatygo_apps.$_gatygo_id=device"
@@ -171,7 +172,7 @@ _gatygo_apps_forget() {
     case " $(_gatygo_apps_ids | tr '\n' ' ') " in *" $1 "*) ;; *) return 2 ;; esac
     uci -q delete "gatygo_apps.$1"
     _gatygo_apps_save || return 1
-    rm -f "$GATYGO_RUN/apps/seen.$1" "$GATYGO_RUN/apps/apps.$1"
+    rm -f "$GATYGO_RUN/apps/seen.$1" "$GATYGO_RUN/apps/apps.$1" "$GATYGO_RUN/apps/name.$1"
     gatygo_log info "apps: $1 forgotten"
 }
 
@@ -209,10 +210,12 @@ _gatygo_apps_rules() {
         | map({to: (if .to == "proxy" then "vpn" else .to end)} + (if has("domain") then {domain} else {ip} end))'
 }
 
-# _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs and
-# address noted; prints forgotten (no such key), refresh (its MAC or address changed: the ruleset
-# to load again) or ok. The programs come sorted, once each; a change of them alone is written at
-# most once a minute (the flash), the report after that writes it; RAM has them at once.
+# _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs,
+# name and address noted; prints forgotten (no such key), refresh (its MAC or address changed: the
+# ruleset to load again) or ok. The programs come sorted, once each. The name is optional: one that
+# is not a name (as a request's, and not only spaces) is left out, the rest of the report counts.
+# A change of the programs or the name alone is written at most once a minute (the flash), the
+# report after that writes it; RAM has them at once.
 _gatygo_apps_report() {
     _gatygo_h=$(printf '%s' "$1" | jq -r .key | tr -d '\n' | sha256sum | cut -d' ' -f1)
     _gatygo_id=''
@@ -225,11 +228,13 @@ _gatygo_apps_report() {
     fi
     _gatygo_ch=0 _gatygo_fw=0 _gatygo_now=$(date +%s)
     _gatygo_apps=$(printf '%s' "$1" | jq -c '.apps | unique')
+    _gatygo_name=$(printf '%s' "$1" | jq -r "$GATYGO_APPS_JQ_STR"' .name | select(okstr(40) and (explode | any(. != 32)))')
     _gatygo_wrote=$(cat "$GATYGO_RUN/apps/wrote.$_gatygo_id" 2>/dev/null)
-    if [ "$(uci -q get "gatygo_apps.$_gatygo_id.apps" 2>/dev/null)" != "$_gatygo_apps" ]; then
-        _gatygo_newapps=1
+    if [ "$(uci -q get "gatygo_apps.$_gatygo_id.apps" 2>/dev/null)" != "$_gatygo_apps" ] \
+        || { [ -n "$_gatygo_name" ] && [ "$(uci -q get "gatygo_apps.$_gatygo_id.name" 2>/dev/null)" != "$_gatygo_name" ]; }; then
+        _gatygo_new=1
     else
-        _gatygo_newapps=0
+        _gatygo_new=0
     fi
     if [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" != "$3" ]; then
         uci set "gatygo_apps.$_gatygo_id.mac=$3"; _gatygo_ch=1 _gatygo_fw=1
@@ -240,9 +245,10 @@ _gatygo_apps_report() {
     elif [ "$4" != 1 ] && [ -n "$_gatygo_was" ]; then
         uci -q delete "gatygo_apps.$_gatygo_id.ip"; _gatygo_ch=1 _gatygo_fw=1
     fi
-    # the programs with the address that changed, or when the last write is a minute old
-    if [ "$_gatygo_newapps" = 1 ] && { [ "$_gatygo_ch" = 1 ] || [ $((_gatygo_now - ${_gatygo_wrote:-0})) -ge 60 ]; }; then
+    # the programs and the name with the address that changed, or when the last write is a minute old
+    if [ "$_gatygo_new" = 1 ] && { [ "$_gatygo_ch" = 1 ] || [ $((_gatygo_now - ${_gatygo_wrote:-0})) -ge 60 ]; }; then
         uci set "gatygo_apps.$_gatygo_id.apps=$_gatygo_apps"; _gatygo_ch=1
+        [ -z "$_gatygo_name" ] || uci set "gatygo_apps.$_gatygo_id.name=$_gatygo_name"
     fi
     if [ "$_gatygo_ch" = 1 ]; then
         _gatygo_apps_save || return 1
@@ -250,17 +256,18 @@ _gatygo_apps_report() {
     fi
     echo "$_gatygo_now $2" > "$GATYGO_RUN/apps/seen.$_gatygo_id"
     echo "$_gatygo_apps" > "$GATYGO_RUN/apps/apps.$_gatygo_id"
+    [ -z "$_gatygo_name" ] || printf '%s\n' "$_gatygo_name" > "$GATYGO_RUN/apps/name.$_gatygo_id"
     [ "$_gatygo_fw" = 0 ] && echo ok || echo refresh
 }
 
 # _gatygo_apps_report_answer BODY — the answer to a report of a device the router knows, made after
-# the lock is let go (my rules may be many)
+# the lock is let go (my rules may be many); gatygo's version in it, as hello's
 _gatygo_apps_report_answer() {
     _gatygo_rules=$(_gatygo_apps_rules)
     _gatygo_rh=$(printf '%s' "$_gatygo_rules" | sha256sum | cut -d' ' -f1)
-    jq -nc --argjson dscp "$GATYGO_APP_DSCP" --argjson running "$(_gatygo_apps_running)" --argjson rules "$_gatygo_rules" \
+    jq -nc --arg v "$GATYGO_VERSION" --argjson dscp "$GATYGO_APP_DSCP" --argjson running "$(_gatygo_apps_running)" --argjson rules "$_gatygo_rules" \
         --arg hash "$_gatygo_rh" --arg had "$(printf '%s' "$1" | jq -r '.rules_hash // ""')" \
-        '{api: 1, state: "ok", dscp: $dscp, running: $running, rules_hash: $hash} + (if $had == $hash then {} else {rules: $rules} end)'
+        '{api: 1, state: "ok", gatygo: $v, dscp: $dscp, running: $running, rules_hash: $hash} + (if $had == $hash then {} else {rules: $rules} end)'
 }
 
 # _gatygo_apps_running — true when gatygo's ruleset is in place (the VPN on, closed or not)
