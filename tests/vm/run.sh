@@ -433,7 +433,7 @@ for n in 'Гостиная TV' "TV 📺 \"Box\" 'one'" '<script>alert(1)</script
     expect "app: the page has it at once, as it came: $n" "$n" 'gatygo apps | jq -r ".devices[0].name"'
 done
 # a name that is not one is left out, the report is taken all the same
-for n in '   ' "$(printf 'a\nb')" "$(printf 'x\342\200\256y')"; do
+for n in '   ' "$(printf 'a\nb')" "$(printf 'a\342\200\250b')" "$(printf 'x\342\200\256y')"; do
     expect "app: a report with a bad name ($(printf '%s' "$n" | od -An -c | tr -s ' '))" "ok" "$(appc c1 "$(repn "$n")") | jsonfilter -e @.state"
     expect "app: the bad name left out" '<script>alert(1)</script>' 'gatygo apps | jq -r ".devices[0].name"'
 done

@@ -122,7 +122,7 @@ done
 assert_exit 1 "and never run" test -e "$tmp/ran2"
 # a name that is not one is left out; the rest of the report is taken as ever
 _good=$(gatygo_apps_json | jq -r '.devices[0].name')
-for n in '"   "' '""' '"a\nb"' '"x‮y"' '"‏"' '"'"$(printf '%041d' 0)"'"' '42' '["x"]' 'null'; do
+for n in '"   "' '""' '"a\nb"' '"a\u2028b"' '"\u2029"' '"x\u202ey"' '"\u200f"' '"'"$(printf '%041d' 0)"'"' '42' '["x"]' 'null'; do
     _a=$(api $TV '{"op":"report","key":"'$K'","apps":["Steam"],"name":'"$n"'}' | jq -r .state)
     assert_eq "ok $_good [\"Steam\"]" "$_a $(gatygo_apps_json | jq -r '.devices[0] | "\(.name) \(.apps | tojson)"')" "a name left out, the report taken: $n"
     _rep $TV '["qBittorrent"]' >/dev/null
@@ -224,9 +224,10 @@ _bad bad_request '{"op":"request","name":"","platform":"android"}' "an empty nam
 _bad bad_request '{"op":"request","name":"x","platform":"linux"}' "an unknown platform"
 _bad bad_request "$(printf '{"op":"request","name":"\377\376","platform":"android"}')" "bytes that are not UTF-8"
 _bad bad_request '{"op":"request","name":["x"],"platform":"android"}' "a name that is not a string"
-for c in 0085 009b 061c 200e 200f 202a 202e 2066 2069; do
-    _bad bad_request '{"op":"request","name":"Mi\u'$c'Box","platform":"android"}' "a name with U+$c (a control or text-direction character)"
+for c in 0085 009b 061c 200e 200f 2028 2029 202a 202e 2066 2069; do
+    _bad bad_request '{"op":"request","name":"Mi\u'$c'Box","platform":"android"}' "a name with U+$c (a control, line-separator or text-direction character)"
 done
+_bad bad_request '{"op":"request","name":"   ","platform":"android"}' "a name of spaces only"
 _bad bad_request '{"op":"report","key":"'$K2'","apps":"qBittorrent"}' "programs not as a list"
 _bad bad_request '{"op":"report","key":"'$K2'","apps":'"$(jq -nc '[range(51) | "p\(.)"]')"'}' "51 programs"
 _bad bad_request '{"op":"report","key":"'$K2'","apps":["'"$(printf '%061d' 0)"'"]}' "a program name of 61 characters"

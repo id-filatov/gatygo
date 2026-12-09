@@ -193,10 +193,12 @@ gatygo_apps_forget() { _gatygo_apps_button _gatygo_apps_forget "$1" && gatygo_fw
 
 # jq: a string of 1..$max characters, none of them a control character (C0, DEL, C1), a character
 # that turns the text's direction (a name made to read as another), or what was not UTF-8 (jq reads
-# such bytes as U+FFFD)
+# such bytes as U+FFFD). A device's name (okname): such a string of 1..40, not of spaces only and
+# with no line or paragraph separator (U+2028, U+2029)
 GATYGO_APPS_JQ_STR='def okstr($max): type == "string" and length >= 1 and length <= $max
     and (explode | all(. >= 32 and (. < 127 or . > 159) and . != 1564 and . != 8206 and . != 8207
-        and (. < 8234 or . > 8238) and (. < 8294 or . > 8297) and . != 65533));'
+        and (. < 8234 or . > 8238) and (. < 8294 or . > 8297) and . != 65533));
+    def okname: okstr(40) and (explode | any(. != 32) and all(. != 8232 and . != 8233));'
 
 # _gatygo_apps_rules — my rules for the app, in the order the router's xray tries them, the first
 # that matches winning (order.jq): [{to: block|vpn|direct, domain or ip}], the blocks first, a
@@ -213,7 +215,7 @@ _gatygo_apps_rules() {
 # _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs,
 # name and address noted; prints forgotten (no such key), refresh (its MAC or address changed: the
 # ruleset to load again) or ok. The programs come sorted, once each. The name is optional: one that
-# is not a name (as a request's, and not only spaces) is left out, the rest of the report counts.
+# is not a name (okname, as a request's) is left out, the rest of the report counts.
 # A change of the programs or the name alone is written at most once a minute (the flash), the
 # report after that writes it; RAM has them at once.
 _gatygo_apps_report() {
@@ -228,7 +230,7 @@ _gatygo_apps_report() {
     fi
     _gatygo_ch=0 _gatygo_fw=0 _gatygo_now=$(date +%s)
     _gatygo_apps=$(printf '%s' "$1" | jq -c '.apps | unique')
-    _gatygo_name=$(printf '%s' "$1" | jq -r "$GATYGO_APPS_JQ_STR"' .name | select(okstr(40) and (explode | any(. != 32)))')
+    _gatygo_name=$(printf '%s' "$1" | jq -r "$GATYGO_APPS_JQ_STR"' .name | select(okname)')
     _gatygo_wrote=$(cat "$GATYGO_RUN/apps/wrote.$_gatygo_id" 2>/dev/null)
     if [ "$(uci -q get "gatygo_apps.$_gatygo_id.apps" 2>/dev/null)" != "$_gatygo_apps" ] \
         || { [ -n "$_gatygo_name" ] && [ "$(uci -q get "gatygo_apps.$_gatygo_id.name" 2>/dev/null)" != "$_gatygo_name" ]; }; then
@@ -312,7 +314,7 @@ gatygo_apps_api() {
         || { echo '{"api":1,"error":"bad_request"}'; return 0; }
     case $_gatygo_op in
         hello) _gatygo_check='true' ;;
-        request) _gatygo_check='(.name | okstr(40)) and (.platform | IN("android", "macos", "windows"))' ;;
+        request) _gatygo_check='(.name | okname) and (.platform | IN("android", "macos", "windows"))' ;;
         poll) _gatygo_check='(.request | type == "string" and length == 16 and (explode | all((. >= 48 and . <= 57) or (. >= 97 and . <= 102))))' ;;
         report) _gatygo_check='(.key | type == "string" and length == 32 and (explode | all((. >= 48 and . <= 57) or (. >= 97 and . <= 102))))
             and (.apps | type == "array" and length <= 50 and all(okstr(60)))
