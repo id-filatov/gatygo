@@ -87,11 +87,13 @@ assert_exit 0 "closed: the app devices' marked packets go out before the home ne
     test "${_app:-99}" -lt "${_refuse:-0}"
 _app6=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @app_mac ip6 dscp 5 counter return' | head -n 1 | cut -d: -f1)
 assert_exit 0 "closed: over IPv6 too ($_app6 < $_refuse)" test "${_app6:-99}" -lt "${_refuse:-0}"
+_app=$(printf '%s\n' "$_closed" | grep -n 'ip saddr @app_seen ip dscp 5 counter return' | cut -d: -f1)
+assert_exit 0 "closed: and from their address with another MAC ($_app < $_refuse)" test "${_app:-99}" -lt "${_refuse:-0}"
 # their marked DNS to the router: the resolver outside the tunnel, with the app devices alone too
 # (direct_dns, a resolver at home answering through the router)
 uci set gatygo.main.direct_dns=9.9.9.9
 gatygo_load_config
-assert_eq "2 1" "$(gatygo_nft_ruleset | grep -c 'ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 9.9.9.9$') $(gatygo_nft_ruleset | grep -c 'ct status dnat ip daddr 9.9.9.9 meta l4proto { tcp, udp } th dport 53 counter masquerade$')" \
+assert_eq "3 1" "$(gatygo_nft_ruleset | grep -c 'ip dscp 5 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter dnat ip to 9.9.9.9$') $(gatygo_nft_ruleset | grep -c 'ct status dnat ip daddr 9.9.9.9 meta l4proto { tcp, udp } th dport 53 counter masquerade$')" \
     "app devices alone: direct_dns answers their marked DNS, a resolver at home is masqueraded"
 uci -q delete gatygo.main.direct_dns
 gatygo_load_config

@@ -465,6 +465,11 @@ expect "app: my rules, in the router's order" '[{"to":"direct","domain":"cdn.kin
 vm 'while uci -q delete gatygo.@rule[0]; do :; done; uci commit gatygo'
 expect "app: c1's marked connection goes direct" "direct" "$(path c1 192.168.1.50 42001)"
 expect "app: c1's other connections go to xray" "xray" "$(path c1 192.168.1.50 41010)"
+# with another MAC (its ports bonded, section 8d) the marked ones still go direct, and only they do
+vm "$(mac1 02:00:00:00:02:01)"
+expect "app: c1 with another MAC, its marked connection goes direct" "direct" "$(path c1 192.168.1.50 42004)"
+expect "app: and its other connections go to xray" "xray" "$(path c1 192.168.1.50 41021)"
+vm "$(mac1 "$MAC1")"
 expect "app: c2 marks the same but is not allowed: xray" "xray" "$(path c2 192.168.1.51 42002)"
 # a marked download keeps going while the VPN restarts: it never was xray's
 DL=$(vm 'u=http://downloads.openwrt.org/releases/25.12.5/targets/armsr/armv8
