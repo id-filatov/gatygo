@@ -4,6 +4,7 @@
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/service.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/dns.sh"
 
 _gatygo_is_url() { case $1 in http://?* | https://?*) return 0 ;; *) return 1 ;; esac; }
 
@@ -161,15 +162,15 @@ gatygo_geo_fetch() {
         _gatygo_cur=$GATYGO_ASSETS/$_gatygo_n
         _gatygo_crc=0
         if [ "$_gatygo_cond" = 1 ] && [ -f "$_gatygo_cur" ]; then
-            _gatygo_code=$(curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
+            _gatygo_code=$(gatygo_curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
                 --retry 2 --retry-delay 5 --proto '=http,https' \
                 -L --max-redirs 3 --proto-redir '=https' -R -z "$_gatygo_cur" \
-                -o "$_gatygo_stage/$_gatygo_n" -w '%{http_code}' "$_gatygo_u" 2>/dev/null) || _gatygo_crc=$?
+                -o "$_gatygo_stage/$_gatygo_n" "$_gatygo_u") || _gatygo_crc=$?
         else
-            _gatygo_code=$(curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
+            _gatygo_code=$(gatygo_curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
                 --retry 2 --retry-delay 5 --proto '=http,https' \
                 -L --max-redirs 3 --proto-redir '=https' -R \
-                -o "$_gatygo_stage/$_gatygo_n" -w '%{http_code}' "$_gatygo_u" 2>/dev/null) || _gatygo_crc=$?
+                -o "$_gatygo_stage/$_gatygo_n" "$_gatygo_u") || _gatygo_crc=$?
         fi
         if [ "$_gatygo_crc" != 0 ]; then
             gatygo_log error "geo: download of $_gatygo_n failed (HTTP ${_gatygo_code:-none}, curl exit $_gatygo_crc)"
@@ -200,6 +201,7 @@ gatygo_geo_restore() {
     _gatygo_rs=$(mktemp -d) || return 1
     gatygo_geo_fetch "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat" "$_gatygo_rs"
     _gatygo_rf=$?
+    rm -f "$GATYGO_RUN/direct-names"
     if [ "$_gatygo_rf" -eq 1 ]; then rm -rf "$_gatygo_rs"; return 1; fi
     if [ "$_gatygo_rf" -eq 0 ] && [ -s "$GATYGO_STATE/xray.json" ]; then
         mkdir "$_gatygo_rs/test"

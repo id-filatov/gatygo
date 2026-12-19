@@ -33,6 +33,48 @@ gatygo_direct_dns() {
     printf '%s\n' "${_gatygo_ns:-1.1.1.1}"
 }
 
+# _gatygo_direct_name URL — the host of URL as the resolver outside the tunnel knows it, in the form
+# curl's --resolve takes: host:port:address[,address]. IPv4 only, as that resolver's other uses.
+# Exit 1 and nothing printed: an address already, or a name it does not know.
+_gatygo_direct_name() {
+    _gatygo_dn=${1#*://}
+    _gatygo_dn=${_gatygo_dn%%[/?#]*}
+    _gatygo_dn=${_gatygo_dn##*@}
+    case $1 in https:*) _gatygo_dp=443 ;; *) _gatygo_dp=80 ;; esac
+    case $_gatygo_dn in *:*) _gatygo_dp=${_gatygo_dn##*:} _gatygo_dn=${_gatygo_dn%:*} ;; esac
+    case $_gatygo_dn in '' | *[!A-Za-z0-9._-]*) return 1 ;; esac
+    _gatygo_da=$(nslookup "$_gatygo_dn" "$(gatygo_direct_dns)" 2>/dev/null </dev/null \
+        | awk '/^Name:/ { n = 1; next } n && /^Address/ && $NF ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $NF }' | sort -u | tr '\n' ',')
+    [ -n "$_gatygo_da" ] || return 1
+    printf '%s:%s:%s\n' "$_gatygo_dn" "$_gatygo_dp" "${_gatygo_da%,}"
+}
+
+# gatygo_curl ARG... URL — curl for what gatygo itself needs to get the VPN going (the subscription,
+# the geo files): prints the HTTP status, exits as curl does. The router's DNS goes through the
+# tunnel: with its servers dead no name is found, and the update that brings new servers would never
+# come. A name not found is asked of the resolver outside the tunnel, the names of redirects too (4
+# at most). The ones found are in $GATYGO_RUN/direct-names until the update ends (gatygo_update).
+# The names are not logged: the subscription's is a part of the link.
+gatygo_curl() {
+    _gatygo_cf="$GATYGO_RUN/direct-names" _gatygo_cn=0
+    while :; do
+        _gatygo_cr=$(sed 's/^/--resolve /' "$_gatygo_cf" 2>/dev/null | tr '\n' ' ')
+        # shellcheck disable=SC2086
+        _gatygo_co=$(curl $_gatygo_cr -w '%{http_code} %{time_namelookup} %{url_effective}' "$@" 2>/dev/null)
+        _gatygo_cc=$?
+        _gatygo_ct=${_gatygo_co#* }
+        # 6: no such name; 28 with no time of a lookup: the DNS did not answer in time
+        case $_gatygo_cc:${_gatygo_ct%% *} in 6:* | 28:0.000000) ;; *) break ;; esac
+        [ "$_gatygo_cn" -lt 4 ] || break
+        _gatygo_cn=$((_gatygo_cn + 1))
+        _gatygo_ca=$(_gatygo_direct_name "${_gatygo_ct#* }") || break
+        [ -s "$_gatygo_cf" ] || gatygo_log info "a name is not found through the VPN's DNS: asking the resolver outside the tunnel"
+        mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_ca" >> "$_gatygo_cf"
+    done
+    printf '%s\n' "${_gatygo_co%% *}"
+    return "$_gatygo_cc"
+}
+
 _gatygo_dnsmasq_reload() {
     _gatygo_i=${GATYGO_DNSMASQ_INIT:-/etc/init.d/dnsmasq}
     [ -x "$_gatygo_i" ] && "$_gatygo_i" reload >/dev/null 2>&1

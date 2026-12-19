@@ -604,6 +604,56 @@ printf "GATYGO_WAY='gatygo'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub" | sh
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a saved way that no longer gives Xray JSON"
 assert_eq "/sub gatygo/dev;/sub $MX|mixed" "$(_asked)|$(_way)" "the others follow, the saved one is not asked twice"
 
+# --- a message in place of the subscription: Xray JSON whose servers are none (a provider that does
+# not serve gatygo's name). It is no subscription: the next name is asked, and what works stays
+_names0=${NSLOOKUP_STUB_FILE:-}
+export NSLOOKUP_STUB_FILE="$tmp/names"
+printf 'one.example.com 192.0.2.10\nstub.example.com 192.0.2.11\n' > "$NSLOOKUP_STUB_FILE"
+_to() { uci set gatygo.main.sub_url="$M/$1"; rm -f "$GATYGO_STATE/sub-way.env"; _mark; gatygo_update 2>>"$tmp/stderr.log"; }
+uci set gatygo.main.profile=''
+_to sub-stub; assert_eq "0" "$?" "a message to gatygo's name: the update succeeds"
+assert_eq "/sub-stub gatygo/dev;/sub-stub $MX|mixed" "$(_asked)|$(_way)" "the next name gets the subscription"
+assert_eq "ok 22" "$(_last RESULT) $(jq length "$GATYGO_STATE/subscription.json")" "the countries, not the message"
+_to sub-stubexact; assert_eq "0 happ" "$? $(_way)" "a message to every name but one: that one is found"
+# gatygo's name was kept by a version that took the message for a subscription
+uci set gatygo.main.sub_url=$M/sub-stub
+printf "GATYGO_WAY='gatygo'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub-stub" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0 mixed" "$? $(_way)" "gatygo's name saved: the next one all the same"
+_xr=$(sha256sum < "$GATYGO_STATE/xray.json"); _sj=$(sha256sum < "$GATYGO_STATE/subscription.json"); _pr=$(cat "$GATYGO_STATE/profile")
+_to sub-stuball; assert_eq "1" "$?" "a message to every name"
+assert_eq "7" "$(_asked | tr ';' '\n' | grep -c .)" "every way is asked once"
+assert_eq "error provider_message" "$(_last RESULT) $(_last CODE)" "CODE=provider_message"
+assert_eq "Your plan has ended" "$(_last TEXT)" "what the provider says is kept for the page"
+assert_eq "$_xr $_sj $_pr" "$(sha256sum < "$GATYGO_STATE/xray.json") $(sha256sum < "$GATYGO_STATE/subscription.json") $(cat "$GATYGO_STATE/profile")" "the config, the countries and the profile stay"
+assert_eq "5 5" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_USERINFO_DOWNLOAD) $(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_USERINFO_TOTAL)" "the traffic and the notices that came with it are the page's"
+assert_eq "$(printf '%s' "$M/sub-stuball" | sha256sum | cut -d' ' -f1) -rw-------" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR) $(ls -l "$GATYGO_STATE/headers.env" | cut -c1-10)" "noted as this link's, 0600"
+assert_eq "provider_message Your plan has ended" "$(sh "$CLI" status | jq -r '"\(.last_update.code) \(.last_update.text)"')" "the status has it"
+_to sub-stubrefuse; assert_eq "1 provider_message" "$? $(_last CODE)" "a message to gatygo's name, a refusal to the next: the message is the answer"
+assert_eq "/sub-stubrefuse gatygo/dev;/sub-stubrefuse $MX" "$(_asked)" "and no other name after the refusal"
+assert_eq "App not supported / Install <b>Another</b> app" "$(_last TEXT)" "as the provider wrote it"
+_to sub; assert_eq "ok " "$(_last RESULT) $(_last TEXT)" "a good update: no text is left"
+# one server to gatygo's name: a message on a server that has an address, or all there is. One more name tells
+_to sub-stubreal; assert_eq "0 mixed 22" "$? $(_way) $(jq length "$GATYGO_STATE/subscription.json")" "one server to gatygo's name, many to the next: the many"
+_to sub-one; assert_eq "0 gatygo 1" "$? $(_way) $(jq length "$GATYGO_STATE/subscription.json")" "one server to both names: it is the subscription"
+assert_eq "/sub-one gatygo/dev;/sub-one $MX" "$(_asked)" "after one more request"
+_to sub-oneown; assert_eq "0 gatygo 1" "$? $(_way) $(jq length "$GATYGO_STATE/subscription.json")" "one server to gatygo's name, nothing to the next: it is the subscription"
+assert_eq "/sub-oneown gatygo/dev;/sub-oneown $MX" "$(_asked)" "after one more request too"
+assert_eq "Example VPN" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_PROFILE_TITLE)" "with the headers of its own answer"
+
+# --- the router's DNS goes through the tunnel: with its servers dead no name is found, the panel's
+# either. The resolver outside the tunnel is asked then (here the nslookup stub knows the name alone)
+printf 'panel.example 127.0.0.1\n' > "$NSLOOKUP_STUB_FILE"
+uci set gatygo.main.sub_url=http://panel.example:8789/sub; rm -f "$GATYGO_STATE/sub-way.env"
+_n0=$(grep -c 'asking the resolver outside the tunnel' "$SYSLOG_STUB_FILE")
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0 ok" "$? $(_last RESULT)" "a name only the resolver outside knows: the update succeeds"
+assert_eq "/sub gatygo/dev;/sub $MX" "$(_asked)" "the requests are the same"
+assert_eq "$((_n0 + 1))" "$(grep -c 'asking the resolver outside the tunnel' "$SYSLOG_STUB_FILE")" "asked once for the whole update"
+assert_exit 1 "and forgotten with it" test -e "$GATYGO_RUN/direct-names"
+uci set gatygo.main.sub_url=http://nowhere.example:8789/sub; rm -f "$GATYGO_STATE/sub-way.env"
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1 fetch_failed" "$? $(_last CODE)" "a name nobody knows: the download failed"
+if [ -n "$_names0" ]; then NSLOOKUP_STUB_FILE=$_names0; else unset NSLOOKUP_STUB_FILE; fi
+uci set gatygo.main.sub_url=$M/sub; rm -f "$GATYGO_STATE/sub-way.env"; gatygo_update 2>>"$tmp/stderr.log"
+
 # a link that does not answer at all: gatygo's name and one more request to it (curl retries inside), then the spare
 mkdir -p "$tmp/bin"
 printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u" >> "%s/curl.urls"\nexec /usr/bin/curl "$@"\n' "$tmp" > "$tmp/bin/curl"; chmod +x "$tmp/bin/curl"

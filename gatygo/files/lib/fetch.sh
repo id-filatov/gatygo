@@ -9,12 +9,13 @@
 # Below: the ways of asking for it (which User-Agent, which address) and the one that worked.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/dns.sh"
 
 gatygo_fetch() {
     _gatygo_url=$1 _gatygo_ua=$2 _gatygo_hwid=$3 _gatygo_body=$4 _gatygo_hdr=$5 _gatygo_retries=${6:-3} _gatygo_lvl=${7:-error} _gatygo_maxt=${8:-30}
     set --
     [ -z "$_gatygo_hwid" ] || set -- -H "x-hwid: $_gatygo_hwid"
-    _gatygo_code=$(curl -sS --connect-timeout 10 --max-time "$_gatygo_maxt" --retry "$_gatygo_retries" --retry-delay 5 --retry-connrefused \
+    _gatygo_code=$(gatygo_curl -sS --connect-timeout 10 --max-time "$_gatygo_maxt" --retry "$_gatygo_retries" --retry-delay 5 --retry-connrefused \
         --proto '=http,https' \
         -A "$_gatygo_ua" "$@" \
         -H "x-device-os: OpenWrt" \
@@ -22,7 +23,7 @@ gatygo_fetch() {
         -H "x-device-model: $(gatygo_device_model)" \
         -H "Accept: */*" \
         -H "Accept-Encoding: identity" \
-        -D "$_gatygo_hdr" -o "$_gatygo_body" -w '%{http_code}' "$_gatygo_url" 2>/dev/null)
+        -D "$_gatygo_hdr" -o "$_gatygo_body" "$_gatygo_url")
     _gatygo_rc=$?
     if [ "$_gatygo_rc" -ne 0 ]; then
         gatygo_log "$_gatygo_lvl" "fetch: curl failed (exit $_gatygo_rc)"

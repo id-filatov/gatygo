@@ -21,6 +21,54 @@ _reason=$(gatygo_sub_validate "$tmp/base64-body.txt" 2>&1)
 assert_eq "1" "$(printf '%s\n' "$_reason" | grep -c .)" "rejection prints exactly one reason line"
 case $_reason in *User-Agent*) _t_bad "the reason sends nobody to a User-Agent setting: $_reason" ;; *) _t_ok ;; esac
 
+# --- what the servers of an answer are: many, one (with its host), or none: a message in their place
+_srv() { # FILE REMARKS ADDRESS PORT [ID]: one more profile in FILE
+    [ -s "$1" ] || echo '[]' > "$1"
+    jq --arg r "$2" --arg a "$3" --argjson p "$4" --arg id "${5:-11111111-2222-4333-8444-555555555555}" \
+        '. + [{remarks: $r, outbounds: [{protocol: "vless", settings: {vnext: [{address: $a, port: $p, users: [{id: $id}]}]}}, {protocol: "freedom"}, {protocol: "blackhole"}]}]' \
+        "$1" > "$1.t" && mv "$1.t" "$1"
+}
+export NSLOOKUP_STUB_FILE="$tmp/names"; printf 'one.example.com 192.0.2.10\n' > "$tmp/names"
+_kind() { gatygo_sub_kind "$tmp/$1.json" 9.9.9.9; }
+assert_eq "many" "$(gatygo_sub_kind "$FIX" 9.9.9.9)" "the fixture: many servers"
+_srv "$tmp/k1.json" "A" one.example.com 443; _srv "$tmp/k1.json" "B" one.example.com 443
+assert_eq "one" "$(_kind k1)" "two profiles on one server: one"
+_srv "$tmp/k1.json" "C" one.example.com 8443
+assert_eq "many" "$(_kind k1)" "another port: many"
+_srv "$tmp/k2.json" "Not supported" conn.ect 1234; _srv "$tmp/k2.json" "Install it" conn.ect 1234
+assert_eq "none" "$(_kind k2)" "a name that does not exist: none"
+for _a in '0.0.0.0 1' '0.0.0.0 443' '127.0.0.1 443' 'localhost 443' ':: 443' '192.0.2.7 1' '192.0.2.7 0'; do
+    rm -f "$tmp/k3.json"; _srv "$tmp/k3.json" "x" "${_a% *}" "${_a#* }"
+    assert_eq "none" "$(_kind k3)" "no server: $_a"
+done
+rm -f "$tmp/k3.json"; _srv "$tmp/k3.json" "x" 192.0.2.7 443 00000000-0000-0000-0000-000000000000
+assert_eq "none" "$(_kind k3)" "the zero id: none"
+rm -f "$tmp/k3.json"; _srv "$tmp/k3.json" "x" 192.0.2.7 443
+assert_eq "one" "$(_kind k3)" "an address is not asked of the DNS: one"
+_srv "$tmp/k3.json" "Ends soon" 0.0.0.0 1
+assert_eq "one" "$(_kind k3)" "a message next to a server: one"
+printf '[{"remarks":"s","outbounds":[{"protocol":"shadowsocks","settings":{"servers":[{"address":"conn.ect","port":1234}]}}]}]' > "$tmp/k4.json"
+assert_eq "none" "$(_kind k4)" "shadowsocks: its servers are looked at"
+printf '[{"remarks":"w","outbounds":[{"protocol":"wireguard","settings":{"peers":[{"endpoint":"wg.example:51820"}]}}]}]' > "$tmp/k5.json"
+assert_eq "one" "$(_kind k5)" "wireguard: an endpoint is not a name to look up"
+printf '[{"remarks":"v","outbounds":[{"protocol":"vless","settings":{"address":"conn.ect","port":1234,"id":"a"}}]}]' > "$tmp/k6.json"
+assert_eq "none" "$(_kind k6)" "the short form of vless"
+printf '[{"remarks":"d","outbounds":[{"protocol":"freedom"}]}]' > "$tmp/k7.json"
+assert_eq "many" "$(_kind k7)" "a profile that names no server at all is no message"
+# the DNS did not answer (no NXDOMAIN): nothing is known of the name, the answer is taken
+nslookup() { printf ';; connection timed out; no servers could be reached\n'; return 1; }
+assert_eq "one" "$(_kind k2)" "the DNS is silent: one, not none"
+# a name of the router's own (its hosts file, a dnsmasq entry): the resolver outside does not know it
+nslookup() {
+    if [ $# -gt 1 ]; then printf "** server can't find %s: NXDOMAIN\n" "$1"; return 1; fi
+    printf 'Server:\t\t127.0.0.1\nAddress:\t127.0.0.1:53\n\nName:\t%s\nAddress: 192.0.2.9\n' "$1"
+}
+assert_eq "one" "$(_kind k2)" "a name only the router itself knows: one"
+unset -f nslookup
+assert_eq "Not supported / Install it" "$(gatygo_sub_told "$tmp/k2.json")" "the message: the names of the profiles"
+jq -n '[range(9) | {remarks: "line \(.)\nnext", outbounds: [{}]}]' > "$tmp/k8.json"
+assert_eq "line 0 next / line 1 next / line 2 next / line 3 next / line 4 next" "$(gatygo_sub_told "$tmp/k8.json")" "in one line, five of them at most"
+
 # --- profiles: everything, balancer configs first
 _p=$(gatygo_sub_profiles "$FIX")
 assert_eq "22" "$(printf '%s' "$_p" | jq length)" "all 22 configs are listed"

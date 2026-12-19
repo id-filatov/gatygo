@@ -205,6 +205,16 @@ vm 'gatygo select "📍 Bravo" >/dev/null 2>&1'
 expect "a switch after it keeps the failed update in sight" "error fetch_failed ok applied" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_update.code) \(.last_select.result) \(.last_select.code)\""'
 vm 'gatygo update >/dev/null 2>&1'
 expect "the next update drops the switch's result" "ok null" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_select)\""'
+# a provider that answers gatygo's name with a message in place of the servers (Xray JSON on a name
+# that does not exist): the next name gets the countries; a message to every name leaves what works
+from() { echo "uci set gatygo.main.sub_url=http://10.0.2.2:8787/$1; uci commit gatygo; gatygo update >/dev/null 2>&1"; }
+vm "$(from sub-stub)"
+expect "a message to gatygo's name: the next one gets the countries" "ok 22 mixed 📍 Bravo" \
+    '. /etc/gatygo/sub-way.env; echo "$(gatygo status | jq -r "\"\(.last_update.result) \(.profiles | length)\"") $GATYGO_WAY $(cat /etc/gatygo/profile)"'
+vm "$(from sub-stuball)"
+expect "a message to every name: it is told, the countries stay" "provider_message, Your plan has ended, 22 📍 Bravo true" \
+    'gatygo status | jq -r "\"\(.last_update.code), \(.last_update.text), \(.profiles | length) \(.profile_used) \(.running)\""'
+vm "$(from sub)"
 
 echo "== 7b. my rules"
 # the panel down: Save & Apply puts the rules in from the cached subscription. The fixture's lists
@@ -364,11 +374,15 @@ vm "$(mac1 "$MAC1")"
 expect "devices: c1 by its own MAC, direct again" "direct" "$(path c1 192.168.1.50 41014)"
 # a direct resolver at home (a Pi-hole; here dnsmasq in c2): its answer comes back through the router
 vm 'ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
-        --address=/hairpin.test/192.0.2.99 -C /dev/null --pid-file=/tmp/c2dns.pid
+        --address=/hairpin.test/192.0.2.99 --address=/panel.test/10.0.2.2 -C /dev/null --pid-file=/tmp/c2dns.pid
     uci set gatygo.main.direct_dns=192.168.1.51; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5
     i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
 check "devices: a direct resolver at home answers c1 through the router" \
     'ip netns exec c1 /tmp/tmo 5 nslookup hairpin.test 192.168.1.1 2>/dev/null | grep -q 192.0.2.99'
+# the subscription at a name the VPN's DNS does not find (its servers dead, say): that resolver is asked
+vm 'uci set gatygo.main.sub_url=http://panel.test:8787/sub; uci commit gatygo; gatygo update >/dev/null 2>&1'
+expect "an update at a name only the resolver outside the tunnel knows" "ok updated" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_update.code)\""'
+vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; gatygo update >/dev/null 2>&1'
 vm 'kill $(cat /tmp/c2dns.pid) 2>/dev/null; rm -f /tmp/c2dns.pid; uci delete gatygo.main.direct_dns; uci commit gatygo
     /etc/init.d/gatygo reload; sleep 5; i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
 # the WAN comes up with another DNS (set on the interface here): the direct resolver follows it, in

@@ -685,6 +685,14 @@ msgid "It answered, but not with a list of countries. Ask your provider whether 
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your provider sent a message instead of countries"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "It says: “%s”."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The new settings from your provider did not pass the check"
 msgstr ""
 
@@ -914,6 +922,10 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The server answered, but not with a list of countries. Ask your provider whether routers are supported."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your provider sent a message instead of countries: “%s”."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js

@@ -583,6 +583,10 @@ return view.extend({
 			p.text = _('It answered, but not with a list of countries. Ask your provider whether routers are supported.') + kept;
 			p.action = retry;
 			break;
+		case 'provider_message':
+			// what the provider says in place of the servers, as it wrote it
+			p = { title: _('Your provider sent a message instead of countries'), text: _('It says: “%s”.').format(lu.text) + kept, action: retry };
+			break;
 		case 'test_failed':
 			p.title = _('The new settings from your provider did not pass the check');
 			p.text = _('gatygo tests every update before using it, and this one failed.') + kept;
@@ -760,9 +764,11 @@ return view.extend({
 	renderSetup: function(st, dis) {
 		var lu = st.last_update || {}, failed = st.configured && lu.result == 'error', error = this.urlError, detail = null;
 		if (!error && failed) {
-			detail = lu.message;
+			// the provider's message is told whole above it
+			detail = (lu.code == 'provider_message') ? null : lu.message;
 			error = (lu.code == 'fetch_failed') ? _('This link did not work. Check that you copied the whole link from your provider.')
 				: (lu.code == 'not_recognised') ? _('The server answered, but not with a list of countries. Ask your provider whether routers are supported.')
+				: (lu.code == 'provider_message') ? _('Your provider sent a message instead of countries: “%s”.').format(lu.text)
 				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your provider’s account and try again.')
 				: (lu.code == 'core_failed') ? _('gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again.')
 				: _('gatygo could not set up the connection.');

@@ -14,10 +14,11 @@
 . "${GATYGO_LIB:-/usr/lib/gatygo}/relay.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/rules.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/suburl.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/dns.sh"
 
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
 
-# _gatygo_record FILE RESULT CODE MESSAGE [PROFILE] [RESTARTED] — write an outcome file and log the message
+# _gatygo_record FILE RESULT CODE MESSAGE [PROFILE] [RESTARTED] [TEXT] — write an outcome file and log the message
 _gatygo_record() {
     _gatygo_rf=$1; shift
     {
@@ -27,6 +28,7 @@ _gatygo_record() {
         echo "MESSAGE=$(gatygo_shquote "$3")"
         echo "PROFILE=$(gatygo_shquote "${4:-}")"
         echo "RESTARTED=$(gatygo_shquote "${5:-0}")"
+        echo "TEXT=$(gatygo_shquote "${6:-}")"
     } > "$_gatygo_rf.tmp" && mv "$_gatygo_rf.tmp" "$_gatygo_rf"
     case $1 in
         error) gatygo_log error "$3" ;;
@@ -35,10 +37,11 @@ _gatygo_record() {
     esac
 }
 
-# gatygo_result RESULT CODE MESSAGE [PROFILE] [RESTARTED] — record the outcome of an update for the UI
-# and log it. CODE is a stable name of the cause (the page picks its wording by it); MESSAGE is for
-# the log. One small file in the state dir, overwritten each time: the panel shows the last real
-# result right after a reboot instead of nothing until the boot-time update has run.
+# gatygo_result RESULT CODE MESSAGE [PROFILE] [RESTARTED] [TEXT] — record the outcome of an update for
+# the UI and log it. CODE is a stable name of the cause (the page picks its wording by it); MESSAGE is
+# for the log; TEXT is what the provider says, for the page. One small file in the state dir,
+# overwritten each time: the panel shows the last real result right after a reboot instead of
+# nothing until the boot-time update has run.
 gatygo_result() {
     mkdir -p "$GATYGO_STATE" && chmod 700 "$GATYGO_STATE"
     _gatygo_record "$GATYGO_STATE/last-update.env" "$@"
@@ -161,7 +164,11 @@ _gatygo_reload() {
 #   not 200, to another way            the address refused: the next address, unless it already
 #                                      answered 200 (a refusal of a name: no other name is tried)
 #   200, the device limit reached      stop
-#   200, a Xray JSON list              done
+#   200, a Xray JSON list              done, but for two cases (gatygo_sub_kind):
+#     no server in it is one           it is a message in place of the subscription, kept in
+#                                      _gatygo_told, its headers in DIR/told.env: the next way
+#     one server, to gatygo's name     the same message may be on a real address: one more way is
+#                                      asked, and its list is taken when its servers are others
 #   200, anything else                 the next way
 # An address that answered 200 is the last one tried. Only the link's first request retries (the
 # page stays locked while an update runs); gatygo's name is no such request unless it is
@@ -170,9 +177,10 @@ _gatygo_reload() {
 # the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
 # and _gatygo_refused (1 when SAVED_WAY was refused, or its /json did not answer: the next update
 # starts over). exit 0 done, 1 no address answered 200, 2 the device limit, 3 an address answered,
-# but no way gave a Xray JSON list.
+# but no way gave a Xray JSON list; with 1 and 3 _gatygo_told may say why.
 _gatygo_sub_download() {
     _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
+    _gatygo_told='' _gatygo_one=''
     if [ -n "${4:-}" ]; then
         _gatygo_addrs=$4
     else
@@ -197,6 +205,21 @@ _gatygo_sub_download() {
             _gatygo_c=$(gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$_gatygo_addr")" "$(gatygo_way_ua "$_gatygo_k")" \
                 "$2" "$3/body" "$3/hdr" "$_gatygo_tries" "$_gatygo_lvl" "$_gatygo_maxt")
             _gatygo_rc=$?
+            if [ -n "$_gatygo_one" ]; then
+                # gatygo's name got one server, at this address: the other name's list, when its servers
+                # are others, else that one
+                if [ "$_gatygo_rc" -eq 0 ] && gatygo_sub_validate "$3/body" 2>/dev/null \
+                    && [ "$(gatygo_sub_kind "$3/body" "$(gatygo_direct_dns)")" != none ] \
+                    && [ "$(gatygo_sub_servers "$3/body")" != "$(gatygo_sub_servers "$3/one/body")" ]; then
+                    _gatygo_got=$_gatygo_k
+                else
+                    _gatygo_got=gatygo
+                    mv "$3/one/body" "$3/one/hdr" "$3/"
+                fi
+                gatygo_parse_headers "$3/hdr" > "$3/headers.env"
+                _gatygo_used=$_gatygo_addr _gatygo_at="$_gatygo_kind $_gatygo_addr"
+                return 0
+            fi
             if [ "$_gatygo_kind" = link ]; then
                 if [ "$_gatygo_k" = gatygo ]; then
                     [ -n "$_gatygo_pcode" ] || _gatygo_pcode=$_gatygo_c
@@ -223,6 +246,18 @@ _gatygo_sub_download() {
             gatygo_parse_headers "$3/hdr" > "$3/headers.env"
             [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || return 2
             if gatygo_sub_validate "$3/body" 2>/dev/null; then
+                case $_gatygo_k:$(gatygo_sub_kind "$3/body" "$(gatygo_direct_dns)") in
+                    *:none)
+                        if [ -z "$_gatygo_told" ]; then
+                            _gatygo_told=$(gatygo_sub_told "$3/body")
+                            cp "$3/headers.env" "$3/told.env"
+                        fi
+                        gatygo_log info "subscription: a message in place of the servers to the $_gatygo_k request"
+                        continue ;;
+                    gatygo:one)
+                        rm -rf "$3/one"; mkdir "$3/one" && mv "$3/body" "$3/hdr" "$3/one/" && _gatygo_one=1
+                        continue ;;
+                esac
                 _gatygo_used=$_gatygo_addr _gatygo_got=$_gatygo_k _gatygo_at="$_gatygo_kind $_gatygo_addr"
                 [ "$_gatygo_kind" = link ] || gatygo_log info "subscription downloaded from the $_gatygo_kind address"
                 return 0
@@ -236,8 +271,22 @@ EOF
     return 1
 }
 
+# _gatygo_headers_keep FILE — FILE, the parsed headers of an answer, for the page and the next update,
+# with the link they are of (its sha256: the link is a secret): the provider's flags hold for it alone
+_gatygo_headers_keep() {
+    printf "GATYGO_HEADERS_FOR='%s'\n" "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" >> "$1"
+    _gatygo_install "$1" "$GATYGO_STATE/headers.env" 600
+}
+
 # gatygo_update — exit 0 on ok/warning, 1 on error (the current config is never touched then)
 gatygo_update() {
+    rm -f "$GATYGO_RUN/direct-names"
+    _gatygo_update
+    _gatygo_urc=$?
+    rm -f "$GATYGO_RUN/direct-names"
+    return "$_gatygo_urc"
+}
+_gatygo_update() {
     gatygo_load_config
     # no link (never connected, or deleted by `gatygo forget`): nothing to update and nothing to
     # record — an update scheduled before a delete must not leave a result behind. 1: nothing was
@@ -276,14 +325,19 @@ gatygo_update() {
         rm -f "$GATYGO_STATE/sub-way.env"
         gatygo_log info "subscription: the $_gatygo_asked request failed; the next update tries every way again"
     fi
-    case $_gatygo_dl in
-        1)
+    case $_gatygo_dl:$_gatygo_told in
+        [13]:?*)
+            # its headers too: the traffic used up, the end of the plan, an announcement
+            _gatygo_headers_keep "$_gatygo_w/told.env"
+            gatygo_result error provider_message "the provider's server sent a message in place of the subscription: $_gatygo_told; keeping the current config" "" 0 "$_gatygo_told"
+            rm -rf "$_gatygo_w"; return 1 ;;
+        1:*)
             gatygo_result error fetch_failed "subscription download failed (HTTP ${_gatygo_code:-none}); keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
-        2)
+        2:*)
             gatygo_result error device_limit "panel reports the device limit reached for this subscription; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
-        3)
+        3:*)
             gatygo_result error not_recognised "the panel answered, but none of the ways gatygo asks gave a Xray JSON list; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
     esac
@@ -348,9 +402,7 @@ gatygo_update() {
     # the subscription names no geo data any more and gives no geo files: the default ones go
     [ -n "$_gatygo_urls" ] || ! gatygo_geo_source_default || gatygo_geo_drop_default
     _gatygo_install "$_gatygo_w/body" "$GATYGO_STATE/subscription.json" 600
-    # the link these headers are of (its sha256: the link is a secret): the provider's flags hold for it alone
-    printf "GATYGO_HEADERS_FOR='%s'\n" "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" >> "$_gatygo_w/headers.env"
-    _gatygo_install "$_gatygo_w/headers.env" "$GATYGO_STATE/headers.env" 600
+    _gatygo_headers_keep "$_gatygo_w/headers.env"
     rm -rf "$_gatygo_w"
     # the spares for next time, and a move of the subscription to a new address
     gatygo_fetched_note "$GATYGO_SUB_URL" "$(gatygo_hwid_send)"

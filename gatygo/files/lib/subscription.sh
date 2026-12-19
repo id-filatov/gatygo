@@ -19,6 +19,52 @@ gatygo_sub_validate() {
     return 1
 }
 
+# jq filter: the servers a body names, [{a: address, p: port, id}], whatever the protocol
+_GATYGO_JQ_SERVERS='[.[] | .outbounds[]? | select((.protocol // "") | IN("freedom", "blackhole", "dns", "loopback") | not)
+    | (.settings // {}) | (.vnext // .servers // .peers // [.])[]?
+    | { a: ((.address // .endpoint // "") | tostring), p: ((.port // 1024) | tonumber? // 1024), id: ((.users // [{}])[0].id // .id // "") }]'
+
+# gatygo_sub_servers FILE — the addresses and ports in it, each once, to compare two answers
+gatygo_sub_servers() {
+    jq -c "$_GATYGO_JQ_SERVERS | map({a, p}) | unique" "$1"
+}
+
+# gatygo_sub_kind FILE RESOLVER — what the servers of a valid body are. A panel may answer an app it
+# does not serve (or a plan that has ended) with Xray JSON that is a message: profiles named by its
+# lines, on a server that is none (Remnawave's 0.0.0.0:1, or one the provider made up).
+#   none  no server in it is one: 0.0.0.0 or the loopback, port 0 or 1, the zero id, or the only name
+#         there is does not exist: NXDOMAIN from RESOLVER, outside the tunnel (one that does not
+#         answer tells nothing), and the router has no address of its own for it (a hosts file)
+#   one   one address and port in all the profiles
+#   many  anything else, a shape this does not know too
+gatygo_sub_kind() {
+    _gatygo_sk=$(jq -r "$_GATYGO_JQ_SERVERS"'
+        | if length == 0 or any(.a == "") then "many"
+          else map(select((.p <= 1 or .id == "00000000-0000-0000-0000-000000000000" or (.a | startswith("127."))
+                  or (.a | IN("0.0.0.0", "::", "::1", "localhost"))) | not) | "\(.a) \(.p)") | unique
+            | if length == 0 then "none" elif length == 1 then "one " + .[0] else "many" end
+          end' "$1" 2>/dev/null)
+    case $_gatygo_sk in
+        none) echo none ;;
+        'one '*)
+            _gatygo_sk=${_gatygo_sk#one }
+            case ${_gatygo_sk%% *} in
+                *[!A-Za-z0-9._-]*) ;;
+                *[!0-9.]*)
+                    if nslookup "${_gatygo_sk%% *}" "$2" 2>/dev/null </dev/null | grep -q NXDOMAIN \
+                        && ! nslookup "${_gatygo_sk%% *}" 2>/dev/null </dev/null | grep -q '^Name:'; then echo none; return 0; fi ;;
+            esac
+            echo one ;;
+        *) echo many ;;
+    esac
+}
+
+# gatygo_sub_told FILE — the message a body with no servers carries: the names of its first five
+# profiles in one line, as the provider wrote them
+gatygo_sub_told() {
+    jq -r "$_GATYGO_JQ_PROFILES"' | [.[0:5][] | .remarks // "" | tostring | split("\n") | join(" ") | select(. != "")] | join(" / ") | .[0:300]' "$1"
+}
+
 # gatygo_sub_profiles FILE — compact JSON [{remarks, description, balanced}] in display order.
 gatygo_sub_profiles() {
     jq -c "$_GATYGO_JQ_PROFILES | map({remarks, description: (.meta.serverDescription // \"\"),

@@ -461,7 +461,7 @@ cmd_status() {
 			--arg title "${GATYGO_PROFILE_TITLE:-}" \
 			--arg up "${GATYGO_USERINFO_UPLOAD:-}" --arg down "${GATYGO_USERINFO_DOWNLOAD:-}" \
 			--arg total "${GATYGO_USERINFO_TOTAL:-}" --arg expire "${GATYGO_USERINFO_EXPIRE:-}" \
-			--arg result "${RESULT:-}" --arg code "${CODE:-}" --arg time "${TIME:-}" --arg message "${MESSAGE:-}" \
+			--arg result "${RESULT:-}" --arg code "${CODE:-}" --arg time "${TIME:-}" --arg message "${MESSAGE:-}" --arg text "${TEXT:-}" \
 			--argjson last_select "$_select" --arg interval "$_interval" --argjson auto_update "$_auto" --arg next "$_next" \
 			--argjson upgrade "$_upgrade" --arg moved "$_moved" --argjson geowait "$_geowait" \
 			--arg announce "${GATYGO_ANNOUNCE:-}" --arg site "${GATYGO_SITE_URL:-}" --arg support "${GATYGO_SUPPORT_URL:-}" \
@@ -480,7 +480,7 @@ cmd_status() {
 			  profile: $profile, profile_used: $used,
 			  profiles: $profiles, title: $title,
 			  userinfo: {upload: $up, download: $down, total: $total, expire: $expire},
-			  last_update: {result: $result, code: $code, time: $time, message: $message},
+			  last_update: {result: $result, code: $code, time: $time, message: $message, text: $text},
 			  last_select: $last_select,
 			  update_interval: ($interval | tonumber), auto_update: $auto_update,
 			  next_update: (if $next == "" then null else ($next | tonumber) end),

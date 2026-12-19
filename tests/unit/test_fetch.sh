@@ -99,5 +99,20 @@ assert_eq "$_ino" "$(ls -i "$GATYGO_STATE/sub-way.env" | awk '{print $1}')" "the
 gatygo_way_save mixed-json "$L"
 assert_eq "mixed-json" "$(gatygo_way_saved "$L")" "another way replaces it"
 
+# --- gatygo_curl: a name the router's DNS does not find is asked of the resolver outside the tunnel
+# (the nslookup stub), the names of redirects too; found ones are kept for the update
+export GATYGO_RUN="$tmp/run" NSLOOKUP_STUB_FILE="$tmp/names"; mkdir -p "$GATYGO_RUN"
+printf 'panel.example 127.0.0.1\ngeo.example 127.0.0.1\n' > "$NSLOOKUP_STUB_FILE"
+assert_eq "200 0" "$(gatygo_curl -s -o "$tmp/b8" http://127.0.0.1:8787/sub-nohwid) $?" "an address: the status is printed"
+assert_exit 1 "nothing is asked outside" test -e "$GATYGO_RUN/direct-names"
+assert_eq "200" "$(gatygo_curl -s -A Happ/3.0.0 -L -o "$tmp/b8" http://panel.example:8787/redirect-name)" "a name and a redirect to another one"
+assert_eq "$(sha256sum < "$FIXTURES/subscription.json")" "$(sha256sum < "$tmp/b8")" "the body is the last answer's"
+assert_eq "panel.example:8787:127.0.0.1 geo.example:8787:127.0.0.1" "$(tr '\n' ' ' < "$GATYGO_RUN/direct-names" | sed 's/ $//')" "both names are kept"
+: > "$NSLOOKUP_STUB_FILE"
+assert_eq "200" "$(gatygo_curl -s -A Happ/3.0.0 -o "$tmp/b8" http://panel.example:8787/sub-nohwid)" "a kept name is not asked again"
+rm -f "$GATYGO_RUN/direct-names"
+gatygo_curl -s -o "$tmp/b8" http://panel.example:8787/sub-nohwid >/dev/null; assert_eq "6" "$?" "a name nobody knows: curl's own exit status"
+gatygo_curl -s --connect-timeout 2 -o "$tmp/b8" http://127.0.0.1:1/ >/dev/null; assert_eq "7" "$?" "no connection: nothing to ask, curl's exit status"
+
 kill $_mock 2>/dev/null; rm -rf "$tmp"
 report

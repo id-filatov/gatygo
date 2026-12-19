@@ -26,12 +26,21 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-dropown  drops the connection to "gatygo/...", the rest like /sub
   GET /sub-probeok  base64 to "gatygo/...", 403 to the rest (and to /json)
   GET /sub-refuseown  403 to "gatygo/...", the rest like /sub
+  GET /sub-stub     no /json (403); the subscription to a name starting with "Happ/"; to the rest
+                    Xray JSON of two profiles that are a message, on a made-up server (conn.ect)
+  GET /sub-stuball  no /json (403); to everyone Xray JSON that is a message, on 0.0.0.0:1
+  GET /sub-stubexact  like /sub-stub, the subscription only to "Happ/3.0.0" exactly
+  GET /sub-stubrefuse  the message to "gatygo/...", 403 to the rest (and to /json)
+  GET /sub-stubreal like /sub-stub, the message on a server that has an address (stub.example.com)
+  GET /sub-one      Xray JSON of one server (one.example.com) to every name, 403 to /json
+  GET /sub-oneown   no /json (403); the same one server to "gatygo/...", base64 to the rest
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
   GET /sub-alwayshwid-refuse  like /sub-alwayshwid without x-hwid, 403 with it
   GET <any of the above>/json  that path asked for Xray JSON
   GET /redirect     302 to /sub
+  GET /redirect-name  302 to /sub-nohwid on geo.example, the same port
   GET /geo/<file>   file from GEO_DIR with Last-Modified; 304 when If-Modified-Since matches
   GET /geo-cut/<file>  200 and the whole Content-Length, but half the body, then the connection closes
   GET /geo-bad/<file>  200 with bytes that are no geo file (a stable Last-Modified)
@@ -93,12 +102,47 @@ VARIANTS = {
     ],
 }
 
-SUBS = ("/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
+def profile(remarks, address, port, proto="shadowsocks"):
+    settings = {"servers": [{"address": address, "port": port, "method": "chacha20-ietf-poly1305", "password": "x" * 32}]}
+    if proto == "vless":
+        settings = {"vnext": [{"address": address, "port": port,
+                    "users": [{"id": "00000000-0000-0000-0000-000000000000", "encryption": "none"}]}]}
+    return {"remarks": remarks, "outbounds": [{"tag": "proxy", "protocol": proto, "settings": settings},
+            {"tag": "direct", "protocol": "freedom"}, {"tag": "block", "protocol": "blackhole"}],
+            "routing": {"rules": [{"type": "field", "network": "tcp,udp", "outboundTag": "proxy"}]}}
+
+def body(*profiles):
+    return json.dumps(profiles, ensure_ascii=False).encode()
+
+MESSAGE = body(profile("App not supported", "conn.ect", 1234), profile("Install <b>Another</b> app", "conn.ect", 1234))
+MESSAGE_ZERO = body(profile("Your plan has ended", "0.0.0.0", 1, "vless"))
+MESSAGE_REAL = body(profile("App not supported", "stub.example.com", 443), profile("Install another app", "stub.example.com", 443))
+ONE = body(profile("The only one", "one.example.com", 8443))
+
+SUBS = ("/sub-stub", "/sub-stuball", "/sub-stubexact", "/sub-stubrefuse", "/sub-stubreal", "/sub-one", "/sub-oneown",
+        "/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
         "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown", "/sub-probeok", "/sub-refuseown",
         "/sub-alwayshwid", "/sub-alwayshwid-strict", "/sub-alwayshwid-refuse")
 
 def answer(path, ua, json_path):
-    """True: the subscription; False: the base64 list; a number: that HTTP status; "drop": no answer"""
+    """True: the subscription; False: the base64 list; bytes: that body as Xray JSON; a number: that
+    HTTP status; "drop": no answer"""
+    if path.startswith(("/sub-stub", "/sub-one")) and json_path:
+        return 403
+    if path == "/sub-stub":
+        return True if ua.startswith("Happ/") else MESSAGE
+    if path == "/sub-stubexact":
+        return True if ua == "Happ/3.0.0" else MESSAGE
+    if path == "/sub-stubreal":
+        return True if ua.startswith("Happ/") else MESSAGE_REAL
+    if path == "/sub-stuball":
+        return MESSAGE_ZERO
+    if path == "/sub-stubrefuse":
+        return MESSAGE if ua.startswith("gatygo/") else 403
+    if path == "/sub-one":
+        return ONE
+    if path == "/sub-oneown":
+        return ONE if ua.startswith("gatygo/") else False
     if path == "/sub-picky" and ua.startswith("v2rayN/"):
         return 403
     if path == "/sub-jsondrop":
@@ -149,6 +193,10 @@ class H(BaseHTTPRequestHandler):
             if a == "drop":
                 self.close_connection = True
                 return
+            if isinstance(a, bytes):
+                self._send(200, a, [("Content-Type", "application/json"), ("profile-title", b64("Example VPN")),
+                                    ("subscription-userinfo", "upload=0; download=5; total=5; expire=0")])
+                return
             if a is not True and a is not False:
                 self._send(a, b"refused", [("Content-Type", "text/plain")])
                 return
@@ -175,6 +223,8 @@ class H(BaseHTTPRequestHandler):
             self._send(500, b"boom", [("Content-Type", "text/plain")])
         elif path == "/redirect":
             self._send(302, b"", [("Location", "/sub")])
+        elif path == "/redirect-name":
+            self._send(302, b"", [("Location", "http://geo.example:%d/sub-nohwid" % PORT)])
         elif self.path.startswith("/geo/"):
             p = os.path.join(GEO_DIR, os.path.basename(self.path))
             if not os.path.isfile(p):

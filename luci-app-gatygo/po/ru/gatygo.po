@@ -692,6 +692,14 @@ msgid "It answered, but not with a list of countries. Ask your provider whether 
 msgstr "Он ответил, но не списком стран. Спросите провайдера, поддерживаются ли роутеры."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your provider sent a message instead of countries"
+msgstr "Провайдер прислал сообщение вместо списка стран"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "It says: “%s”."
+msgstr "Текст сообщения: «%s»."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The new settings from your provider did not pass the check"
 msgstr "Новые настройки от провайдера не прошли проверку"
 
@@ -922,6 +930,10 @@ msgstr "Эта ссылка не сработала. Проверьте, что 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The server answered, but not with a list of countries. Ask your provider whether routers are supported."
 msgstr "Сервер ответил, но не списком стран. Спросите провайдера, поддерживаются ли роутеры."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your provider sent a message instead of countries: “%s”."
+msgstr "Провайдер прислал сообщение вместо списка стран: «%s»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Too many devices on this subscription. Remove a device in your provider’s account and try again."
