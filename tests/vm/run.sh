@@ -346,6 +346,22 @@ N1=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
 vm 'ip netns exec c2 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1; true'
 N2=$(counter dns_redirect '@direct_mac meta nfproto ipv4')
 [ "$N2" = "$N1" ] && ok "devices: c2's DNS stays with xray" || bad "devices: c2's DNS stays with xray ($N1 -> $N2)"
+# one device, two MACs (a NAS whose ports are bonded): what comes from c1's address goes direct with
+# another MAC too, its DNS as well; that MAC from another address does not, nor c1's address once it
+# is forgotten (10 minutes without the listed MAC: taken out by hand here)
+mac1() { echo "ip netns exec c1 ip link set veth-c1p address $1; ip neigh flush dev br-lan; ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null; true"; }
+vm "$(mac1 02:00:00:00:02:01)"
+expect "devices: c1's address with another MAC goes direct" "direct" "$(path c1 192.168.1.50 41011)"
+N3=$(counter dns_redirect 'ip saddr @direct_seen fib')
+check "devices: and resolves through the router" 'ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1'
+N4=$(counter dns_redirect 'ip saddr @direct_seen fib')
+[ "${N4:-0}" -gt "${N3:-0}" ] && ok "devices: that query went to the direct resolver ($N3 -> $N4)" || bad "devices: that query went to the direct resolver ($N3 -> $N4)"
+vm 'ip netns exec c1 sh -c "ip addr add 192.168.1.52/24 dev veth-c1p; ip route replace default via 192.168.1.1 src 192.168.1.52"'
+expect "devices: that MAC from another address goes to xray" "xray" "$(path c1 192.168.1.52 41012)"
+vm 'ip netns exec c1 sh -c "ip route replace default via 192.168.1.1; ip addr del 192.168.1.52/24 dev veth-c1p"; nft delete element inet gatygo direct_seen "{ 192.168.1.50 }"'
+expect "devices: c1's address forgotten, that MAC goes to xray" "xray" "$(path c1 192.168.1.50 41013)"
+vm "$(mac1 "$MAC1")"
+expect "devices: c1 by its own MAC, direct again" "direct" "$(path c1 192.168.1.50 41014)"
 # a direct resolver at home (a Pi-hole; here dnsmasq in c2): its answer comes back through the router
 vm 'ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
         --address=/hairpin.test/192.0.2.99 -C /dev/null --pid-file=/tmp/c2dns.pid
@@ -377,6 +393,9 @@ F0=$(counter forward6 'ether saddr @direct_mac counter packets')
 vm 'ip netns exec c1 ping -6 -c3 -W2 2001:db8:ffff::1 >/dev/null 2>&1; true'
 F1=$(counter forward6 'ether saddr @direct_mac counter packets')
 [ "${F1:-0}" -gt "${F0:-0}" ] && ok "devices: the IPv6 block lets c1 through ($F0 -> $F1)" || bad "devices: the IPv6 block lets c1 through ($F0 -> $F1)"
+vm "$(mac1 02:00:00:00:02:01); ip netns exec c1 ping -6 -c3 -W2 2001:db8:ffff::1 >/dev/null 2>&1; $(mac1 "$MAC1")"
+F2=$(counter forward6 'ip6 saddr @direct_seen6 counter packets')
+[ "${F2:-0}" -gt 0 ] && ok "devices: and with another MAC ($F2)" || bad "devices: and with another MAC (${F2:-no rule})"
 vm 'ip -6 route del 2001:db8:ffff::/48 dev eth1; ip -6 addr del fd00:aaaa::1/64 dev br-lan; ip netns exec c1 sh -c "ip -6 route del 2001:db8:ffff::/48; ip -6 addr del fd00:aaaa::50/64 dev veth-c1p"; true'
 # xray quits for good with on_crash=block (the default): the home network is closed, c1 is not
 vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'

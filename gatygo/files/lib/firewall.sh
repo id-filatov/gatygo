@@ -32,6 +32,13 @@
 # itself (a Pi-hole) would answer the device straight, from an address it never asked: such a
 # query is masqueraded, its answer comes back through the router. A device by its address is
 # matched over IPv4 only. Without devices the ruleset is as before.
+#
+# One MAC in the settings may be a device with two: a NAS whose ports are bonded (Linux's balance-alb
+# and balance-tlb) sends a part of its packets with the second port's MAC, and moves connections
+# from port to port every 10 s. So the addresses a listed MAC sends from are remembered (direct_seen,
+# direct_seen6), and what comes from them goes direct whatever its MAC. The address, not the other
+# MAC: behind a repeater that MAC may be the whole home's. An address the listed MAC is silent on
+# for 10 minutes is forgotten: it may be another device's by then.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
@@ -61,9 +68,12 @@ gatygo_nft_ruleset() {
     fi
     if [ -n "$_gatygo_dmac" ]; then
         _gatygo_sets=$(printf '\tset direct_mac {\n\t\ttype ether_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dmac")
-        _gatygo_pre=$(printf '\t\tether saddr @direct_mac meta nfproto ipv6 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @direct_mac counter return')
+        _gatygo_sets="$_gatygo_sets$GATYGO_NL$(printf '\tset %s {\n\t\ttype %s\n\t\tsize 1024\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t}\n' direct_seen ipv4_addr direct_seen6 ipv6_addr)"
+        _gatygo_pre=$(printf '\t\tether saddr @direct_mac meta nfproto ipv6 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tether saddr @direct_mac update @direct_seen { ip saddr }\n\t\tether saddr @direct_mac update @direct_seen6 { ip6 saddr }\n\t\tether saddr @direct_mac counter return')
+        _gatygo_pre="$_gatygo_pre$GATYGO_NL$(printf '\t\tip6 saddr @direct_seen6 fib daddr type local meta l4proto { tcp, udp } th dport 53 counter reject\n\t\tip saddr @direct_seen counter return\n\t\tip6 saddr @direct_seen6 counter return')"
         _gatygo_dnsd=$(printf '\t\tether saddr @direct_mac meta nfproto ipv4 %s\n\t\tether saddr @direct_mac return' "$_gatygo_d53")
-        _gatygo_f6=$(printf '\t\tiifname @lan_ifaces ether saddr @direct_mac counter return')
+        _gatygo_dnsd="$_gatygo_dnsd$GATYGO_NL$(printf '\t\tip saddr @direct_seen %s\n\t\tip saddr @direct_seen return\n\t\tip6 saddr @direct_seen6 return' "$_gatygo_d53")"
+        _gatygo_f6=$(printf '\t\tiifname @lan_ifaces ether saddr @direct_mac counter return\n\t\tiifname @lan_ifaces ip6 saddr @direct_seen6 counter return')
     fi
     if [ -n "$_gatygo_dip" ]; then
         _gatygo_sets="${_gatygo_sets:+$_gatygo_sets$GATYGO_NL}$(printf '\tset direct_ip {\n\t\ttype ipv4_addr\n\t\telements = { %s }\n\t}' "$_gatygo_dip")"
