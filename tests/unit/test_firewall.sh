@@ -46,9 +46,12 @@ _direct=$(printf '%s\n' "$_closed" | grep -n 'ether saddr @direct_mac counter re
 _refuse=$(printf '%s\n' "$_closed" | grep -n 'th dport 53 counter jump conn_refuse' | cut -d: -f1)
 assert_exit 0 "closed: the devices go out before the home network's DNS is refused ($_direct < $_refuse)" \
     test "${_direct:-99}" -lt "${_refuse:-0}"
+_direct=$(printf '%s\n' "$_closed" | grep -n 'ip saddr @direct_seen counter return' | head -n 1 | cut -d: -f1)
+assert_exit 0 "closed: and so does what comes from their address with another MAC ($_direct < $_refuse)" \
+    test "${_direct:-99}" -lt "${_refuse:-0}"
 uci set gatygo.main.direct_dns=9.9.9.9
 gatygo_load_config
-assert_eq "2" "$(gatygo_nft_ruleset | grep -c 'dnat ip to 9.9.9.9$')" "direct_dns answers the devices"
+assert_eq "3" "$(gatygo_nft_ruleset | grep -c 'dnat ip to 9.9.9.9$')" "direct_dns answers the devices"
 # a resolver at home (a Pi-hole): its answer must come back through the router, as the query went
 assert_eq "1" "$(gatygo_nft_ruleset | grep -c 'oifname @lan_ifaces ct status dnat ip daddr 9.9.9.9 meta l4proto { tcp, udp } th dport 53 counter masquerade$')" \
     "a query sent back into the home network is masqueraded"
@@ -60,6 +63,7 @@ uci -q delete 'gatygo.@device[3]'; uci -q delete 'gatygo.@device[2]'; uci -q del
 _d 0 ip 192.168.1.60
 assert_eq "0 1" "$(gatygo_nft_ruleset | grep -c 'direct_mac') $(gatygo_nft_ruleset | grep -c 'set direct_ip')" \
     "devices by address only: no MAC set, no rule with it"
+assert_eq "0" "$(gatygo_nft_ruleset | grep -c 'direct_seen')" "devices by address only: no addresses to learn"
 
 # --- devices allowed for the gatygo app (their own config, gatygo_apps): only their packets the
 #     app marked (DSCP 5) leave prerouting before tproxy and the caps, and pass the IPv6 block; the
@@ -129,7 +133,7 @@ _d 0 mac 8C:79:F5:1A:22:0B
 gatygo_load_config
 _wan 10.0.2.3; _live 1.1.1.1; _reset
 gatygo_direct_dns_follow
-assert_eq "1 0" "$(grep -c 'dnat ip to 10.0.2.3$' "$tmp/loaded" 2>/dev/null) $(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded" 2>/dev/null)" \
+assert_eq "2 0" "$(grep -c 'dnat ip to 10.0.2.3$' "$tmp/loaded" 2>/dev/null) $(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded" 2>/dev/null)" \
     "a WAN DNS after the boot's fallback: the ruleset again, with it"
 assert_eq "1" "$(grep -c 'the resolver outside the tunnel is now 10.0.2.3 (was 1.1.1.1)' "$SYSLOG_STUB_FILE")" "and the log says so"
 _live 10.0.2.3; _reset
