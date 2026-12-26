@@ -38,7 +38,7 @@ _gatygo_env() {
     gatygo_dns_apply() { echo dns_apply >> "$tmp/calls"; }
     gatygo_cron_sync() { :; }
     gatygo_cron_remove() { :; }
-    gatygo_relay_note() { :; }
+    gatygo_relay_note() { [ -z "${RELAY_SLOW:-}" ] || { sleep 5; echo relay_note >> "$tmp/calls"; }; }
 }
 CLI=/src/gatygo/files/gatygo
 _calls() { tr '\n' ' ' < "$tmp/calls" 2>/dev/null | sed 's/ $//'; }
@@ -169,6 +169,18 @@ assert_exit 0 "the boot-time refresh waits in the background" pgrep -f "^sleep 3
 assert_eq "0" "$(_holders)" "the boot-time refresh does not hold the init script's lock"
 # the refresh itself goes, not only its sleep (which would let it run the update right away)
 for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
+
+# --- the relays' addresses are looked up in the background: a name server that does not answer costs
+#     seconds per name, and a Stop would wait for all of them
+_reset; touch "$GATYGO_RUN/boot-update-done"
+RELAY_SLOW=1
+exec 1000>"$tmp/procd.lock"
+_t0=$(date +%s); UBUS_STUB_RUNNING=1 service_started; _t1=$(date +%s)
+exec 1000>&-
+assert_eq "1" "$((_t1 - _t0 < 4))" "relay names without an answer do not hold up the start ($((_t1 - _t0)) s)"
+assert_eq "0" "$(_holders)" "nor procd's lock"
+RELAY_SLOW=''
+sleep 5; assert_exit 0 "their addresses are noted all the same" grep -qx relay_note "$tmp/calls"
 
 # --- a start while an update runs (the boot-time refresh, cron) and the config is missing: it waits
 #     for that update instead of skipping its own, and xray starts only with what it needs

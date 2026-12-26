@@ -131,7 +131,9 @@ service_started() {
 		_gatygo_i=$((_gatygo_i + 1))
 		sleep 1
 	done
-	gatygo_relay_note "$GATYGO_STATE/xray.json"
+	# In the background, away from procd's lock (rc.common holds it on fd 1000): a name server that
+	# does not answer costs seconds per name, and a Stop would wait for all of them.
+	(gatygo_relay_note "$GATYGO_STATE/xray.json") 1000>&- >/dev/null 2>&1 &
 	gatygo_cron_sync "$(gatygo_update_schedule)"
 	# One background refresh per boot: the tunnel is already up on the cached config. None when
 	# updates are only by hand, and the boot counts as done all the same: switching back later must

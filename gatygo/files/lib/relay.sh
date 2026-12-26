@@ -46,8 +46,8 @@ _gatygo_relay_now() {
 # _gatygo_relay_add FILE — add FILE's lines to the addresses kept in the run dir
 _gatygo_relay_add() {
     mkdir -p "$GATYGO_RUN"
-    { cat "$GATYGO_RUN/relay-addresses" 2>/dev/null; cat "$1"; } | sort -u > "$GATYGO_RUN/relay-addresses.$$" \
-        && mv "$GATYGO_RUN/relay-addresses.$$" "$GATYGO_RUN/relay-addresses"
+    { cat "$GATYGO_RUN/relay-addresses" 2>/dev/null; cat "$1"; } | sort -u > "$1.all" \
+        && mv "$1.all" "$GATYGO_RUN/relay-addresses"
 }
 
 # gatygo_relay_note XRAY_JSON — keep the addresses the relay names have now. The service calls it
@@ -55,7 +55,8 @@ _gatygo_relay_add() {
 gatygo_relay_note() {
     _gatygo_rt=$(mktemp)
     _gatygo_relay_now "$1" > "$_gatygo_rt"
-    _gatygo_relay_add "$_gatygo_rt"
+    # the subscription may have been deleted meanwhile: nothing of it is left behind
+    [ ! -s "$1" ] || _gatygo_relay_add "$_gatygo_rt"
     rm -f "$_gatygo_rt"
 }
 
