@@ -1017,7 +1017,7 @@ return view.extend({
 	// The settings as a file and back. The file is made by the router from what is saved there.
 	renderBackup: function(readonly) {
 		var ro = readonly ? true : null;
-		var file = E('input', { 'type': 'file', 'accept': '.json,application/json', 'hidden': '', 'change': L.bind(this.handleRestoreFile, this) });
+		var file = E('input', { 'type': 'file', 'accept': '.json,application/json', 'style': 'display:none', 'change': L.bind(this.handleRestoreFile, this) });
 		return [
 			E('div', { 'class': 'gg-bk' }, [
 				E('div', {}, [ E('h4', {}, _('Save to a file')),
@@ -1037,7 +1037,9 @@ return view.extend({
 		return callBackup().then(function(b) {
 			if (!b || b.gatygo_backup != 1) throw new Error(_('no backup came'));
 			var url = URL.createObjectURL(new Blob([ JSON.stringify(b, null, 2) + '\n' ], { type: 'application/json' }));
-			var a = E('a', { 'href': url, 'download': 'gatygo-backup-' + new Date((+b.time || 0) * 1000).toISOString().slice(0, 10) + '.json' });
+			// the day where the browser is, as the question before a restore shows it
+			var t = new Date((+b.time || 0) * 1000), day = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+			var a = E('a', { 'href': url, 'download': 'gatygo-backup-' + day + '.json' });
 			document.body.appendChild(a);
 			a.click();
 			document.body.removeChild(a);

@@ -50,7 +50,7 @@ var CSS = [
 	'.gg-alert-title { margin:0; font-size:14px; line-height:1.4; font-weight:600; color:var(--gg-ink); }',
 	'.gg-alert-text { margin:2px 0 0; max-width:80ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); }',
 	'@keyframes gg-spin { to { transform:rotate(360deg); } }',
-	'@media (max-width:640px) { .gg-up { min-height:0; } .gg-up-actions .cbi-button { flex:1 1 auto; } }',
+	'@media (max-width:640px) { .gg-up { min-height:0; } .gg-up-actions .cbi-button { flex:1 1 0; justify-content:center; text-align:center; } }',
 	'@media (prefers-reduced-motion:reduce) { .gg * { transition-duration:0ms !important; } .gg-step.now .gg-step-ic { animation:none; } }'
 ].join('\n');
 
