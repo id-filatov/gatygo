@@ -92,7 +92,8 @@ var CSS = [
 	'.gg-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }',
 	// the main page's Update button, as a link to its confirmation
 	'.gg-upgrade { display:flex; width:fit-content; align-items:center; gap:6px; height:26px; margin:6px 0 0; padding:0 10px; border:1px solid var(--gg-warn-line); border-radius:6px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:12px; font-weight:600; line-height:1; white-space:nowrap; text-decoration:none; }',
-	'.gg-upgrade:hover { color:var(--gg-warn-ink); text-decoration:none; }',
+	// the glow LuCI's theme gives a button, as on the main page
+	'.gg-upgrade:hover { border-color:rgb(82 168 236 / .8); box-shadow:0 0 8px rgb(82 168 236 / .6); color:var(--gg-warn-ink); text-decoration:none; }',
 	'.gg-upgrade-sep { width:1px; align-self:stretch; margin:0 2px; background:currentColor; opacity:.3; } .gg-upgrade-v { font-weight:400; opacity:.75; }',
 	'.gg-adv .cbi-value-field select { width:auto; min-width:210px; max-width:100%; }',
 	'.gg-url-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5em; }',
