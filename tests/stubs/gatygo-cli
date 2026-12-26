@@ -20,6 +20,12 @@ case $1 in
         [ "${GATYGO_CLI_FORGET_RC:-0}" = 1 ] && echo "the VPN could not be stopped" >&2
         exit "${GATYGO_CLI_FORGET_RC:-0}"
         ;;
+    backup) echo '{"gatygo_backup":1}' ;;
+    restore)
+        cat > "${GATYGO_CLI_UPDATE_MARK:?}.restore"
+        [ "${GATYGO_CLI_RESTORE_RC:-0}" = 1 ] && echo "the settings could not be written" >&2
+        exit "${GATYGO_CLI_RESTORE_RC:-0}"
+        ;;
     rules) echo '{"available":true,"api":true,"pending":false,"profile":"🌐 Auto","rules":[{"domain":"rare.example","to":"direct","status":"works"}]}' ;;
     route) echo '{"available":true,"to":"direct"}' ;;
     apps) case ${2:-} in '') echo '{"requests":[],"devices":[]}' ;; *) echo '{"ok":true}' ;; esac ;;

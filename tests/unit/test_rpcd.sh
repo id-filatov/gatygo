@@ -6,7 +6,7 @@ export GATYGO_BIN=/src/tests/stubs/gatygo-cli GATYGO_CLI_LOG="$tmp/calls" GATYGO
 : > "$GATYGO_CLI_LOG"
 call() { _m=$1; shift; printf '%s' "${1:-{\}}" | sh "$RPCD" call "$_m"; }
 
-assert_eq '["apps","apps_allow","apps_forget","apps_reject","check","connect","devices","forget","log","newurl_dismiss","ping","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names seventeen methods"
+assert_eq '["apps","apps_allow","apps_forget","apps_reject","backup","check","connect","devices","forget","log","newurl_dismiss","ping","restore","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names nineteen methods"
 assert_eq '{}' "$(call newurl_dismiss)" "newurl_dismiss answers an empty object"
 assert_eq "1" "$(grep -c '^newurl dismiss$' "$GATYGO_CLI_LOG")" "and hides the notice through the CLI"
 assert_eq "true" "$(jq '.["luci-app-gatygo"].write.ubus.gatygo | index("newurl_dismiss") != null' /src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json)" "the page may call it"
@@ -65,6 +65,16 @@ assert_eq "3" "$(grep -c '^forget$' "$GATYGO_CLI_LOG")" "every call reached the 
 ACL=/src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json
 assert_exit 0 "ACL: forget is a write method" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("forget")' "$ACL"
 assert_exit 0 "ACL: uci revert, nothing more of uci over ubus" jq -e '.["luci-app-gatygo"].write.ubus.uci == ["revert"]' "$ACL"
+# --- the settings as a file and back: the link is in it, so an account that may only read gets neither
+assert_eq "1" "$(call backup | jq -r .gatygo_backup)" "backup passes the CLI JSON through"
+assert_eq '{"result":"ok"}' "$(call restore '{"data":"{\"gatygo_backup\":1}"}')" "restore done"
+assert_eq '{"gatygo_backup":1}' "$(cat "$GATYGO_CLI_UPDATE_MARK.restore")" "the file reached the CLI as it is"
+assert_eq "1" "$(grep -c '^restore - bg$' "$GATYGO_CLI_LOG")" "applied in the background: the page does not wait"
+assert_eq '{"result":"busy"}' "$(GATYGO_CLI_RESTORE_RC=2 call restore '{"data":"x"}')" "an update is running"
+assert_eq '{"result":"not_backup"}' "$(GATYGO_CLI_RESTORE_RC=3 call restore '{"data":"x"}')" "another file"
+assert_eq '{"result":"error","message":"the settings could not be written"}' "$(GATYGO_CLI_RESTORE_RC=1 call restore '{"data":"x"}' | jq -c .)" "any other failure carries the CLI's words"
+assert_exit 0 "ACL: both are write methods" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("backup") and index("restore")' "$ACL"
+assert_exit 1 "ACL: neither is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("backup") or index("restore")' "$ACL"
 # --- the user's rules: statuses and the site check, both read-only
 assert_eq "works" "$(call rules | jq -r '.rules[0].status')" "rules passes the CLI JSON through"
 assert_eq "direct" "$(call route '{"domain":"rare.example"}' | jq -r .to)" "route passes the CLI JSON through"

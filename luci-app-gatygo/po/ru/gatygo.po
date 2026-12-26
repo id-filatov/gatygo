@@ -4,6 +4,58 @@ msgstr ""
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "Cancel"
+msgstr "Отмена"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Restore"
+msgstr "Восстановить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Restoring…"
+msgstr "Восстановление…"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "An update is running. Try again in a minute."
+msgstr "Идёт обновление. Попробуйте через минуту."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The router did not accept the file: it is not a gatygo backup."
+msgstr "Роутер не принял файл: это не резервная копия gatygo."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The settings could not be restored."
+msgstr "Не удалось восстановить настройки."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The router did not answer: %s"
+msgstr "Роутер не ответил: %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Restore the settings?"
+msgstr "Восстановить настройки?"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Saved on %s, gatygo %s."
+msgstr "Сохранено %s, gatygo %s."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "My rules: %d, devices: %d."
+msgstr "Правил: %d, устройств: %d."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The settings, My rules and devices of this router are replaced with those in the file."
+msgstr "Настройки, «Мои правила» и устройства этого роутера заменятся на те, что в файле."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The file has another subscription link: the VPN stops, downloads that subscription and starts again."
+msgstr "В файле другая ссылка подписки: VPN остановится, загрузит её и запустится снова."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "There is no subscription link in the file: the VPN stops."
+msgstr "В файле нет ссылки подписки: VPN остановится."
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Let devices use the regular internet"
 msgstr "Пускать устройства в обычный интернет"
@@ -57,17 +109,9 @@ msgstr "Остановить и удалить"
 msgid "Delete"
 msgstr "Удалить"
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "Cancel"
-msgstr "Отмена"
-
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Deleting…"
 msgstr "Удаление…"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "An update is running. Try again in a minute."
-msgstr "Идёт обновление. Попробуйте через минуту."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The subscription could not be deleted."
@@ -84,10 +128,6 @@ msgstr "VPN остановится, и устройства выйдут в ин
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Your provider still counts this router as a device: remove it in your account if you need the slot back."
 msgstr "Провайдер по-прежнему считает этот роутер устройством: удалите его в личном кабинете, если нужно освободить место."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The router did not answer: %s"
-msgstr "Роутер не ответил: %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "through the VPN"
@@ -280,6 +320,38 @@ msgstr "Не удалось скопировать"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Copy"
 msgstr "Скопировать"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Save to a file"
+msgstr "Сохранить в файл"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The subscription link is in the file: whoever has the file can use your subscription."
+msgstr "В файле есть ссылка подписки: с ним вашей подпиской сможет пользоваться любой."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Download"
+msgstr "Скачать"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Restore from a file"
+msgstr "Восстановить из файла"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Replaces the settings of this router. A file from another router will do too."
+msgstr "Заменяет настройки этого роутера. Подойдёт и файл с другого роутера."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Choose a file"
+msgstr "Выбрать файл"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "no backup came"
+msgstr "резервная копия не пришла"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%s is not a gatygo backup."
+msgstr "%s — не резервная копия gatygo."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Save & Apply updates the subscription only when the link or Send device ID changes."
@@ -509,6 +581,14 @@ msgid "VPN stop, IPv6, limits, DNS"
 msgstr "остановка VPN, IPv6, лимиты, DNS"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Backup"
+msgstr "Резервная копия"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "keep the settings, move them"
+msgstr "сохранить и перенести настройки"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Sections"
 msgstr "Разделы"
 
@@ -590,6 +670,10 @@ msgstr "Новые правила начнут работать после со�
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Changes start working once saved."
 msgstr "Изменения начнут работать после сохранения."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The subscription link, the country, the settings, My rules and the devices in one file."
+msgstr "Ссылка подписки, страна, настройки, «Мои правила» и устройства одним файлом."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "An update is already running."

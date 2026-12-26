@@ -9,7 +9,7 @@
 		},
 		"write": {
 			"ubus": {
-				"gatygo": [ "update", "select", "connect", "forget", "upgrade", "newurl_dismiss", "apps_allow", "apps_reject", "apps_forget" ],
+				"gatygo": [ "update", "select", "connect", "forget", "backup", "restore", "upgrade", "newurl_dismiss", "apps_allow", "apps_reject", "apps_forget" ],
 				"luci": [ "setInitAction" ],
 				"uci": [ "revert" ]
 			},

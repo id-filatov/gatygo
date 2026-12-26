@@ -1,7 +1,7 @@
 #!/bin/sh
 # Minimal `uci` emulation for unit tests. State file: $UCI_STUB_FILE, one "key=value" per line;
 # list options are repeated keys. Supported: [-q] get KEY | set KEY=VAL | add_list KEY=VAL |
-# delete KEY (a section goes with its options) | commit [pkg] (fails with UCI_STUB_COMMIT_RC) |
+# add CONFIG TYPE (CONFIG.@TYPE[-1] names it from then on) | delete KEY (a section goes with its options) | commit [pkg] (fails with UCI_STUB_COMMIT_RC) |
 # show PREFIX. Real uci prints a list as space-separated values.
 # Keys are matched literally: they contain '.', '@' and '[0]', which are regex metacharacters.
 f=${UCI_STUB_FILE:?UCI_STUB_FILE not set}
@@ -9,14 +9,22 @@ touch "$f"
 [ "$1" = -q ] && shift
 _lines()  { awk -v k="$1=" 'index($0, k) == 1' "$f"; }   # every "KEY=value" line
 _others() { awk -v k="$1=" 'index($0, k) != 1' "$f"; }   # every other line
+# KEY with @TYPE[-1] as the last section of TYPE
+_last() {
+    case $1 in *'[-1]'*) ;; *) printf '%s\n' "$1"; return ;; esac
+    _n=0; while grep -qF "${1%%\[-1\]*}[$_n]=" "$f"; do _n=$((_n + 1)); done
+    printf '%s\n' "${1%%\[-1\]*}[$((_n - 1))]${1#*\[-1\]}"
+}
 case $1 in
+    add) _n=0; while grep -qF "$2.@$3[$_n]=" "$f"; do _n=$((_n + 1)); done; echo "$2.@$3[$_n]=$3" >> "$f" ;;
+    revert) ;;
     get)
         v=$(_lines "$2" | cut -d= -f2- | tr '\n' ' ')
         v=${v% }
         [ -n "$v" ] || { echo "uci: Entry not found" >&2; exit 1; }
         printf '%s\n' "$v" ;;
     set)
-        k=${2%%=*}; v=${2#*=}
+        k=$(_last "${2%%=*}"); v=${2#*=}
         { _others "$k"; echo "$k=$v"; } > "$f.tmp"; mv "$f.tmp" "$f" ;;
     add_list) echo "$2" >> "$f" ;;
     delete) awk -v k="$2" 'index($0, k "=") != 1 && index($0, k ".") != 1' "$f" > "$f.tmp"; mv "$f.tmp" "$f" ;;

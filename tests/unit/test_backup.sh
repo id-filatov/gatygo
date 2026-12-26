@@ -1,0 +1,106 @@
+#!/bin/sh
+# gatygo backup / restore: the settings, rules and devices as one file; restoring replaces what is
+# there, on this router or another.
+. "$(dirname "$0")/../lib.sh"
+tmp=$(mktemp -d)
+CLI=/src/gatygo/files/gatygo
+export GATYGO_STATE="$tmp/state" GATYGO_RUN="$tmp/run" GATYGO_ASSETS="$tmp/assets" GATYGO_CORE_DIR="$tmp/core" \
+       GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log" GATYGO_SYSROOT="$tmp/sys"
+KEY=$(printf x | sha256sum | cut -d' ' -f1)
+LINK=https://panel.example.com/sub/SECRETTOKEN
+
+_populate() {
+    rm -rf "${tmp:?}/state" "${tmp:?}/run" "${tmp:?}/sys"
+    mkdir -p "$GATYGO_STATE" "$GATYGO_RUN/apps" "$tmp/sys/etc/config" "$tmp/sys/sys/class/net/br-lan"
+    echo x > "$GATYGO_STATE/subscription.json"; echo x > "$GATYGO_STATE/xray.json"
+    : > "$UCI_STUB_FILE"
+    uci set gatygo.main=gatygo
+    uci set gatygo.main.enabled=1; uci set gatygo.main.sub_url=$LINK; uci set gatygo.main.hwid=0123456789abcdef
+    uci set gatygo.main.profile="🇪🇺 It's = \"Bravo\" \$HOME"; uci set gatygo.main.update_interval=off
+    uci set gatygo.main.on_crash=direct; uci set gatygo.main.lan_ifaces=br-lan; uci set gatygo.main.mark=0xff
+    uci set gatygo.main.release_api=http://127.0.0.1/api
+    uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=rare.example'; uci set 'gatygo.@rule[0].to=direct'
+    uci set 'gatygo.@rule[1]=rule'; uci set 'gatygo.@rule[1].ip=203.0.113.0/24'; uci set 'gatygo.@rule[1].to=proxy'
+    uci set 'gatygo.@block[0]=block'; uci set 'gatygo.@block[0].domain=other.example'
+    uci set 'gatygo.@device[0]=device'; uci set 'gatygo.@device[0].mac=3c:22:fb:90:11:ae'; uci set 'gatygo.@device[0].name=My TV'
+    uci set gatygo_apps.d0a1b2c=device; uci set gatygo_apps.d0a1b2c.key="$KEY"; uci set gatygo_apps.d0a1b2c.name=Box
+    uci set gatygo_apps.d0a1b2c.mac=3c:22:fb:90:11:af; uci set 'gatygo_apps.d0a1b2c.apps=["a.b","c d"]'
+    : > "$GATYGO_INIT_LOG"; : > "$SYSLOG_STUB_FILE"
+}
+_settings() { grep -v 'hwid\|release_api' "$UCI_STUB_FILE" | sort; }
+_log() { tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//'; }
+
+# --- the file
+_populate
+sh "$CLI" backup > "$tmp/b.json"; assert_eq "0" "$?" "backup succeeds"
+assert_eq "1 $LINK rare.example,203.0.113.0/24 other.example My TV Box" \
+    "$(jq -r '"\(.gatygo_backup) \(.main.sub_url) \([.rules[] | .domain // .ip] | join(",")) \(.blocks[0].domain) \(.devices[0].name) \(.apps[0].name)"' "$tmp/b.json")" \
+    "the link, the rules in their order, the blocks, the devices, the app's devices"
+assert_eq "null null" "$(jq -r '"\(.main.hwid) \(.main.release_api)"' "$tmp/b.json")" "the device ID stays with the router; only the known options"
+_before=$(_settings)
+
+# --- back on the same router: what changed meanwhile is replaced, the subscription stays
+uci set gatygo.main.on_crash=block; uci set gatygo.main.conn_total=2000; uci set gatygo.main.profile=Other
+uci set 'gatygo.@rule[0].domain=new.example'
+uci set 'gatygo.@rule[2]=rule'; uci set 'gatygo.@rule[2].domain=third.example'; uci set 'gatygo.@rule[2].to=proxy'
+uci delete gatygo_apps.d0a1b2c
+uci set gatygo_apps.dffff=device; uci set gatygo_apps.dffff.key="$KEY"; uci set gatygo_apps.dffff.mac=3c:22:fb:90:11:b0
+: > "$GATYGO_INIT_LOG"
+assert_exit 0 "restore succeeds" sh "$CLI" restore "$tmp/b.json"
+assert_eq "$_before" "$(_settings)" "every setting, rule and device as in the backup, byte for byte; what was added since is gone"
+assert_eq "0123456789abcdef" "$(uci get gatygo.main.hwid)" "the router's own device ID stays"
+assert_eq "reload" "$(_log)" "the same link: applied as Save & Apply does"
+assert_exit 0 "the subscription stays" test -s "$GATYGO_STATE/subscription.json"
+assert_exit 1 "no update lock left" test -e "$GATYGO_RUN/update.lock"
+assert_exit 1 "the link never reaches the log" grep -q SECRETTOKEN "$SYSLOG_STUB_FILE"
+
+# --- on another router: its own subscription goes, the backup's comes; its device ID stays
+_populate; uci set gatygo.main.sub_url=https://other.example/s/2; uci set gatygo.main.hwid=fedcba9876543210
+assert_exit 0 "restore on another router, from stdin" sh -c "sh $CLI restore - < $tmp/b.json"
+assert_eq "$_before" "$(_settings)" "the settings are the backup's"
+assert_eq "fedcba9876543210" "$(uci get gatygo.main.hwid)" "the device ID is its own"
+assert_eq "stop enable start" "$(_log)" "the VPN stops, the new subscription is downloaded by the start"
+assert_eq "" "$(ls -A "$GATYGO_STATE")" "nothing of the old subscription is left"
+# a new router: nothing set, an interface with another name
+_populate; : > "$UCI_STUB_FILE"; rm -f "$GATYGO_STATE"/*.json; rmdir "$tmp/sys/sys/class/net/br-lan"
+assert_exit 0 "restore on a new router" sh "$CLI" restore "$tmp/b.json"
+assert_eq "$LINK 1" "$(uci get gatygo.main.sub_url) $(uci get gatygo.main.enabled)" "the link is there, the VPN on"
+assert_exit 1 "an interface this router does not have is left out" uci -q get gatygo.main.lan_ifaces
+# in the background, for the page
+_populate; assert_exit 0 "bg" sh "$CLI" restore "$tmp/b.json" bg
+_i=0; until [ -s "$GATYGO_INIT_LOG" ] || [ "$_i" -ge 5 ]; do sleep 1; _i=$((_i + 1)); done
+assert_eq "reload" "$(_log)" "bg: applied all the same"
+# a backup without a link
+_populate; jq 'del(.main.sub_url)' "$tmp/b.json" > "$tmp/nolink.json"
+assert_exit 0 "a backup without a link" sh "$CLI" restore "$tmp/nolink.json"
+assert_eq "stop" "$(_log)" "the VPN stops and nothing starts it"
+assert_exit 1 "it is off" uci -q get gatygo.main.enabled
+
+# --- not a backup, or not now: nothing is touched
+for _f in '' 'junk' '[]' '{"main":{}}' '{"gatygo_backup":2,"main":{}}' '{"gatygo_backup":1}'; do
+    _populate; _was=$(cat "$UCI_STUB_FILE"); printf '%s' "$_f" > "$tmp/bad.json"
+    assert_exit 3 "refused: '$_f'" sh "$CLI" restore "$tmp/bad.json"
+    assert_eq "$_was " "$(cat "$UCI_STUB_FILE") $(_log)" "untouched after '$_f'"
+done
+assert_exit 3 "no such file" sh "$CLI" restore "$tmp/none.json"
+for _l in update upgrade; do
+    _populate; _was=$(cat "$UCI_STUB_FILE"); mkdir -p "$GATYGO_RUN/$_l.lock"; sleep 30 & _p=$!; echo "$_p" > "$GATYGO_RUN/$_l.lock/pid"
+    assert_exit 2 "an $_l runs: busy" sh "$CLI" restore "$tmp/b.json"
+    assert_eq "$_was " "$(cat "$UCI_STUB_FILE") $(_log)" "untouched during an $_l"
+    kill "$_p"; wait "$_p" 2>/dev/null
+done
+
+# --- a file edited by hand: a value its option does not take is left out, the rest comes back
+_populate
+jq '.main.tproxy_port = "99999" | .main.loglevel = "x; reboot" | .main.mark = "0xzz" | .main.direct_dns = "1.1.1.1\nset gatygo.main.enabled=0" | .main.evil = "1"
+    | .main.conn_total = 5 | .rules += [{domain: "a b", to: "direct"}, {domain: "ok.example", to: "nowhere"}, {ip: "1.1.1.1", to: "direct"}, 7]
+    | .devices += [{name: "x"}, {ip: "192.168.1.5", name: "two\nlines"}] | .apps += [{id: "a.b", key: "x"}]' "$tmp/b.json" > "$tmp/odd.json"
+assert_exit 0 "an edited backup" sh "$CLI" restore "$tmp/odd.json"
+assert_eq "" "$(grep -E 'tproxy_port|loglevel|mark|direct_dns|evil|conn_total|a b|ok\.example|two|apps\.a' "$UCI_STUB_FILE")" "odd values are left out"
+assert_eq "1.1.1.1 192.168.1.5 1" "$(uci get 'gatygo.@rule[2].ip') $(uci get 'gatygo.@device[1].ip') $(uci get gatygo.main.enabled)" "the good ones beside them come back"
+# the settings could not be written
+_populate; assert_exit 1 "a full flash" env UCI_STUB_COMMIT_RC=1 sh "$CLI" restore "$tmp/b.json"
+assert_eq "" "$(_log)" "nothing is applied"
+
+rm -rf "${tmp:?}"
+report

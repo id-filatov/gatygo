@@ -13,6 +13,8 @@
 var callStatus = rpc.declare({ object: 'gatygo', method: 'status', expect: { } });
 var callLog = rpc.declare({ object: 'gatygo', method: 'log', params: [ 'lines' ], expect: { log: '' } });
 var callForget = rpc.declare({ object: 'gatygo', method: 'forget', expect: { } });
+var callBackup = rpc.declare({ object: 'gatygo', method: 'backup', expect: { } });
+var callRestore = rpc.declare({ object: 'gatygo', method: 'restore', params: [ 'data' ], expect: { } });
 var callRules = rpc.declare({ object: 'gatygo', method: 'rules', expect: { } });
 var callRoute = rpc.declare({ object: 'gatygo', method: 'route', params: [ 'domain' ], expect: { } });
 var callDevices = rpc.declare({ object: 'gatygo', method: 'devices', expect: { devices: [] } });
@@ -60,6 +62,9 @@ var CSS = [
 	// the section shown fills the card's height: its body grows, the save bar sits at the bottom
 	'.gg-pane:not([hidden]) { display:flex; flex-direction:column; flex:1 0 auto; } .gg-pane-body { flex:1 0 auto; }',
 	'.gg-adv .gg-title { margin:0 0 6px; padding:0; border:0; font-size:22px; line-height:1.25; font-weight:600; letter-spacing:-.01em; color:var(--gg-ink); }',
+	'.gg-bk { display:flex; align-items:center; gap:12px 24px; padding:18px 0; border-top:1px solid var(--gg-line); } .gg-bk:first-child { border-top:0; padding-top:4px; }',
+	'.gg-bk > div { flex:1 1 0; min-width:0; } .gg-bk h4 { margin:0; padding:0; border:0; font-size:14px; line-height:1.4; font-weight:600; color:var(--gg-ink); }',
+	'.gg-bk p { margin:3px 0 0; max-width:62ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); } .gg-bk .cbi-button { flex:none; }',
 	'.gg-meta { margin:0 0 16px; max-width:72ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); } .gg-meta:empty { display:none; }',
 	'.gg-savebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid var(--gg-line); }',
 	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); }',
@@ -206,6 +211,7 @@ var CSS = [
 	'  .gg-seg { display:flex; } .gg-adv .gg-seg-b { flex:1 1 0; padding:5px 6px; }',
 	'  #cbi-gatygo-rule .tr.cbi-section-table-row { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"dom x" "st x" "to to"; row-gap:8px; }',
 	'  #cbi-gatygo-rule .td[data-name="to"] select { width:100%; }',
+	'  .gg-bk { flex-direction:column; align-items:stretch; } .gg-bk > div { flex:none; }',
 	'  .gg-logbar .gg-seg { flex-basis:100%; margin:0; } .gg-logbar .cbi-button { flex:1 1 auto; }',
 	'  .gg-ll { grid-template-columns:auto auto minmax(0,1fr); } .gg-ll-m { grid-column:1 / -1; } }'
 ].join('\n');
@@ -218,6 +224,7 @@ var ICONS = {
 	devices: [ 1.8, 'M13 9a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-10z', 'M18 8v-3a1 1 0 0 0 -1 -1h-13a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h9', 'M16 9h2' ],
 	log: [ 1.8, 'M14 3v4a1 1 0 0 0 1 1h4', 'M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z', 'M9 9h1', 'M9 13h6', 'M9 17h6' ],
 	tune: [ 1.8, 'M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 6h8', 'M16 6h4', 'M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 12h2', 'M10 12h10', 'M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 18h11', 'M19 18h1' ],
+	save: [ 1.8, 'M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2', 'M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M14 4l0 4l-6 0l0 -4' ],
 	back: [ 2.2, 'M5 12h14', 'M5 12l6 6', 'M5 12l6 -6' ],
 	chevronDown: [ 2, 'M6 9l6 6l6 -6' ],
 	chevronUp: [ 2, 'M6 15l6 -6l6 6' ]
@@ -254,11 +261,45 @@ function mark(size) {
 }
 
 // the sections of the page, in the side list's order
-var SECTION_KEYS = [ 'subscription', 'rules', 'devices', 'log', 'advanced' ];
+var SECTION_KEYS = [ 'subscription', 'rules', 'devices', 'log', 'advanced', 'backup' ];
 
 // SAVED (the section the browser tab remembers) when it is one of them, else the first
 function sectionKey(saved) {
 	return SECTION_KEYS.indexOf(saved) >= 0 ? saved : 'subscription';
+}
+
+// Restore the backup B (DATA, the file as it is), after a question that says what is in it. The
+// router writes the settings while the page waits and applies them in the background: the main page
+// shows how it goes.
+function confirmRestore(b, data) {
+	var count = function(l) { return Array.isArray(l) ? l.length : 0; };
+	var rules = count(b.rules) + count(b.blocks), devices = count(b.devices) + count(b.apps);
+	var link = String(b.main.sub_url || ''), here = uci.get('gatygo', 'main', 'sub_url') || '';
+	var note = E('p', { 'role': 'alert' });
+	var cancel = E('button', { 'class': 'btn cbi-button cbi-button-neutral', 'click': ui.hideModal }, _('Cancel'));
+	var go = E('button', { 'class': 'btn cbi-button cbi-button-action important' }, _('Restore'));
+	var back = function(text) { dom.content(note, [ text ]); go.disabled = cancel.disabled = false; };
+	go.addEventListener('click', function() {
+		go.disabled = cancel.disabled = true;
+		dom.content(note, E('span', { 'class': 'spinning' }, _('Restoring…')));
+		callRestore(data).then(function(r) {
+			var res = r && r.result;
+			// this session's changes not applied yet would come back over the restored settings
+			if (res == 'ok') return L.resolveDefault(callUciRevert('gatygo'), null).then(function() { window.location.href = L.url('admin/services/gatygo'); });
+			back(res == 'busy' ? _('An update is running. Try again in a minute.')
+				: res == 'not_backup' ? _('The router did not accept the file: it is not a gatygo backup.')
+				: _('The settings could not be restored.') + ' ' + ((r && r.message) || ''));
+		}).catch(function(e) { back(_('The router did not answer: %s').format((e && e.message) || e)); });
+	});
+	ui.showModal(_('Restore the settings?'), [
+		E('p', {}, [ _('Saved on %s, gatygo %s.').format(new Date((+b.time || 0) * 1000).toLocaleDateString(), b.version || '?'), ' ',
+			_('My rules: %d, devices: %d.').format(rules, devices) ]),
+		E('p', {}, _('The settings, My rules and devices of this router are replaced with those in the file.')),
+		(link && link != here) ? E('p', {}, _('The file has another subscription link: the VPN stops, downloads that subscription and starts again.')) : '',
+		!link ? E('p', {}, _('There is no subscription link in the file: the VPN stops.')) : '',
+		note,
+		E('div', { 'class': 'right' }, [ cancel, ' ', go ])
+	]);
 }
 
 // what the home network gets when xray quits for good: the on_crash setting's choice, in words
@@ -973,6 +1014,57 @@ return view.extend({
 		window.setTimeout(function() { btn.textContent = _('Copy'); }, 2000);
 	},
 
+	// The settings as a file and back. The file is made by the router from what is saved there.
+	renderBackup: function(readonly) {
+		var ro = readonly ? true : null;
+		var file = E('input', { 'type': 'file', 'accept': '.json,application/json', 'hidden': '', 'change': L.bind(this.handleRestoreFile, this) });
+		return [
+			E('div', { 'class': 'gg-bk' }, [
+				E('div', {}, [ E('h4', {}, _('Save to a file')),
+					E('p', {}, _('The subscription link is in the file: whoever has the file can use your subscription.')) ]),
+				E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action', 'disabled': ro, 'click': ui.createHandlerFn(this, 'handleBackup') }, _('Download'))
+			]),
+			E('div', { 'class': 'gg-bk' }, [
+				E('div', {}, [ E('h4', {}, _('Restore from a file')),
+					E('p', {}, _('Replaces the settings of this router. A file from another router will do too.')) ]),
+				file,
+				E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'disabled': ro, 'click': function() { file.click(); } }, _('Choose a file'))
+			])
+		];
+	},
+
+	handleBackup: function(ev) {
+		return callBackup().then(function(b) {
+			if (!b || b.gatygo_backup != 1) throw new Error(_('no backup came'));
+			var url = URL.createObjectURL(new Blob([ JSON.stringify(b, null, 2) + '\n' ], { type: 'application/json' }));
+			var a = E('a', { 'href': url, 'download': 'gatygo-backup-' + new Date((+b.time || 0) * 1000).toISOString().slice(0, 10) + '.json' });
+			document.body.appendChild(a);
+			a.click();
+			document.body.removeChild(a);
+			window.setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+		}).catch(function(e) {
+			ui.addNotification(null, E('p', {}, [ _('The router did not answer: %s').format((e && e.message) || e) ]), 'error');
+		});
+	},
+
+	handleRestoreFile: function(ev) {
+		var input = ev.currentTarget, f = input.files[0];
+		if (!f) return;
+		var refuse = function() { ui.addNotification(null, E('p', {}, [ _('%s is not a gatygo backup.').format(f.name) ]), 'error'); };
+		if (f.size > 1048576) { input.value = ''; return refuse(); }
+		var reader = new FileReader();
+		reader.onload = function() {
+			// the same file may be chosen again
+			input.value = '';
+			var b = null;
+			try { b = JSON.parse(reader.result); } catch (e) {}
+			if (!b || b.gatygo_backup != 1 || !b.main || typeof b.main != 'object') return refuse();
+			confirmRestore(b, reader.result);
+		};
+		reader.onerror = refuse;
+		reader.readAsText(f);
+	},
+
 	// what Save & Apply does to the subscription: with updates only by hand it asks the provider only
 	// for a new link or device ID flag
 	settingsHint: function() {
@@ -1288,7 +1380,8 @@ return view.extend({
 			rules: [ 'route', _('My rules'), _('sites around the VPN or through it') ],
 			devices: [ 'devices', _('Devices'), _('go around the VPN') ],
 			log: [ 'log', _('Log'), _('what happened') ],
-			advanced: [ 'tune', _('For experienced users'), _('VPN stop, IPv6, limits, DNS') ]
+			advanced: [ 'tune', _('For experienced users'), _('VPN stop, IPv6, limits, DNS') ],
+			backup: [ 'save', _('Backup'), _('keep the settings, move them') ]
 		};
 		var list = this.list = E('nav', { 'class': 'gg-list', 'aria-label': _('Sections') }), main = E('div', { 'class': 'gg-main' });
 		var more = N_(SECTION_KEYS.length - 1, '%d more section', '%d more sections').format(SECTION_KEYS.length - 1);
@@ -1369,10 +1462,11 @@ return view.extend({
 			var forms = Array.prototype.map.call(page.querySelectorAll('.cbi-map'), function(el) { return dom.findClassInstance(el); }).filter(Boolean);
 			var ro = forms.length ? forms.every(function(m) { return m.readonly; }) : true;
 			SECTION_KEYS.forEach(function(k) {
-				if (k != 'log') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
+				if (k != 'log' && k != 'backup') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
 					: k == 'devices' ? _('Changes start working once saved.') : hint, ro));
 			});
 			self.appsReadonly = ro;
+			self.fill('backup', self.renderBackup(ro), _('The subscription link, the country, the settings, My rules and the devices in one file.'));
 			self.paintApps();
 			poll.add(L.bind(self.refreshApps, self), 10);
 			var saved = null;

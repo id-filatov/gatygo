@@ -6,7 +6,7 @@ GATYGO=${GATYGO_BIN:-/usr/bin/gatygo}
 
 case $1 in
 	list)
-		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"devices":{},"apps":{},"apps_allow":{"id":"id"},"apps_reject":{"id":"id"},"apps_forget":{"id":"id"},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
+		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"backup":{},"restore":{"data":"data"},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"devices":{},"apps":{},"apps_allow":{"id":"id"},"apps_reject":{"id":"id"},"apps_forget":{"id":"id"},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
 		;;
 	call)
 		case $2 in
@@ -74,6 +74,18 @@ case $1 in
 				case $? in
 					0) echo '{"result":"ok"}' ;;
 					2) echo '{"result":"busy"}' ;;
+					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
+				esac
+				;;
+			# the settings as one JSON file, the subscription link included, and back; what a restore
+			# changed is applied in the background (another link downloads its subscription first)
+			backup) "$GATYGO" backup ;;
+			restore)
+				_e=$(jq -r '.data // empty' 2>/dev/null | "$GATYGO" restore - bg 2>&1 >/dev/null)
+				case $? in
+					0) echo '{"result":"ok"}' ;;
+					2) echo '{"result":"busy"}' ;;
+					3) echo '{"result":"not_backup"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;
