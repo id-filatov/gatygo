@@ -37,6 +37,16 @@ assert_eq "198.51.100.1
 2001:db8::1" "$(gatygo_resolve ru1.example.com)" "IPv4 and IPv6 answers, not the resolver's own address"
 assert_eq "" "$(gatygo_resolve nowhere.example.com)" "no answer -> nothing"
 
+# --- a name server that answers late costs its time once, not once per name: an update holds its lock meanwhile
+mkdir -p "$tmp/late"; printf '#!/bin/sh\nsleep 2\nexec /src/tests/stubs/nslookup "$@"\n' > "$tmp/late/nslookup"; chmod +x "$tmp/late/nslookup"
+printf 'ru1.example.com 198.51.100.1\nru2.example.com 198.51.100.2\n' > "$NSLOOKUP_STUB_FILE"
+_t0=$(date +%s)
+_got=$(PATH="$tmp/late:$PATH"; _gatygo_relay_now "$tmp/xray.json" | sort)
+_t=$(($(date +%s) - _t0))
+assert_eq "ru1.example.com 2096 198.51.100.1
+ru2.example.com 443 198.51.100.2" "$_got" "every name is waited for"
+assert_eq "1" "$((_t < 5))" "four names, 2 s each: asked at once ($_t s)"
+
 # --- xray's established connections, nobody else's
 _tcp 4242/xray ESTABLISHED 198.51.100.1:2096 2001:db8::1:443 ::ffff:198.51.100.5:443
 _tcp 4242/xray TIME_WAIT 198.51.100.2:2096

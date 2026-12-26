@@ -100,6 +100,8 @@ echo "== 1. v1 on the mock subscription"
 # what the lab had, put back at the end (in RAM: flash is what the checks measure)
 vm 'mkdir -p /tmp/up-pre; [ -e /tmp/up-pre/config ] || { cp /etc/config/gatygo /tmp/up-pre/config; cp -a /etc/gatygo /tmp/up-pre/state
         mkdir -p /tmp/up-pre/geo; cp -p /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat /tmp/up-pre/geo/ 2>/dev/null; }; true'
+# a stand just started: the update after its boot ends first (the package under it is about to change)
+vm 'i=0; while [ "$(cut -d. -f1 /proc/uptime)" -lt 60 ] || gatygo updating; do i=$((i + 1)); [ $i -lt 150 ] || break; sleep 1; done'
 # dnsmasq as the lab has it with its own gatygo stopped: the same at the end
 vm '/etc/init.d/gatygo stop >/dev/null 2>&1
     [ -e /tmp/up-pre/dhcp ] || { uci -q get dhcp.@dnsmasq[0].server; uci -q get dhcp.@dnsmasq[0].noresolv; } > /tmp/up-pre/dhcp

@@ -36,11 +36,16 @@ gatygo_xray_peers() {
         i = match($5, /:[0-9]+$/); a = substr($5, 1, i - 1); sub(/^::ffff:/, "", a); print a, substr($5, i + 1) }'
 }
 
-# _gatygo_relay_now XRAY_JSON — "HOST PORT ADDRESS" for every named relay and address it has now
+# _gatygo_relay_now XRAY_JSON — "HOST PORT ADDRESS" for every named relay and address it has now, in
+# any order. All names are asked at once: a slow name server costs seconds per name, and an update
+# holds its lock meanwhile.
 _gatygo_relay_now() {
-    gatygo_relay_endpoints "$1" | while read -r _gatygo_h _gatygo_p; do
-        gatygo_resolve "$_gatygo_h" | awk -v h="$_gatygo_h" -v p="$_gatygo_p" '{ print h, p, $0 }'
-    done
+    gatygo_relay_endpoints "$1" | {
+        while read -r _gatygo_h _gatygo_p; do
+            gatygo_resolve "$_gatygo_h" </dev/null | awk -v h="$_gatygo_h" -v p="$_gatygo_p" '{ print h, p, $0 }' &
+        done
+        wait
+    }
 }
 
 # _gatygo_relay_add FILE — add FILE's lines to the addresses kept in the run dir
