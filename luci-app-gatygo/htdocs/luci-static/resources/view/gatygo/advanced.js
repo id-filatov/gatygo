@@ -1316,9 +1316,9 @@ return view.extend({
 
 		this.logBox = E('div', { 'class': 'gg-log' }, E('p', { 'class': 'gg-empty' }, _('Loading…')));
 		var versions = [ st.version ? 'gatygo ' + st.version : '', st.xray_version ? 'xray ' + st.xray_version : '' ].filter(String).join(' · ');
-		// a newer release: the main page shows the upgrade, this link opens its confirmation there
+		// a newer release: this link opens the page of the upgrade
 		var up = st.upgrade || {}, upgrade = (up.available && !(up.run && up.run.state == 'running'))
-			? E('a', { 'class': 'gg-upgrade', 'href': L.url('admin/services/gatygo') + '?upgrade=1' },
+			? E('a', { 'class': 'gg-upgrade', 'href': L.url('admin/services/gatygo/upgrade') },
 				[ icon('download', 13), _('Update'), E('span', { 'class': 'gg-upgrade-sep' }), E('span', { 'class': 'gg-upgrade-v' }, [ up.latest ]) ]) : '';
 		var card = E('div', { 'class': 'gg-card has-side' }, [
 			E('div', { 'class': 'gg-side' }, [

@@ -20,5 +20,15 @@
 			"acl": [ "luci-app-gatygo" ],
 			"uci": { "gatygo": true }
 		}
+	},
+	"admin/services/gatygo/upgrade": {
+		"action": {
+			"type": "view",
+			"path": "gatygo/upgrade"
+		},
+		"depends": {
+			"acl": [ "luci-app-gatygo" ],
+			"uci": { "gatygo": true }
+		}
 	}
 }

@@ -221,6 +221,17 @@ expect "v2 installed, the VPN off as it was" "$V2 false" 'echo "$(gatygo version
 # the mock subscription back for what follows
 vm 'uci set gatygo.main.enabled=1; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; /etc/init.d/gatygo start >/dev/null 2>&1'
 
+echo "== 7c. the VPN is on, but its config never came"
+# the package's own script starts the service under the upgrade: the start, with nothing to run on,
+# must not wait for the upgrade it is a part of (it did, for 300 s)
+v1
+vm '/etc/init.d/gatygo stop >/dev/null 2>&1; rm -rf /etc/gatygo/*; rm -f /var/run/gatygo/stopped
+    uci set gatygo.main.sub_url=http://10.0.2.2:8799/none; uci commit gatygo'
+_t0=$(date +%s); upgrade; _t1=$(date +%s)
+expect "outcome ok" "ok $V2" 'echo "$(jq -r .state /var/run/gatygo/upgrade.json) $(gatygo version)"'
+if [ $((_t1 - _t0)) -lt 200 ]; then ok "the upgrade did not wait for itself ($((_t1 - _t0)) s)"; else bad "the upgrade waited for itself ($((_t1 - _t0)) s)"; fi
+vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; /etc/init.d/gatygo start >/dev/null 2>&1'
+
 echo "== 8. clean-up"
 check "no executor copies left in /tmp" '! ls -d /tmp/gatygo-upgrade.* >/dev/null 2>&1'
 check "no locks left" '! ls -d /var/run/gatygo/*.lock >/dev/null 2>&1'
