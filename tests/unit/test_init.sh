@@ -179,6 +179,41 @@ start_service; assert_eq "0" "$?" "the update that ran brought the config: the s
 assert_eq "" "$(cat "$tmp/cli.log")" "no update of its own"
 assert_eq "open xray open watch" "$(tr '\n' ' ' < "$tmp/procd.log" | sed 's/ $//')" "xray runs on what the update brought"
 wait "$_b" 2>/dev/null
+# --- the holder of the update lock comes to the init script while the start waits for it: both would
+#     wait for the other (procd's lock is the start's), so the start goes on. The init script and apk
+#     stand-ins below return only after the start, as procd's lock makes them (12 s at most here).
+printf '#!/bin/sh\n_i=0\nuntil [ -e %s ] || [ "$_i" -ge 12 ]; do _i=$((_i + 1)); sleep 1; done\n' "$tmp/start-done" > "$tmp/init-busy"
+chmod +x "$tmp/init-busy"; mkdir -p "$tmp/bin"; cp "$tmp/init-busy" "$tmp/bin/apk"
+# _start_beside HOLDER — a start without a config while HOLDER (a function) holds the update lock;
+# sets _rc and _took (seconds)
+_start_beside() {
+    _reset; rm -f "$GATYGO_STATE/xray.json" "$tmp/start-done"; rm -rf "$GATYGO_RUN/update.lock"
+    ( "$1" ) >/dev/null 2>&1 & _b=$!
+    until [ -s "$GATYGO_RUN/update.lock/pid" ]; do sleep 0.1; done
+    _t0=$(date +%s); start_service; _rc=$?; _took=$(($(date +%s) - _t0))
+    touch "$tmp/start-done"; wait "$_b"
+}
+_own_lock() { read -r GATYGO_LOCK_PID _x < /proc/self/stat; gatygo_update_lock; }
+_updates() {
+    . "$GATYGO_LIB/update.sh"; GATYGO_INIT=$tmp/init-busy; _own_lock
+    sleep 2; cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
+    _gatygo_reload; gatygo_update_unlock
+}
+_start_beside _updates
+assert_eq "0 1" "$_rc $((_took < 10))" "an update that put the config in place and restarts the service: the start goes on at once (${_took} s)"
+assert_eq "open xray open watch" "$(tr '\n' ' ' < "$tmp/procd.log" | sed 's/ $//')" "xray runs on what it brought"
+_forgets() { GATYGO_INIT=$tmp/init-busy sh "$CLI" forget; }
+cp "$UCI_STUB_FILE" "$tmp/uci.before"
+_start_beside _forgets
+assert_eq "1 1" "$_rc $((_took < 10))" "a forget that stops the service: the start gives way to it (${_took} s)"
+cp "$tmp/uci.before" "$UCI_STUB_FILE"; cp "$tmp/geo.json" "$GATYGO_STATE/xray.json"
+printf '#!/bin/sh\n' > "$GATYGO_XRAY"; chmod +x "$GATYGO_XRAY"
+_upgrades() {
+    . "$GATYGO_LIB/update.sh"; . "$GATYGO_LIB/upgrade.sh"; PATH=$tmp/bin:$PATH; _own_lock
+    mkdir -p "$tmp/work"; gatygo_upgrade_install "$tmp/work"; gatygo_update_unlock
+}
+_start_beside _upgrades
+assert_eq "1 1" "$_rc $((_took < 10))" "an upgrade whose package starts the service: the start does not wait for its own upgrade (${_took} s)"
 # nothing brings it: its own update, and no xray without a config
 _reset; rm -f "$GATYGO_STATE/xray.json"
 start_service; assert_eq "1" "$?" "still no config after its own update: no start"

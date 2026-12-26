@@ -66,12 +66,13 @@ start_service() {
 	fi
 	# an update brings it all: the xray core (once per gatygo release), the config, the geo files.
 	# One that runs already (the boot-time refresh, cron) brings the same: it is waited for, not
-	# skipped by ours; xray starts only with what it needs.
+	# skipped by ours; xray starts only with what it needs. Not one that waits for this very start
+	# (procd's lock): what it brings is in place by then.
 	if _gatygo_missing; then
 		gatygo_log info "no cached config, xray core or geo files yet, downloading"
 		gatygo_dns_restore
 		_gatygo_i=0
-		while gatygo_updating && [ "$_gatygo_i" -lt 300 ]; do
+		while gatygo_update_awaited && [ "$_gatygo_i" -lt 300 ]; do
 			_gatygo_i=$((_gatygo_i + 1))
 			sleep 1
 		done

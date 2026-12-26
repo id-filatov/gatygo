@@ -303,6 +303,8 @@ gatygo_upgrade_install() {
         gatygo_upgrade_fail install_failed
         return 1
     fi
+    # the package's own script starts the service
+    gatygo_update_to_init
     _gatygo_uo=$(env $(_gatygo_upgrade_env) apk --wait 60 add --allow-untrusted "$_gatygo_uw/new/gatygo.apk" "$_gatygo_uw/new/luci-app-gatygo.apk" 2>&1) || {
         gatygo_log error "upgrade: apk: $(printf '%s' "$_gatygo_uo" | tail -n 3 | tr '\n' ' ')"
         _gatygo_upgrade_abort "$_gatygo_uw" install_failed
@@ -391,6 +393,7 @@ gatygo_upgrade_rollback() {
             sleep 1
         done
     fi
+    gatygo_update_to_init
     [ "$_gatygo_up_running" = 1 ] && env $(_gatygo_upgrade_env) "$GATYGO_INIT" stop >/dev/null 2>&1
     # the one guard between an empty or relative path and `rm -rf /*` (as in forget.sh)
     case $GATYGO_STATE in /?*) ;; *) _gatygo_uok=1 ;; esac

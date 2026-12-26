@@ -123,6 +123,12 @@ gatygo_update_lock() { gatygo_lock update; }
 gatygo_update_unlock() { gatygo_unlock update; }
 gatygo_updating() { gatygo_locked update; }
 
+# gatygo_update_to_init — the holder of the update lock is about to call the init script (or a
+# package that does): it may wait there for procd's lock, which a start holds while it waits for
+# an update. gatygo_update_awaited — exit 0 while an update runs that a start can wait for.
+gatygo_update_to_init() { [ ! -d "$GATYGO_RUN/update.lock" ] || : > "$GATYGO_RUN/update.lock/to-init"; }
+gatygo_update_awaited() { gatygo_updating && [ ! -e "$GATYGO_RUN/update.lock/to-init" ]; }
+
 # procd's lock of the service: rc.common holds it (fd 1000) for the whole run of the init script,
 # start, stop and reload alike
 GATYGO_PROCD_LOCK=${GATYGO_PROCD_LOCK:-/var/lock/procd_gatygo.lock}
