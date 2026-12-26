@@ -776,6 +776,30 @@ check "connect after a delete" 'gatygo connect http://10.0.2.2:8787/sub && sleep
 expect "running after the reconnect" "true" 'gatygo status | jq -r .running'
 check "after the reconnect the rule works without typing it again" 'gatygo rules | jq -e ".rules | map(select(.domain == \"example.org\")) | length == 1" >/dev/null'
 check "and the device goes direct" "nft list set inet gatygo direct_mac | grep -q '$MAC1'"
+echo "== 9c. backup and restore"
+UPD='i=0; sleep 2; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
+vm "$UPD; ubus -S call gatygo backup > /tmp/backup.json"
+check "the backup holds the link, the rule and the device" "jq -e '.main.sub_url == \"http://10.0.2.2:8787/sub\" and .rules[0].domain == \"example.org\" and .devices[0].mac == \"$MAC1\"' /tmp/backup.json"
+check "but not the device ID" '! grep -q "$(uci -q get gatygo.main.hwid)" /tmp/backup.json'
+S9='uci show gatygo; uci -q show gatygo_apps'
+vm "($S9) > /tmp/settings.pre"
+# the same router: other settings meanwhile, put back through the page's call
+vm 'uci set gatygo.main.loglevel=error; uci set gatygo.@rule[0].domain=changed.example; uci -q delete gatygo.@device[0]
+    uci add gatygo block >/dev/null; uci set gatygo.@block[-1].domain=blocked.example; uci commit gatygo; gatygo apply >/dev/null 2>&1'
+expect "restore through the page" '{"result":"ok"}' 'jq -c "{data: tojson}" /tmp/backup.json > /tmp/restore.arg; ubus -S call gatygo restore "$(cat /tmp/restore.arg)"'
+vm 'i=0; until gatygo rules | jq -e ".pending == false and .rules[0].domain == \"example.org\"" >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || break; sleep 1; done'"; $UPD"
+expect "the settings as they were" "same" "($S9) | sort > /tmp/settings.post; sort /tmp/settings.pre | cmp -s - /tmp/settings.post && echo same"
+expect "the rule works again, the block is gone, the VPN runs" "example.org 1 true" 'echo "$(gatygo rules | jq -r "\"\(.rules[0].domain) \(.rules | length)\"") $(gatygo status | jq -r .running)"'
+check "the device goes direct again" "nft list set inet gatygo direct_mac | grep -q '$MAC1'"
+check "a file that is no backup is refused" 'test "$(ubus -S call gatygo restore "{\"data\":\"{}\"}")" = "{\"result\":\"not_backup\"}" && gatygo status | jq -e .running'
+# a new router: nothing of gatygo's settings, another device ID
+vm 'gatygo forget; cp /usr/lib/gatygo/defaults.config /etc/config/gatygo; uci set gatygo.main.hwid=00112233445566778899aabbccddeeff; uci commit gatygo'
+check "restore on a new router" 'gatygo restore /tmp/backup.json'
+vm "$UPD; sleep 3"
+expect "the VPN runs with the backup's subscription" "true ok" 'gatygo status | jq -r "\"\(.running) \(.last_update.result)\""'
+expect "the rule and the device came along" "example.org 1" 'echo "$(gatygo rules | jq -r ".rules[0].domain") $(uci show gatygo | grep -c "=device$")"'
+expect "the device ID is the new router's own" "00112233445566778899aabbccddeeff" 'uci -q get gatygo.main.hwid'
+vm 'uci set gatygo.main.hwid="$(cat /tmp/hwid.pre)"; uci commit gatygo; rm -f /tmp/backup.json /tmp/restore.arg /tmp/settings.pre /tmp/settings.post'
 # put back for section 10 without a reload: its download would still run when section 10 starts
 vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.@device[0]; uci set gatygo.main.loglevel=warning; uci commit gatygo'
 

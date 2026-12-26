@@ -34,6 +34,9 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
   domain. gatygo does not take IPv6 or the local network; a rule's status says so.
 - Devices that go direct (Advanced → Devices): chosen from the devices the router knows, or by
   MAC or IP. Their traffic and DNS go around the VPN, as without gatygo.
+- Backup (Advanced → Backup, `gatygo backup`, `gatygo restore`): the subscription link, the
+  settings, the rules and the devices in one file. Restoring replaces the settings, on this router
+  or another. The file contains the link: keep it private.
 - Connection caps against OOM.
 
 ## Requirements
