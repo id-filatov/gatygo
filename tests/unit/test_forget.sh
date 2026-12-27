@@ -104,6 +104,15 @@ assert_exit 0 "forget with the default geo files" sh "$CLI" forget
 assert_eq "other.dat" "$(ls "$GATYGO_ASSETS")" "the links on the flash go"
 assert_exit 1 "the files in RAM go" test -e "$GATYGO_RUN/geo"
 
+# --- the user's own routing: the choice stays, the author's files go, from the flash too
+_populate; rm -f "$GATYGO_ASSETS/geoip.dat"
+printf "GATYGO_GEOSITE_URL='https://example.com/geosite.dat'\nGATYGO_GEOIP_URL=''\nGATYGO_GEO_AUTHOR='allow-domains'\n" > "$GATYGO_STATE/geo-source.env"
+uci set gatygo.routing=routing; uci set gatygo.routing.source=allow-domains; uci add_list gatygo.routing.proxy=geosite:russia-inside
+assert_exit 0 "forget with the files of an author" sh "$CLI" forget
+assert_eq "other.dat" "$(ls "$GATYGO_ASSETS")" "the author's files go"
+assert_eq "allow-domains geosite:russia-inside" "$(uci get gatygo.routing.source) $(uci get gatygo.routing.proxy)" "the choice stays"
+uci delete gatygo.routing
+
 # --- the VPN could not be stopped: nothing is erased under a running xray
 _populate
 assert_exit 1 "a failed stop fails" env GATYGO_INIT_STOP_RC=1 sh "$CLI" forget

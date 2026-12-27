@@ -827,6 +827,120 @@ assert_eq "0 Other trojan" "$? $(cat "$GATYGO_STATE/profile") $(jq -r '.outbound
 _mark; sh "$CLI" connect "$M/sub-links" 2>>"$tmp/stderr.log"
 assert_eq "0 📍 Alpha" "$? $(cat "$GATYGO_STATE/profile")" "connect with a link over a key"
 
+# --- the user's own routing (lib/routing.sh), for a subscription without one, here a server's key: the
+#     files of the author chosen are downloaded, and the config is made of the categories they have
+GATYGO_STATE="$tmp/state-own" GATYGO_ASSETS="$tmp/assets-own"; mkdir -p "$GATYGO_ASSETS"
+export GATYGO_GITHUB=$M/geo
+RSRC=$tmp/geo-src/hydraponique/roscomvpn-geosite/releases/latest/download RIP=$tmp/geo-src/hydraponique/roscomvpn-geoip/releases/latest/download
+ASRC=$tmp/geo-src/itdoginfo/allow-domains/releases/latest/download
+# _dats DIR SITES IPS — a pair of files with these categories
+_dats() {
+    python3 - "$@" <<'PYEOF'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("g", "/src/tools/gen-geodat.py")
+g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+g.GEOSITE = {c.upper(): [(2, c + ".example")] for c in sys.argv[2].split()}
+g.GEOIP = {c.upper(): ["198.51.100.0/24"] for c in sys.argv[3].split()}
+g.main()
+PYEOF
+}
+_dats "$RSRC" "win-spy youtube category-ru" x; _dats "$RIP" x "direct"; rm "$RSRC/geoip.dat" "$RIP/geosite.dat"
+_dats "$ASRC" "russia-inside youtube" x; rm "$ASRC/geoip.dat"
+mkdir -p "$tmp/bind"
+printf '#!/bin/sh\necho "Filesystem 1K-blocks Used Available Use%% Mounted on"\necho "overlay 99999 1 ${FREE_KB:-99999} 1%% /"\n' > "$tmp/bind/df"; chmod +x "$tmp/bind/df"
+_path=$PATH; PATH=$tmp/bind:$PATH
+# _rules — what the config does with the categories; _files — the dats of the assets dir and their mark
+_rules() { jq -r '[.routing.rules[] | .outboundTag as $t | (.domain // .ip)[]? | select(startswith("geosite:") or startswith("geoip:")) | "\(.)>\($t)"] | join(" ")' "$GATYGO_STATE/xray.json"; }
+_files() { echo "$(cd "$GATYGO_ASSETS" && ls | tr '\n' ' ')$(gatygo_geo_mark)"; }
+_logged() { grep -c "$1" "$SYSLOG_STUB_FILE"; }
+_state() { cat "$GATYGO_STATE/xray.json" "$GATYGO_STATE/geo-source.env" "$GATYGO_ASSETS"/*.dat | sha256sum; }
+_choose() { uci delete gatygo.routing; uci set gatygo.routing=routing; for _l; do uci add_list "gatygo.routing.$_l"; done; }
+# _save — Save & Apply on a running VPN, as reload_service does it; exit status of the update
+_save() { sh "$CLI" apply 2>>"$tmp/stderr.log" || echo "apply: $?"; sh "$CLI" update settings 2>>"$tmp/stderr.log"; }
+KEY="trojan://k3ysecret@relay-9.example.com:443#Mine"
+uci set "gatygo.main.sub_url=$KEY"; uci set gatygo.main.profile=''; uci set gatygo.main.update_interval=off
+_g0=$(_geo_requests); gatygo_update 2>>"$tmp/stderr.log"; _plain=$(sha256sum < "$GATYGO_STATE/xray.json")
+_choose rest=direct proxy=geosite:youtube; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 $_g0 $_plain" "$? $(_geo_requests) $(sha256sum < "$GATYGO_STATE/xray.json")" "no author: nothing downloaded, the config of before"
+
+_choose source=roscomvpn block=geosite:win-spy proxy=geosite:youtube direct=geosite:category-ru direct=geoip:direct
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 $_plain" "$? $(sha256sum < "$GATYGO_STATE/xray.json")" "apply does not build a config without the author's files"
+assert_exit 1 "and is no failure" test "$(_last CODE)" = settings_failed
+_save; assert_eq "0 ok" "$? $(_last RESULT)" "updates only by hand: a chosen author is reason enough for one"
+assert_eq "geosite:win-spy>block geosite:youtube>proxy geosite:category-ru>direct geoip:direct>direct" "$(_rules)" "the categories are in the config"
+assert_eq "geoip.dat geosite.dat roscomvpn" "$(_files)" "the files are there, small ones"
+assert_exit 1 "on the flash" test -L "$GATYGO_ASSETS/geosite.dat"
+assert_eq "1" "$(_logged "geo: RoscomVPN's geo files downloaded$")" "the log names the author"
+_mark; _g0=$(_geo_requests); _n0=$(_skipped); _save
+assert_eq "$_g0 $((_n0 + 1))" "$(_geo_requests) $(_skipped)" "Save & Apply with the same author: no update"
+_choose source=roscomvpn rest=direct proxy=geosite:youtube
+uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=mine.example'; uci set 'gatygo.@rule[0].to=direct'
+_save; assert_eq "$_g0 geosite:youtube>proxy direct" "$(_geo_requests) $(_rules) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "other categories: at once, from the files there"
+assert_eq "domain:mine.example geosite:youtube" "$(jq -r '[.routing.rules[].domain[0]? // empty] | join(" ")' "$GATYGO_STATE/xray.json")" "my rules go ahead of the categories"
+uci delete 'gatygo.@rule[0]'
+sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
+assert_eq "0 geosite:youtube>proxy geosite:youtube" "$? $(_rules) $(jq -r '[.routing.rules[].domain[0]? // empty] | join(" ")' "$GATYGO_STATE/xray.json")" "a switch of the country keeps the user's routing"
+uci set gatygo.main.profile=''
+
+# a category the files do not have: left out, one warning, the choice stays
+_choose source=roscomvpn proxy=geosite:youtube proxy=geosite:nowhere direct=geoip:nobody
+_w0=$(_logged '\[warn\] routing: ')
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 geosite:youtube>proxy" "$? $(_rules)" "a missing category: the rest works"
+assert_eq "$((_w0 + 1)) 1" "$(_logged '\[warn\] routing: ') $(_logged "routing: left out, RoscomVPN's geo files have no such category: geosite:nowhere geoip:nobody$")" "one warning names them"
+assert_eq "geosite:youtube geosite:nowhere" "$(uci get gatygo.routing.proxy)" "the settings keep them"
+# it goes from the files with the daily update
+_dats "$RSRC" "win-spy category-ru" x; rm "$RSRC/geoip.dat"; touch -d '+1 day' "$RSRC/geosite.dat"
+touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0 ok " "$? $(_last RESULT) $(_rules)" "the last category goes from the files: the update goes through without it"
+assert_eq "10.0.0.0/8 tcp,udp" "$(jq -r '"\([.routing.rules[] | select(.ip)][0].ip[0]) \(.routing.rules[-1].network)"' "$GATYGO_STATE/xray.json")" "what is left is still the user's routing"
+_dats "$RSRC" "win-spy youtube category-ru" x; rm "$RSRC/geoip.dat"; touch -d '+2 days' "$RSRC/geosite.dat"
+touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "geosite:youtube>proxy" "$(_rules)" "it is back in the files: back in the config"
+
+# another author, and his files cannot be had: everything stays, and the result says why
+_choose source=allow-domains rest=direct proxy=geosite:youtube; _s0=$(_state)
+for _way_bad in "geo-cut:could not be downloaded" "geo-missing:could not be downloaded" "geo-bad:with allow-domains' geo files)"; do
+    GATYGO_GITHUB=$M/${_way_bad%%:*}; _save; assert_eq "1 $_s0" "$? $(_state)" "${_way_bad%%:*}: the config, the files and their record stay"
+    case $(_last MESSAGE) in *"${_way_bad#*:}"*) _t_ok ;; *) _t_bad "${_way_bad%%:*}: the result says why: $(_last MESSAGE)" ;; esac
+done
+GATYGO_GITHUB=$M/geo
+_choose source=allow-domains rest=direct proxy=geosite:russia-inside direct=geoip:direct
+_save; assert_eq "0 geosite.dat allow-domains geosite:russia-inside>proxy" "$? $(_files) $(_rules)" "allow-domains after RoscomVPN: no geoip.dat is left, its categories are left out"
+touch "$GATYGO_ASSETS/geosite.dat"; _g0=$(_geo_requests); gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "$_g0" "$(_geo_requests)" "and it is not asked for again and again"
+# too little space: RAM
+_choose source=roscomvpn proxy=geosite:youtube; export FREE_KB=5000
+_save; assert_eq "0 $GATYGO_RUN/geo/geosite.dat $GATYGO_RUN/geo/geoip.dat roscomvpn" "$? $(readlink "$GATYGO_ASSETS/geosite.dat") $(readlink "$GATYGO_ASSETS/geoip.dat") $(gatygo_geo_mark)" "less than 5 MB would be left: the files are in RAM"
+unset FREE_KB
+
+# the provider starts to give routing: its rules and files, as without a choice; it stops: the choice again
+uci set gatygo.main.sub_url=$M/sub; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the provider gives routing: the update succeeds"
+_x=$(sha256sum < "$GATYGO_STATE/xray.json")
+assert_eq "$M/geo/geosite.dat ||" "$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOSITE_URL) |$(gatygo_geo_mark)|$(ls "$GATYGO_RUN/geo")" "its files replace the author's"
+assert_eq "$(sha256sum < "$FIXTURES/geo/geoip.dat")" "$(sha256sum < "$GATYGO_ASSETS/geoip.dat")" "on the flash"
+_choose; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "$_x" "$(sha256sum < "$GATYGO_STATE/xray.json")" "the choice changes nothing there"
+_choose source=roscomvpn proxy=geosite:youtube
+uci set "gatygo.main.sub_url=$KEY"; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 geosite:youtube>proxy roscomvpn" "$? $(_rules) $(gatygo_geo_mark)" "the provider gives none any more: the choice is in force again"
+# rules of the provider without geo data: no geo files at all
+uci set gatygo.main.sub_url=$M/sub-nogeo; gatygo_geo_drop; rm -f "$GATYGO_STATE/geo-urls.env"; uci set "gatygo.main.sub_url=$KEY"; gatygo_update 2>>"$tmp/stderr.log"
+uci set gatygo.main.sub_url=$M/sub-nogeo; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 " "$? $(_files)" "rules that name no geo data: the author's files and their record go"
+
+# Loyalsoldier's files are there for a subscription that names geo data; the user chooses them: the same ones
+uci set gatygo.main.sub_url=$M/sub-norouting; gatygo_update 2>>"$tmp/stderr.log"
+_choose source=loyalsoldier direct=geosite:local; uci set "gatygo.main.sub_url=$KEY"; _l0=$(_loyal); _g0=$(_logged "geo: Loyalsoldier's geo files downloaded$")
+gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 geosite:local>direct $_l0 $_g0" "$? $(_rules) $(_loyal) $(_logged "geo: Loyalsoldier's geo files downloaded$")" "the user's choice of Loyalsoldier: the files there are used"
+assert_eq "default $GATYGO_RUN/geo/geosite.dat" "$(gatygo_geo_mark) $(readlink "$GATYGO_ASSETS/geosite.dat")" "one copy, in RAM"
+# no lists any more: `gatygo apply` is enough
+_choose; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 $_plain " "$? $(sha256sum < "$GATYGO_STATE/xray.json") $(_files)$(ls "$GATYGO_RUN/geo")" "no lists: the plain config, the files and their record go"
+assert_eq "1" "$(_logged "geo: Loyalsoldier's geo files are not needed any more; removed$")" "the log does not blame the subscription"
+_n0=$(_skipped); sh "$CLI" update settings 2>>"$tmp/stderr.log"; assert_eq "$((_n0 + 1))" "$(_skipped)" "and no update is needed"
+uci delete gatygo.routing; uci set gatygo.main.update_interval=''; PATH=$_path
+
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -cE '127\.0\.0\.1|localhost')" "system log and stderr never contain the subscription host"
 
 kill $_mock 2>/dev/null; rm -rf "$tmp"

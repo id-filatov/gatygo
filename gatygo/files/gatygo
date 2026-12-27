@@ -6,8 +6,8 @@
 #   gatygo backup                    the settings, my rules and devices as JSON, the subscription link included
 #   gatygo restore <file|-> [bg]     replace the settings with a backup's and apply them (bg: apply in the background)
 #   gatygo update [settings]         run the subscription update cycle now; settings: the one Save & Apply
-#                                    runs, skipped when updates are only by hand and neither the link nor
-#                                    Send device ID changed since the last download
+#                                    runs, skipped when updates are only by hand and neither the link,
+#                                    Send device ID nor the geo files wanted changed since the last download
 #   gatygo relay-check               reconnect xray when a relay moved (the hourly cron line when updates are only by hand)
 #   gatygo resolver-check            follow the WAN's DNS: the resolver outside the tunnel (run when a network interface comes up or changes)
 #   gatygo select <profile>          switch to a subscription tile (remarks) and apply it
@@ -257,9 +257,11 @@ cmd_update() {
 	. "$GATYGO_LIB/dns.sh"
 	gatygo_load_config
 	# Save & Apply: the settings are on the cached subscription already (`gatygo apply`); with
-	# updates only by hand just a new link or Send device ID needs the provider
+	# updates only by hand just a new link or Send device ID needs the provider, and the geo files of
+	# another author an update
 	_unneeded() {
 		[ "${1:-}" = settings ] && ! gatygo_auto_update && ! gatygo_fetched_changed "$GATYGO_SUB_URL" "$(gatygo_hwid_send)" || return 1
+		! gatygo_routing_geo_other "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" || return 1
 		gatygo_log info "update skipped: automatic updates are off and neither the link nor Send device ID changed"
 	}
 	_unneeded "${1:-}" && return 0
@@ -407,18 +409,21 @@ cmd_apply() {
 	done
 	trap gatygo_update_unlock EXIT
 	_upgrade_rebuilds && return 0
-	# the VPN waits for the default geo files (lib/geo.sh): no config can be tested without them,
-	# and the start they bring builds it with the settings as they are then
-	if gatygo_geo_waiting; then
+	_sub=$GATYGO_STATE/subscription.json _hdr=$GATYGO_STATE/headers.env
+	# another author's geo files are wanted now: the update after Save & Apply brings them and builds
+	# the config with them. The VPN waits for its geo files (lib/geo.sh): no config can be tested
+	# without them, and the start they bring builds it with the settings as they are then; but one
+	# that needs none any more is built at once.
+	if gatygo_routing_geo_other "$_sub" "$_hdr" || { gatygo_geo_waiting && ! gatygo_routing_geo_none "$_sub" "$_hdr"; }; then
 		gatygo_log info "apply: once the geo files are here"
 		return 0
 	fi
 	_stage=$(mktemp -d)
-	gatygo_apply_profile "$GATYGO_STATE/subscription.json" "$_stage" >/dev/null
+	gatygo_apply_profile "$_sub" "$_stage" >/dev/null
 	_rc=$?
 	rm -rf "$_stage"
 	_lu=$GATYGO_STATE/last-update.env
-	if [ "$_rc" = 1 ] || [ ! -s "$GATYGO_STATE/subscription.json" ]; then
+	if [ "$_rc" = 1 ] || [ ! -s "$_sub" ]; then
 		_msg="settings could not be applied to the cached subscription; keeping the current config"
 		# with updates only by hand no download follows to tell the page: the failure is its
 		# result until the next good apply, which puts the last update's result back
@@ -433,6 +438,8 @@ cmd_apply() {
 	if [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ]; then
 		if [ -f "$_lu.before" ]; then mv "$_lu.before" "$_lu"; else rm -f "$_lu"; fi
 	fi
+	# the user chose no author any more
+	if [ -n "$(gatygo_geo_mark)" ] && gatygo_routing_geo_none "$_sub" "$_hdr"; then gatygo_geo_drop; fi
 	# the upgrade's rebuild: the provider's answer was read by the version before, this one may read
 	# more from it (its messages, a moved address); the upgrade runs the update when it is over
 	[ "${GATYGO_UPGRADE_RUN:-}" = 1 ] && gatygo_auto_update && touch "$GATYGO_RUN/update-wanted"

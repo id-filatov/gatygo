@@ -159,6 +159,53 @@ _gone "$(_worker)"
 assert_exit 0 "the files follow in the background" test -s "$GATYGO_RUN/geo/geoip.dat"
 assert_eq "" "$(cat "$GATYGO_INIT_LOG")" "and no start after them"
 
+# --- the user's own routing, its files in RAM (lib/routing.sh): after a reboot they are waited for, too
+_gone "$(_worker)"; rm -f "$tmp/geo-src/"*.dat
+export GATYGO_GITHUB=http://127.0.0.1:8790/geo
+printf '[{"remarks":"A","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"192.0.2.7","port":443,"users":[{"id":"11111111-1111-1111-1111-111111111111","encryption":"none"}]}]},"streamSettings":{"security":"tls"}}]}]' > "$GATYGO_STATE/subscription.json"
+uci set gatygo.main.sub_url=http://127.0.0.1:8790/sub
+# _author — the state such a router comes back with: the record, the links into the empty RAM
+_author() {
+    _reset; cp "$tmp/geo.json" "$GATYGO_STATE/xray.json"; rm -f "$GATYGO_ASSETS"/*.dat
+    uci set gatygo.routing=routing; uci set gatygo.routing.source=roscomvpn; uci set gatygo.routing.direct=geosite:category-ru
+    . "$GATYGO_LIB/geo.sh"
+    set -- $(gatygo_geo_author_urls roscomvpn); gatygo_geo_record "$1" "$2" roscomvpn
+    for n in geosite.dat geoip.dat; do ln -s "$GATYGO_RUN/geo/$n" "$GATYGO_ASSETS/$n"; done
+}
+_author
+start_service; assert_eq "1" "$?" "the author's files are not there: no start yet"
+assert_eq "dns_restore fw_apply closed" "$(_calls)" "the home network is closed meanwhile"
+assert_eq "1" "$(grep -c "geo: downloading RoscomVPN's geo files again (they are kept in RAM); the VPN starts" "$SYSLOG_STUB_FILE")" "the log names the author"
+# Save & Apply with another author meanwhile: an update brings his files, nothing else would
+uci set gatygo.routing.source=allow-domains; : > "$tmp/cli.log"; reload_service; sleep 1
+assert_eq "apply update settings" "$(tr '\n' ' ' < "$tmp/cli.log" | sed 's/ $//')" "another author while the VPN waits: an update"
+uci set gatygo.routing.source=roscomvpn; sleep 3; : > "$tmp/cli.log"; reload_service; sleep 1
+assert_eq "apply" "$(tr '\n' ' ' < "$tmp/cli.log" | sed 's/ $//')" "the same author: the download that runs is enough"
+# and without lists: the VPN does not have to wait any more
+uci delete gatygo.routing; printf '#!/bin/sh\nexit 0\n' > "$GATYGO_XRAY"
+assert_exit 0 "no lists while the VPN waits: apply" sh "$CLI" apply
+assert_exit 1 "builds the config without them" grep -q geosite: "$GATYGO_STATE/xray.json"
+assert_exit 1 "their record goes" test -e "$GATYGO_STATE/geo-source.env"
+assert_exit 0 "so do the links" test ! -L "$GATYGO_ASSETS/geosite.dat"
+: > "$tmp/procd.log"; start_service; assert_eq "0 open xray open watch" "$? $(tr '\n' ' ' < "$tmp/procd.log" | sed 's/ $//')" "the VPN starts"
+_gone "$(_worker)"
+# the new files lack a category of the config: it is built again without it, and the VPN starts
+_author; uci add_list gatygo.routing.proxy=geosite:streaming
+printf '#!/bin/sh\nexec /usr/local/bin/xray "$@"\n' > "$GATYGO_XRAY"
+jq '.outbounds = [{tag: "direct", protocol: "freedom"}]' "$tmp/geo.json" > "$GATYGO_STATE/xray.json"
+cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"
+start_service; _gone "$(_worker)"
+assert_eq "start" "$(cat "$GATYGO_INIT_LOG")" "files without a category of the config: the VPN starts all the same"
+assert_eq "geosite:streaming" "$(jq -r '[.. | strings | select(startswith("geosite:"))] | unique | join(" ")' "$GATYGO_STATE/xray.json")" "without that category"
+assert_exit 0 "the files are in place" test -s "$GATYGO_ASSETS/geosite.dat" -a -s "$GATYGO_ASSETS/geoip.dat"
+assert_exit 1 "nothing waits" test -e "$GATYGO_RUN/geo-wait"
+# back to the router of before
+uci delete gatygo.routing; uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/subscription.json" "$GATYGO_ASSETS"/*.dat
+printf '#!/bin/sh\n' > "$GATYGO_XRAY"
+printf "GATYGO_GEOSITE_URL='%s'\nGATYGO_GEOIP_URL='%s'\nGATYGO_GEO_DEFAULT='1'\n" \
+    "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat" > "$GATYGO_STATE/geo-source.env"
+for n in geosite.dat geoip.dat; do ln -s "$GATYGO_RUN/geo/$n" "$GATYGO_ASSETS/$n"; done
+
 # --- the boot-time refresh in the background lets go of procd's lock (rc.common, fd 1000):
 #     kept, a Stop would wait for it
 _reset; rm -f "$GATYGO_RUN/boot-update-done"; cp "$tmp/geo.json" "$GATYGO_STATE/xray.json"

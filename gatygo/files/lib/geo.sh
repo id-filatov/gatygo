@@ -1,6 +1,12 @@
 #!/bin/sh
 # Geo files for xray: where the URLs come from, conditional download,
 # staging so that new files are installed only after `xray run -test` accepted them.
+#
+# Files that are not the provider's have a mark, kept in geo-source.env next to their URLs:
+#   default                    Loyalsoldier's: for a subscription that names geo data but gives no
+#                              files, or as the user's choice (routing.sh). 28 MB, always in RAM
+#   roscomvpn, allow-domains   the user's choice: on the flash when they are small, else in RAM
+# In RAM the flash only links to them, and after a reboot they are downloaded again.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/service.sh"
@@ -42,6 +48,25 @@ gatygo_geo_urls() {
     printf '%s %s\n' "$_gatygo_gs" "$_gatygo_gi"
 }
 
+# gatygo_geo_author_urls MARK — print "GEOSITE_URL GEOIP_URL" of the files marked so; allow-domains has
+# no geoip.dat, its second URL is empty
+gatygo_geo_author_urls() {
+    case $1 in
+        default) echo "$GATYGO_GEO_DEFAULT_BASE/geosite.dat $GATYGO_GEO_DEFAULT_BASE/geoip.dat" ;;
+        roscomvpn) echo "$GATYGO_GITHUB/hydraponique/roscomvpn-geosite/releases/latest/download/geosite.dat" \
+            "$GATYGO_GITHUB/hydraponique/roscomvpn-geoip/releases/latest/download/geoip.dat" ;;
+        allow-domains) echo "$GATYGO_GITHUB/itdoginfo/allow-domains/releases/latest/download/geosite.dat " ;;
+    esac
+}
+
+# _gatygo_geo_whose MARK — whose files they are, for the log
+_gatygo_geo_whose() {
+    case $1 in roscomvpn) echo "RoscomVPN's" ;; allow-domains) echo "allow-domains'" ;; *) echo "Loyalsoldier's" ;; esac
+}
+
+# _gatygo_geo_files MARK — the names of the files marked so
+_gatygo_geo_files() { [ "$1" = allow-domains ] && echo geosite.dat || echo geosite.dat geoip.dat; }
+
 # gatygo_geo_is_default GEOSITE_URL — exit 0 when it is the default geosite URL
 gatygo_geo_is_default() { [ "$1" = "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" ]; }
 
@@ -51,18 +76,34 @@ gatygo_geo_source_default() {
     [ "$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEO_DEFAULT)" = 1 ]
 }
 
+# gatygo_geo_mark — print the mark of the installed dats; nothing: the provider's, or of unknown origin
+gatygo_geo_mark() {
+    if gatygo_geo_source_default; then echo default; else _gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEO_AUTHOR; fi
+}
+
+# gatygo_geo_in_place MARK — exit 0 when the files such a mark stands for are there
+gatygo_geo_in_place() {
+    for _gatygo_n in $(_gatygo_geo_files "$1"); do [ -s "$GATYGO_ASSETS/$_gatygo_n" ] || return 1; done
+}
+
+# gatygo_geo_gone — exit 0 when the installed dats are marked, and are not there (RAM after a reboot)
+gatygo_geo_gone() {
+    _gatygo_gm=$(gatygo_geo_mark)
+    [ -n "$_gatygo_gm" ] && ! gatygo_geo_in_place "$_gatygo_gm"
+}
+
 # gatygo_geo_provider_kept — exit 0 when both dats in place are the provider's: recorded as
-# downloaded from its URLs, files of their own (not links to the default ones)
+# downloaded from its URLs, files of their own (not links to the ones in RAM)
 gatygo_geo_provider_kept() {
-    [ -f "$GATYGO_STATE/geo-source.env" ] && ! gatygo_geo_source_default || return 1
+    [ -f "$GATYGO_STATE/geo-source.env" ] && [ -z "$(gatygo_geo_mark)" ] || return 1
     for _gatygo_n in geosite.dat geoip.dat; do
         [ -s "$GATYGO_ASSETS/$_gatygo_n" ] && [ ! -L "$GATYGO_ASSETS/$_gatygo_n" ] || return 1
     done
 }
 
-# gatygo_geo_due — exit 0 when geosite.dat/geoip.dat are missing or older than 24 hours
+# gatygo_geo_due — exit 0 when a dat of the installed source is missing or older than 24 hours
 gatygo_geo_due() {
-    for _gatygo_n in geosite.dat geoip.dat; do
+    for _gatygo_n in $(_gatygo_geo_files "$(gatygo_geo_mark)"); do
         [ -f "$GATYGO_ASSETS/$_gatygo_n" ] || return 0
         [ $(( $(date +%s) - $(date -r "$GATYGO_ASSETS/$_gatygo_n" +%s) )) -lt 86400 ] || return 0
     done
@@ -79,14 +120,15 @@ gatygo_geo_missing() {
     return 1
 }
 
-# gatygo_geo_record GEOSITE_URL GEOIP_URL [default] — remember where the installed dats came from,
-# and with `default` that they are the default ones. Written by the update cycle once the files
-# passed `xray run -test` and were installed.
+# gatygo_geo_record GEOSITE_URL GEOIP_URL [MARK] — remember where the installed dats came from, and
+# their mark. Written by the update cycle once the files passed `xray run -test` and were installed.
 gatygo_geo_record() {
     _gatygo_grec=$(
         echo "GATYGO_GEOSITE_URL=$(gatygo_shquote "$1")"
         echo "GATYGO_GEOIP_URL=$(gatygo_shquote "$2")"
-        [ "${3:-}" != default ] || echo "GATYGO_GEO_DEFAULT='1'"
+        if [ "${3:-}" = default ]; then echo "GATYGO_GEO_DEFAULT='1'"
+        elif [ -n "${3:-}" ]; then echo "GATYGO_GEO_AUTHOR=$(gatygo_shquote "$3")"
+        fi
     )
     # written only when it changes: the router's flash is not written on every check
     [ "$(cat "$GATYGO_STATE/geo-source.env" 2>/dev/null)" = "$_gatygo_grec" ] && return 0
@@ -103,40 +145,105 @@ gatygo_geo_source_matches() {
         && [ "$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOIP_URL)" = "$2" ]
 }
 
-# gatygo_geo_install_default STAGE — install the default dats staged in STAGE: into
-# $GATYGO_GEO_TMP (RAM; moved, not copied: 28 MB), $GATYGO_ASSETS/<name> becomes a link to each, so
-# xray finds them where it always looks and the flash is never written with them. Prints
-# changed|unchanged.
-gatygo_geo_install_default() {
-    _gatygo_dch=0
-    mkdir -p "$GATYGO_GEO_TMP" "$GATYGO_ASSETS"
+# _gatygo_geo_on_flash STAGE MARK — exit 0 when the dats marked so (staged in STAGE, else the installed
+# ones) go on the flash: 2 MB at most together, and 5 MB stay free after them there
+_gatygo_geo_on_flash() {
+    [ "$2" != default ] || return 1
+    _gatygo_ft=0 _gatygo_fh=0
+    for _gatygo_n in $(_gatygo_geo_files "$2"); do
+        _gatygo_ff=$1/$_gatygo_n
+        [ -f "$_gatygo_ff" ] || _gatygo_ff=$GATYGO_ASSETS/$_gatygo_n
+        [ -f "$_gatygo_ff" ] || return 1
+        _gatygo_ft=$((_gatygo_ft + $(wc -c < "$_gatygo_ff")))
+    done
+    [ "$_gatygo_ft" -le 2097152 ] || return 1
+    # what the installed ones take there comes free (gatygo_geo_install); the new one of each is
+    # written beside the old one first
     for _gatygo_n in geosite.dat geoip.dat; do
-        _gatygo_ram=$GATYGO_GEO_TMP/$_gatygo_n
+        [ -f "$GATYGO_ASSETS/$_gatygo_n" ] && [ ! -L "$GATYGO_ASSETS/$_gatygo_n" ] && _gatygo_geo_replaces "$2" "$_gatygo_n" || continue
+        _gatygo_fh=$((_gatygo_fh + $(wc -c < "$GATYGO_ASSETS/$_gatygo_n")))
+    done
+    _gatygo_fk=$(df -k "$GATYGO_ASSETS" 2>/dev/null | awk 'END { print $(NF - 2) }')
+    case $_gatygo_fk in '' | *[!0-9]*) return 1 ;; esac
+    _gatygo_ft=$(((_gatygo_ft + 1023) / 1024))
+    [ "$_gatygo_fk" -ge "$_gatygo_ft" ] && [ $((_gatygo_fk + _gatygo_fh / 1024 - _gatygo_ft)) -ge 5120 ]
+}
+
+# _gatygo_geo_replaces MARK NAME — exit 0 when files marked so take the place of the installed NAME: a
+# file of theirs has that name, or gatygo downloaded the installed one (else it is not ours to delete)
+_gatygo_geo_replaces() {
+    case " $(_gatygo_geo_files "$1") " in *" $2 "*) return 0 ;; esac
+    [ -f "$GATYGO_STATE/geo-source.env" ]
+}
+
+# gatygo_geo_install STAGE — install the dats staged in STAGE with their mark, STAGE/.mark. On the
+# flash (_gatygo_geo_on_flash), or into $GATYGO_GEO_TMP (RAM; moved, not copied: 28 MB), and
+# $GATYGO_ASSETS/<name> becomes a link to each, so xray finds them where it always looks. One that
+# is not staged stays, but moves when its place is the other one now; a geoip.dat the source does
+# not have goes. Prints changed|unchanged.
+gatygo_geo_install() {
+    _gatygo_dch=0 _gatygo_im=$(cat "$1/.mark") _gatygo_if=0
+    mkdir -p "$GATYGO_GEO_TMP" "$GATYGO_ASSETS"
+    ! _gatygo_geo_on_flash "$1" "$_gatygo_im" || _gatygo_if=1
+    for _gatygo_n in geosite.dat geoip.dat; do
+        _gatygo_ram=$GATYGO_GEO_TMP/$_gatygo_n _gatygo_as=$GATYGO_ASSETS/$_gatygo_n
+        case " $(_gatygo_geo_files "$_gatygo_im") " in
+            *" $_gatygo_n "*) ;;
+            *)
+                if _gatygo_geo_replaces "$_gatygo_im" "$_gatygo_n" && { [ -e "$_gatygo_as" ] || [ -L "$_gatygo_as" ]; }; then
+                    rm -f "$_gatygo_as" && _gatygo_dch=1
+                fi
+                rm -f "$_gatygo_ram"
+                continue ;;
+        esac
+        if [ "$_gatygo_if" = 1 ]; then
+            _gatygo_is=$1/$_gatygo_n
+            [ -f "$_gatygo_is" ] || _gatygo_is=$_gatygo_as
+            if [ ! -L "$_gatygo_as" ] && [ -f "$_gatygo_as" ] \
+                && { [ "$_gatygo_is" = "$_gatygo_as" ] || [ "$(sha256sum < "$_gatygo_is")" = "$(sha256sum < "$_gatygo_as")" ]; }; then
+                [ "$_gatygo_is" = "$_gatygo_as" ] || touch "$_gatygo_as"
+                continue
+            fi
+            if cp -p "$_gatygo_is" "$_gatygo_as.tmp" && chmod 644 "$_gatygo_as.tmp" && mv -f "$_gatygo_as.tmp" "$_gatygo_as"; then
+                rm -f "$_gatygo_ram"
+                _gatygo_dch=1
+                continue
+            fi
+            # the flash did not take it after all: RAM
+            rm -f "$_gatygo_as.tmp"
+        fi
         if [ -f "$1/$_gatygo_n" ]; then
             if [ ! -f "$_gatygo_ram" ] || [ "$(sha256sum < "$1/$_gatygo_n")" != "$(sha256sum < "$_gatygo_ram")" ]; then
                 chmod 644 "$1/$_gatygo_n" && mv -f "$1/$_gatygo_n" "$_gatygo_ram" && _gatygo_dch=1
             else
                 touch "$_gatygo_ram"
             fi
+        elif [ "$_gatygo_im" != default ] && [ ! -L "$_gatygo_as" ] && [ -f "$_gatygo_as" ]; then
+            cp -p "$_gatygo_as" "$_gatygo_ram"
         fi
-        if [ -f "$_gatygo_ram" ] && [ "$(readlink "$GATYGO_ASSETS/$_gatygo_n" 2>/dev/null)" != "$_gatygo_ram" ]; then
-            ln -sf "$_gatygo_ram" "$GATYGO_ASSETS/$_gatygo_n.tmp" \
-                && mv -f "$GATYGO_ASSETS/$_gatygo_n.tmp" "$GATYGO_ASSETS/$_gatygo_n" && _gatygo_dch=1
+        if [ -f "$_gatygo_ram" ] && [ "$(readlink "$_gatygo_as" 2>/dev/null)" != "$_gatygo_ram" ]; then
+            ln -sf "$_gatygo_ram" "$_gatygo_as.tmp" && mv -f "$_gatygo_as.tmp" "$_gatygo_as" && _gatygo_dch=1
         fi
     done
     [ "$_gatygo_dch" = 1 ] && echo changed || echo unchanged
 }
 
-# gatygo_geo_drop_default — the default dats go: the links to them, the files in RAM, their record
-gatygo_geo_drop_default() {
+# gatygo_geo_drop — the marked dats go: from the flash or from RAM with the links, and their record
+gatygo_geo_drop() {
+    _gatygo_dm=$(gatygo_geo_mark)
     for _gatygo_n in geosite.dat geoip.dat; do
-        if [ "$(readlink "$GATYGO_ASSETS/$_gatygo_n" 2>/dev/null)" = "$GATYGO_GEO_TMP/$_gatygo_n" ]; then
+        if [ "$_gatygo_dm" != default ] || [ "$(readlink "$GATYGO_ASSETS/$_gatygo_n" 2>/dev/null)" = "$GATYGO_GEO_TMP/$_gatygo_n" ]; then
             rm -f "$GATYGO_ASSETS/$_gatygo_n"
         fi
         rm -f "$GATYGO_GEO_TMP/$_gatygo_n"
     done
     rm -f "$GATYGO_STATE/geo-source.env"
-    gatygo_log info "geo: the subscription names no geo rules any more; Loyalsoldier's geo files removed"
+    # the subscription until now: no geo rules in it, so the files were the user's choice
+    if [ "$_gatygo_dm" = default ] && gatygo_geo_named "$GATYGO_STATE/subscription.json"; then
+        gatygo_log info "geo: the subscription names no geo rules any more; Loyalsoldier's geo files removed"
+    else
+        gatygo_log info "geo: $(_gatygo_geo_whose "$_gatygo_dm") geo files are not needed any more; removed"
+    fi
 }
 
 # gatygo_geo_failed_recently BODY_SHA GEOSITE_URL — exit 0 when a config of this subscription body
@@ -147,21 +254,23 @@ gatygo_geo_failed_recently() {
     [ $(( $(date +%s) - $(date -r "$GATYGO_RUN/geo-failed" +%s) )) -lt 86400 ]
 }
 
-# gatygo_geo_fetch GEOSITE_URL GEOIP_URL STAGE_DIR — download changed files into STAGE_DIR.
-# Conditional (If-Modified-Since = the installed file's mtime) only when the installed files are
-# recorded as coming from these URLs; unconditional otherwise. Keeps the server's Last-Modified as
-# mtime. Redirects are followed to https only (GitHub release URLs redirect; no credentials are
-# sent here). The default files are 16 MB: a slow link gets 5 minutes, and only a stalled one (under
-# 1 KB/s for a minute) is cut off early. A transfer cut short still reports 200: curl's own exit
-# status decides. exit 0 = at least one file staged, 3 = nothing new (304), 1 = error (STAGE_DIR emptied)
+# gatygo_geo_fetch GEOSITE_URL GEOIP_URL STAGE_DIR — download changed files into STAGE_DIR. An
+# empty GEOIP_URL: the source has no geoip.dat. Conditional (If-Modified-Since = the installed
+# file's mtime) only when the installed files are recorded as coming from these URLs; unconditional
+# otherwise, and for the provider's (no STAGE_DIR/.mark) when the same ones are in RAM: its files
+# go on the flash. Keeps the server's Last-Modified as mtime. Redirects are followed to https only
+# (GitHub release URLs redirect; no credentials are sent here). The default files are 16 MB: a slow
+# link gets 5 minutes, and only a stalled one (under 1 KB/s for a minute) is cut off early. A
+# transfer cut short still reports 200: curl's own exit status decides. exit 0 = at least one file
+# staged, 3 = nothing new (304), 1 = error (STAGE_DIR emptied)
 gatygo_geo_fetch() {
     _gatygo_stage=$3 _gatygo_staged=0 _gatygo_cond=0
     gatygo_geo_source_matches "$1" "$2" && _gatygo_cond=1
-    for _gatygo_pair in "geosite.dat $1" "geoip.dat $2"; do
+    for _gatygo_pair in "geosite.dat $1" ${2:+"geoip.dat $2"}; do
         _gatygo_n=${_gatygo_pair%% *} _gatygo_u=${_gatygo_pair#* }
         _gatygo_cur=$GATYGO_ASSETS/$_gatygo_n
         _gatygo_crc=0
-        if [ "$_gatygo_cond" = 1 ] && [ -f "$_gatygo_cur" ]; then
+        if [ "$_gatygo_cond" = 1 ] && [ -f "$_gatygo_cur" ] && { [ ! -L "$_gatygo_cur" ] || [ -f "$_gatygo_stage/.mark" ]; }; then
             _gatygo_code=$(gatygo_curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
                 --retry 2 --retry-delay 5 --proto '=http,https' \
                 -L --max-redirs 3 --proto-redir '=https' -R -z "$_gatygo_cur" \
@@ -189,45 +298,61 @@ gatygo_geo_fetch() {
     [ "$_gatygo_staged" = 1 ] && return 0 || return 3
 }
 
-# gatygo_geo_restore — after a reboot (RAM is empty): the default dats come again, the subscription
-# is not asked (with updates only by hand a reboot downloads nothing else). They are downloaded
-# outside any lock, tested by xray against the installed config (a new release may lack a tag it
-# names), and put in place under the update lock, only when they are still recorded as the
-# default ones (an update or `gatygo forget` may have come meanwhile). exit 0 they are in place,
-# 1 they could not be downloaded, 2 the installed dats are not the default ones (nothing done),
-# 3 an update runs (try again later), 4 they do not fit the config; 1, 3, 4: nothing touched.
+# gatygo_geo_restore — after a reboot (RAM is empty): the marked dats come again from the URLs they
+# are recorded with, the subscription is not asked (with updates only by hand a reboot downloads
+# nothing else). They are downloaded outside any lock, tested by xray against the installed config (a
+# new release may lack a tag it names), and put in place under the update lock, only when they are
+# still the recorded ones (an update or `gatygo forget` may have come meanwhile). A config with the
+# user's own routing they do not fit is built again, without the categories they lack. exit 0 they are
+# in place, 1 they could not be downloaded, 2 the installed dats have no mark (nothing done), 3 an
+# update runs (try again later), 4 they do not fit the config; 1, 3, 4: nothing touched.
 gatygo_geo_restore() {
-    gatygo_geo_source_default || return 2
+    _gatygo_rm=$(gatygo_geo_mark) _gatygo_rb=0
+    [ -n "$_gatygo_rm" ] || return 2
+    _gatygo_rgs=$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOSITE_URL)
+    _gatygo_rgi=$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOIP_URL)
     _gatygo_rs=$(mktemp -d) || return 1
-    gatygo_geo_fetch "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat" "$_gatygo_rs"
+    echo "$_gatygo_rm" > "$_gatygo_rs/.mark"
+    gatygo_geo_fetch "$_gatygo_rgs" "$_gatygo_rgi" "$_gatygo_rs"
     _gatygo_rf=$?
     rm -f "$GATYGO_RUN/direct-names"
     if [ "$_gatygo_rf" -eq 1 ]; then rm -rf "$_gatygo_rs"; return 1; fi
     if [ "$_gatygo_rf" -eq 0 ] && [ -s "$GATYGO_STATE/xray.json" ]; then
         mkdir "$_gatygo_rs/test"
-        for _gatygo_n in geosite.dat geoip.dat; do
+        for _gatygo_n in $(_gatygo_geo_files "$_gatygo_rm"); do
             if [ -f "$_gatygo_rs/$_gatygo_n" ]; then ln -f "$_gatygo_rs/$_gatygo_n" "$_gatygo_rs/test/$_gatygo_n" 2>/dev/null || cp -p "$_gatygo_rs/$_gatygo_n" "$_gatygo_rs/test/$_gatygo_n"
             else ln -s "$GATYGO_ASSETS/$_gatygo_n" "$_gatygo_rs/test/$_gatygo_n"
             fi
         done
         if ! _gatygo_out=$(XRAY_LOCATION_ASSET=$_gatygo_rs/test "$GATYGO_XRAY" run -test -c "$GATYGO_STATE/xray.json" 2>&1); then
-            gatygo_log error "geo: Loyalsoldier's geo files do not fit the config: $(printf '%s' "$_gatygo_out" | grep -v -e '^Xray ' -e '^A unified' | tail -n 2 | tr '\n' ' ')"
-            rm -rf "$_gatygo_rs"; return 4
+            if (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_routing_choice "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" quiet >/dev/null); then
+                _gatygo_rb=1
+            else
+                gatygo_log error "geo: $(_gatygo_geo_whose "$_gatygo_rm") geo files do not fit the config: $(printf '%s' "$_gatygo_out" | grep -v -e '^Xray ' -e '^A unified' | tail -n 2 | tr '\n' ' ')"
+                rm -rf "$_gatygo_rs"; return 4
+            fi
         fi
+        rm -rf "$_gatygo_rs/test"
     fi
     if ! gatygo_update_lock; then rm -rf "$_gatygo_rs"; return 3; fi
     _gatygo_rr=2
-    if gatygo_geo_source_default; then
-        gatygo_geo_install_default "$_gatygo_rs" >/dev/null
+    if [ "$(gatygo_geo_mark)" = "$_gatygo_rm" ] && gatygo_geo_source_matches "$_gatygo_rgs" "$_gatygo_rgi"; then
         _gatygo_rr=0
+        if [ "$_gatygo_rb" = 0 ]; then
+            gatygo_geo_install "$_gatygo_rs" >/dev/null
+        else
+            (. "${GATYGO_LIB:-/usr/lib/gatygo}/update.sh"; gatygo_load_config
+                gatygo_apply_profile "$GATYGO_STATE/subscription.json" "$_gatygo_rs" >/dev/null)
+            [ $? != 1 ] || _gatygo_rr=4
+        fi
     fi
     gatygo_update_unlock
     rm -rf "$_gatygo_rs"
-    [ "$_gatygo_rr" = 0 ] || return 2
-    [ -s "$GATYGO_ASSETS/geosite.dat" ] && [ -s "$GATYGO_ASSETS/geoip.dat" ]
+    [ "$_gatygo_rr" = 0 ] || return "$_gatygo_rr"
+    gatygo_geo_in_place "$_gatygo_rm"
 }
 
-# _gatygo_geo_wait STATE [NEXT] — tell the page the VPN waits for the default dats
+# _gatygo_geo_wait STATE [NEXT] — tell the page the VPN waits for the marked dats
 # ($GATYGO_RUN/geo-wait): downloading, failed with the time of the next try, or unfit (they do not
 # fit the config: no more tries); and whether the home network is closed meanwhile
 # (on_crash=block, the init script), as the settings are now
@@ -237,7 +362,7 @@ _gatygo_geo_wait() {
         > "$GATYGO_RUN/geo-wait.tmp" && mv "$GATYGO_RUN/geo-wait.tmp" "$GATYGO_RUN/geo-wait"
 }
 
-# gatygo_geo_waiting — exit 0 when the VPN waits for the default dats: their download runs, or
+# gatygo_geo_waiting — exit 0 when the VPN waits for the marked dats: their download runs, or
 # they did not fit the config (until a Start or a Stop)
 gatygo_geo_waiting() {
     [ -f "$GATYGO_RUN/geo-wait" ] || return 1
@@ -245,7 +370,7 @@ gatygo_geo_waiting() {
     gatygo_geo_restoring
 }
 
-# gatygo_geo_restoring — exit 0 when the download of the default dats runs in the background
+# gatygo_geo_restoring — exit 0 when the download of the marked dats runs in the background
 gatygo_geo_restoring() {
     _gatygo_rp=$(cat "$GATYGO_RUN/geo-retry" 2>/dev/null)
     [ -n "$_gatygo_rp" ] && kill -0 "$_gatygo_rp" 2>/dev/null
@@ -260,7 +385,7 @@ _gatygo_geo_backoff() {
 }
 
 # gatygo_geo_restore_later [start] — gatygo_geo_restore in the background until the dats are in
-# place, they are no longer the default ones, they do not fit the config, or the VPN is stopped by
+# place, they have no mark any more, they do not fit the config, or the VPN is stopped by
 # hand or switched off. With `start` the VPN waits for them ($GATYGO_RUN/geo-start, a running
 # download takes it up too): a try every minute (GATYGO_GEO_RETRY_DELAY seconds), the page is
 # told ($GATYGO_RUN/geo-wait), and the service is started once they are there. Without it the
@@ -294,9 +419,9 @@ gatygo_geo_restore_later() {
                 case $_gatygo_rr in 0 | 2 | 4) break ;; esac
                 if [ "$_gatygo_rr" = 1 ] && [ "$_gatygo_failed" = 0 ]; then
                     if [ -f "$GATYGO_RUN/geo-start" ]; then
-                        gatygo_log error "geo: Loyalsoldier's geo files could not be downloaded; trying again every minute"
+                        gatygo_log error "geo: $(_gatygo_geo_whose "$(gatygo_geo_mark)") geo files could not be downloaded; trying again every minute"
                     else
-                        gatygo_log error "geo: Loyalsoldier's geo files could not be downloaded; trying again later"
+                        gatygo_log error "geo: $(_gatygo_geo_whose "$(gatygo_geo_mark)") geo files could not be downloaded; trying again later"
                     fi
                     _gatygo_failed=1 GATYGO_LOG_QUIET=1
                 fi
@@ -321,7 +446,7 @@ gatygo_geo_restore_later() {
             break
         done
         GATYGO_LOG_QUIET=''
-        [ "$_gatygo_rr" != 0 ] || gatygo_log info "geo: Loyalsoldier's geo files are in place again"
+        [ "$_gatygo_rr" != 0 ] || gatygo_log info "geo: $(_gatygo_geo_whose "$(gatygo_geo_mark)") geo files are in place again"
         _gatygo_st=0; [ ! -f "$GATYGO_RUN/geo-start" ] || _gatygo_st=1
         # files that do not fit: the VPN keeps waiting with them refused, the page told why
         if [ "$_gatygo_rr" = 4 ] && [ "$_gatygo_st" = 1 ]; then _gatygo_geo_wait unfit

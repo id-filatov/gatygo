@@ -34,6 +34,7 @@ assert_exit 1 "a non-http URL invalidates the pair" gatygo_geo_urls "$tmp/bad.en
 # --- a cached config whose geo files are gone (the state dir survives a sysupgrade, the dats do not)
 printf '{"routing":{"rules":[{"domain":["geosite:ads"],"outboundTag":"block"},{"ip":["geoip:private"],"outboundTag":"direct"}]}}' > "$tmp/geo.json"
 printf '{"routing":{"rules":[{"domain":["domain:example.com"],"outboundTag":"block"}]}}' > "$tmp/nogeo.json"
+printf '{"routing":{"rules":[{"domain":["geosite:ads"],"outboundTag":"block"}]}}' > "$tmp/geosite.json"
 assert_exit 0 "the config names geo data, no dats -> missing" gatygo_geo_missing "$tmp/geo.json"
 assert_exit 1 "a config without geo rules needs no dats" gatygo_geo_missing "$tmp/nogeo.json"
 cp "$FIXTURES/geo/geosite.dat" "$GATYGO_ASSETS/"
@@ -301,6 +302,107 @@ assert_exit 0 "they keep the VPN waiting" gatygo_geo_waiting
 assert_exit 1 "no download left running" test -e "$GATYGO_RUN/geo-retry"
 assert_eq "" "$(cat "$GATYGO_INIT_LOG")" "files that do not fit: no start"
 cp "$tmp/fits.json" "$GATYGO_STATE/xray.json"; rm -f "$GATYGO_RUN/geo-wait"
+
+# --- the files of the author the user chose: a mark of their own, on the flash while they are small
+_env() { _gatygo_env_get "$GATYGO_STATE/geo-source.env" "$1"; }
+export GATYGO_GITHUB=http://127.0.0.1:8788/geo
+RS=$GATYGO_GITHUB/hydraponique/roscomvpn-geosite/releases/latest/download/geosite.dat
+RI=$GATYGO_GITHUB/hydraponique/roscomvpn-geoip/releases/latest/download/geoip.dat
+AS=$GATYGO_GITHUB/itdoginfo/allow-domains/releases/latest/download/geosite.dat
+assert_eq "$RS $RI|$AS |$DB/geosite.dat $DB/geoip.dat" "$(gatygo_geo_author_urls roscomvpn)|$(gatygo_geo_author_urls allow-domains)|$(gatygo_geo_author_urls default)" "the authors' URLs"
+assert_eq "https://github.com/itdoginfo/allow-domains/releases/latest/download/geosite.dat " "$(unset GATYGO_GITHUB; . "$GATYGO_LIB/config.sh"; gatygo_geo_author_urls allow-domains)" "on GitHub"
+mkdir -p "$tmp/bin"
+printf '#!/bin/sh\n[ -n "$FREE_KB" ] || exit 1\necho "Filesystem 1K-blocks Used Available Use%% Mounted on"\necho "overlay 99999 1 $FREE_KB 1%% /"\n' > "$tmp/bin/df"; chmod +x "$tmp/bin/df"
+_path=$PATH; PATH=$tmp/bin:$PATH; export FREE_KB=99999
+# _stage MARK SITE_BYTES [IP_BYTES] — a stage with files of these sizes
+_stage() {
+    rm -rf "$tmp/st"; mkdir "$tmp/st"; echo "$1" > "$tmp/st/.mark"
+    [ -z "$2" ] || head -c "$2" /dev/urandom > "$tmp/st/geosite.dat"
+    [ -z "${3:-}" ] || head -c "$3" /dev/urandom > "$tmp/st/geoip.dat"
+}
+# _places — where each dat is: flash, ram or none, and what is left in RAM
+_places() {
+    for n in geosite.dat geoip.dat; do
+        if [ "$(readlink "$GATYGO_ASSETS/$n")" = "$GATYGO_RUN/geo/$n" ] && [ -s "$GATYGO_RUN/geo/$n" ]; then echo ram
+        elif [ -L "$GATYGO_ASSETS/$n" ]; then echo broken
+        elif [ -f "$GATYGO_ASSETS/$n" ]; then echo flash
+        else echo none; fi
+    done | tr '\n' ' '
+    ls "$GATYGO_RUN/geo" | wc -l | tr -d ' '
+}
+_clean() { rm -rf "$GATYGO_RUN/geo" "$GATYGO_ASSETS"/*.dat "$GATYGO_STATE/geo-source.env"; }
+_clean; _stage roscomvpn 1048576 1048576
+assert_eq "changed flash flash 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "2 MB together: on the flash"
+assert_eq "-rw-r--r--" "$(ls -l "$GATYGO_ASSETS/geoip.dat" | cut -c1-10)" "readable"
+gatygo_geo_record "$RS" "$RI" roscomvpn
+assert_eq "roscomvpn |$RS" "$(gatygo_geo_mark) $(_env GATYGO_GEO_DEFAULT)|$(_env GATYGO_GEOSITE_URL)" "their mark and URLs are recorded"
+_stage roscomvpn '' 1048577
+assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "a new geoip.dat makes them bigger: both move to RAM"
+_stage roscomvpn '' 1048576
+assert_eq "changed flash flash 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "and back"
+_stage roscomvpn ''
+assert_eq "unchanged flash flash 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "nothing new: they stay"
+FREE_KB=5120; assert_eq "unchanged flash flash 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "5 MB free with them there: they stay"
+FREE_KB=5119; assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "less: to RAM"
+FREE_KB=7167; assert_eq "unchanged ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "less than 5 MB would be left: they stay in RAM"
+FREE_KB=7168; assert_eq "changed flash flash 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "5 MB left: on the flash"
+FREE_KB=''; assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "the free space cannot be read: RAM"
+FREE_KB=99999; _stage default 1000 1000
+assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "the default files: always in RAM"
+# a source without geoip.dat
+_stage allow-domains 1000
+assert_eq "changed flash none 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "allow-domains after files in RAM: their geoip.dat goes"
+_stage roscomvpn 1000 1000; gatygo_geo_install "$tmp/st" >/dev/null; _stage allow-domains 1000
+assert_eq "changed flash none 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "after files on the flash too"
+_clean; echo theirs > "$GATYGO_ASSETS/geoip.dat"
+gatygo_geo_install "$tmp/st" >/dev/null
+assert_eq "theirs" "$(cat "$GATYGO_ASSETS/geoip.dat")" "one gatygo did not download is not its to delete"
+_clean; _stage allow-domains 1000; gatygo_geo_install "$tmp/st" >/dev/null; gatygo_geo_record "$AS" '' allow-domains
+assert_exit 1 "no geoip.dat to wait for: not due" gatygo_geo_due
+assert_exit 1 "nor missing" gatygo_geo_missing "$tmp/geosite.json"
+assert_exit 1 "nor gone" gatygo_geo_gone
+assert_exit 0 "a record with one URL matches" gatygo_geo_source_matches "$AS" ''
+rm -rf "$tmp/stage" "$GATYGO_ASSETS/geosite.dat"; mkdir "$tmp/stage"; echo allow-domains > "$tmp/stage/.mark"; _m=$(curl -fs http://127.0.0.1:8788/log | jq length)
+gatygo_geo_fetch "$AS" '' "$tmp/stage"; assert_eq "0 geosite.dat 1" "$? $(ls "$tmp/stage") $(_since /geo/)" "only its geosite.dat is asked for"
+# they are not taken for the provider's
+assert_exit 1 "the user's files are not the provider's" gatygo_geo_provider_kept
+# the provider names the same URLs: its files go on the flash, so the ones in RAM do not answer for them
+_clean; FREE_KB=1; _stage roscomvpn 1000 1000; gatygo_geo_install "$tmp/st" >/dev/null; gatygo_geo_record "$RS" "$RI" roscomvpn
+rm -rf "$tmp/stage"; mkdir "$tmp/stage"
+gatygo_geo_fetch "$RS" "$RI" "$tmp/stage"; assert_eq "0" "$?" "the same URLs as the provider's, the files in RAM: downloaded for the flash"
+rm -f "$tmp/stage"/*.dat; echo roscomvpn > "$tmp/stage/.mark"
+gatygo_geo_fetch "$RS" "$RI" "$tmp/stage"; assert_eq "3" "$?" "as the user's: not again"
+# they go: from RAM, from the flash
+_d0=$(_lines "geo: RoscomVPN's geo files are not needed any more; removed$")
+gatygo_geo_drop; assert_eq "none none 0" "$(_places)" "dropped from RAM"
+FREE_KB=99999; _stage roscomvpn 1000 1000; gatygo_geo_install "$tmp/st" >/dev/null; gatygo_geo_record "$RS" "$RI" roscomvpn
+gatygo_geo_drop; assert_eq "none none 0" "$(_places)" "dropped from the flash"
+assert_eq "$((_d0 + 2))" "$(_lines "geo: RoscomVPN's geo files are not needed any more; removed$")" "the log names them"
+assert_exit 1 "and their record" test -e "$GATYGO_STATE/geo-source.env"
+
+# --- a reboot with the author's files in RAM: they come from the URLs in the record
+FREE_KB=1; gatygo_geo_record "$RS" "$RI" roscomvpn
+for n in geosite.dat geoip.dat; do ln -s "$GATYGO_RUN/geo/$n" "$GATYGO_ASSETS/$n"; done
+assert_exit 0 "their files are gone" gatygo_geo_gone
+_m=$(curl -fs http://127.0.0.1:8788/log | jq length)
+gatygo_geo_restore; assert_eq "0 ram ram 2" "$? $(_places)" "restore: RoscomVPN's files are back"
+assert_eq "2 0" "$(_since /geo/hydraponique/) $(_since /geo/default/)" "restore: from its URLs"
+FREE_KB=99999; _clean; gatygo_geo_record "$AS" '' allow-domains
+printf '{"outbounds":[{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[{"type":"field","domain":["geosite:ads"],"outboundTag":"direct"}]}}' > "$GATYGO_STATE/xray.json"
+gatygo_geo_restore; assert_eq "0 flash none 0" "$? $(_places)" "restore: files that were on the flash (a sysupgrade) go there again, one of them alone"
+# the old record and links of a router that upgraded: the URLs of the record, whatever the base is now
+_clean; printf "GATYGO_GEOSITE_URL='%s'\nGATYGO_GEOIP_URL='%s'\nGATYGO_GEO_DEFAULT='1'\n" "$DB/geosite.dat" "$DB/geoip.dat" > "$GATYGO_STATE/geo-source.env"
+for n in geosite.dat geoip.dat; do ln -s "$GATYGO_RUN/geo/$n" "$GATYGO_ASSETS/$n"; done
+GATYGO_GEO_DEFAULT_BASE=http://127.0.0.1:8788/geo-missing
+gatygo_geo_restore; assert_eq "0 ram ram 2" "$? $(_places)" "restore: an old record"
+GATYGO_GEO_DEFAULT_BASE=$DB
+# the background download names the right author
+_clean; gatygo_geo_record "$RS" "$RI" roscomvpn
+mv "$tmp/geo-src/"*.dat "$tmp/geo-away/"
+gatygo_geo_restore_later start; _p=$(cat "$GATYGO_RUN/geo-retry"); sleep 2
+mv "$tmp/geo-away/"*.dat "$tmp/geo-src/"; wait "$_p"
+assert_eq "1 1" "$(_lines "geo: RoscomVPN's geo files could not be downloaded; trying again every minute$") $(_lines "geo: RoscomVPN's geo files are in place again$")" "the log names the author"
+PATH=$_path
 
 kill $_mock 2>/dev/null; rm -rf "$tmp"
 report

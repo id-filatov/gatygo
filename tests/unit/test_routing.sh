@@ -50,6 +50,37 @@ assert_eq '{"source":"roscomvpn","rest":"proxy","rules":[{"cat":"geosite:win-spy
 assert_eq "5" "$(grep -c '\[warn\]' "$tmp/log")" "a warning for each"
 assert_eq "" "$(gatygo_routing_own_json quiet 2>&1 >/dev/null)" "quiet: no warnings"
 
+# --- whose routing it is: the provider's when a profile has rules of its own or names geo data, the
+# local network and the last catch-all aside
+_in() { jq -n "$1" > "$tmp/in.json"; if gatygo_routing_in_json "$tmp/in.json"; then echo provider; else echo own; fi; }
+# _rules RULE... — a body of two profiles, the second with these rules before its catch-all
+_rules() {
+    _in 'def p($r): {remarks: "x", outbounds: [{tag: "proxy", protocol: "vless"}, {tag: "out", protocol: "freedom"}, {tag: "no", protocol: "blackhole"}],
+        routing: {rules: ($r + [{type: "field", network: "tcp,udp", outboundTag: "proxy"}])}}; [p([]), p(['"$1"'])]'
+}
+assert_eq "own" "$(_rules '')" "a catch-all alone is no routing"
+assert_eq "own" "$(_in '[{outbounds: [{protocol: "vless"}]}]')" "nor is none at all"
+assert_eq "own" "$(_rules '{ip: ["geoip:private"], outboundTag: "out"}, {domain: ["geosite:private"], outboundTag: "out", type: "field"}')" "the private categories direct"
+assert_eq "own" "$(_rules '{ip: ["10.0.0.0/8", "192.168.1.0/24", "127.0.0.1", "100.64.0.0/10", "224.0.0.0/3", "::1/128", "fc00::/7", "FE80::/10"], network: "tcp,udp", outboundTag: "out"}')" "local ranges and addresses direct"
+assert_eq "provider" "$(_rules '{ip: ["10.0.0.0/8", "192.0.2.0/24"], outboundTag: "out"}')" "an address that is not local"
+assert_eq "provider" "$(_rules '{ip: ["8.0.0.0/5"], outboundTag: "out"}')" "a range wider than the local one in it"
+assert_eq "provider" "$(_rules '{ip: ["geoip:private"], outboundTag: "no"}')" "the local network blocked"
+assert_eq "provider" "$(_rules '{ip: ["geoip:private"], outboundTag: "proxy"}')" "the local network to the tunnel"
+assert_eq "provider" "$(_rules '{ip: ["geoip:private"], port: "53", outboundTag: "out"}')" "a condition more"
+assert_eq "provider" "$(_rules '{domain: ["domain:example.com"], outboundTag: "out"}')" "a site"
+assert_eq "provider" "$(_rules '{protocol: ["bittorrent"], outboundTag: "no"}')" "a protocol"
+assert_eq "provider" "$(_in '[{outbounds: [{protocol: "vless"}], dns: {servers: [{address: "9.9.9.9", domains: ["geosite:cn"]}]}}]')" "a category in the dns"
+assert_eq "provider" "$(_in '[{outbounds: [{protocol: "vless"}], dns: {hosts: {"geosite:ads": "127.0.0.1"}}}]')" "a category as a key"
+assert_eq "own" "$(_in '[{outbounds: [{protocol: "vless"}], dns: {servers: [{address: "9.9.9.9", domains: ["geosite:private"]}]}}]')" "the private one in the dns"
+printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.7:443?type=tcp&security=tls&sni=a.example#A' > "$tmp/key"
+gatygo_sub_links "$tmp/key" "$tmp"
+assert_eq "provider own" "$(gatygo_routing_mode "$FIXTURES/subscription.json" "$tmp/no.env") $(gatygo_routing_mode "$tmp/body" "$tmp/no.env")" "the mode: a subscription with rules, a key"
+_uci =routing '.source=roscomvpn'
+assert_exit 0 "a source and no routing of the provider's: the user's is in force" gatygo_routing_choice "$tmp/body" "$tmp/no.env"
+assert_eq "1:" "$(gatygo_routing_choice "$FIXTURES/subscription.json" "$tmp/no.env"; echo "$?:")" "the provider's routing: the user's is not"
+_uci =routing
+assert_eq "1:" "$(gatygo_routing_choice "$tmp/body" "$tmp/no.env"; echo "$?:")" "no source: nothing is"
+
 # --- the profile
 ROSCOM='{"source":"roscomvpn","rest":"proxy","rules":[{"cat":"geosite:win-spy","to":"block"},{"cat":"geosite:category-ads","to":"block"},{"cat":"geosite:youtube","to":"proxy"},{"cat":"geosite:telegram","to":"proxy"},{"cat":"geosite:category-ru","to":"direct"},{"cat":"geosite:whitelist","to":"direct"},{"cat":"geoip:direct","to":"direct"}]}'
 ALLOW='{"source":"allow-domains","rest":"direct","rules":[{"cat":"geosite:russia-inside","to":"proxy"}]}'

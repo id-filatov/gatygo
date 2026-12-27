@@ -1,9 +1,9 @@
 #!/bin/sh
 # gatygo forget: drop the subscription and everything it brought: the link, the chosen country,
 # the files downloaded from the provider. The VPN is stopped first. What is the user's own stays,
-# as it is not the provider's and a new link may follow: the settings, my rules, the devices going
-# direct and the ones allowed for the gatygo app (their own config), the xray core (not tied to a
-# subscription) and the device ID (derived from the hardware: a new one would come out the same).
+# as it is not the provider's and a new link may follow: the settings, my rules, the choice of
+# routing (its geo files go), the devices going direct and the ones allowed for the gatygo app
+# (their own config), the xray core (not tied to a subscription) and the device ID (derived from the hardware: a new one would come out the same).
 # Requires config.sh and service.sh (the update lock).
 
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}

@@ -45,7 +45,8 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET <any of the above>/json  that path asked for Xray JSON
   GET /redirect     302 to /sub
   GET /redirect-name  302 to /sub-nohwid on geo.example, the same port
-  GET /geo/<file>   file from GEO_DIR with Last-Modified; 304 when If-Modified-Since matches
+  GET /geo/<path>   the file <path> of GEO_DIR, else the one of its last name there, with
+                    Last-Modified; 304 when If-Modified-Since matches
   GET /geo-cut/<file>  200 and the whole Content-Length, but half the body, then the connection closes
   GET /geo-bad/<file>  200 with bytes that are no geo file (a stable Last-Modified)
   GET /log          JSON list of received requests [{"path":..., "headers":{...}}]
@@ -251,7 +252,9 @@ class H(BaseHTTPRequestHandler):
         elif path == "/redirect-name":
             self._send(302, b"", [("Location", "http://geo.example:%d/sub-nohwid" % PORT)])
         elif self.path.startswith("/geo/"):
-            p = os.path.join(GEO_DIR, os.path.basename(self.path))
+            p = os.path.join(GEO_DIR, self.path[len("/geo/"):])
+            if not os.path.isfile(p):
+                p = os.path.join(GEO_DIR, os.path.basename(self.path))
             if not os.path.isfile(p):
                 self._send(404); return
             mtime = int(os.stat(p).st_mtime)
