@@ -353,7 +353,7 @@ function confirmRestore(b, data) {
 	ui.showModal(_('Restore the settings?'), [
 		E('p', {}, [ _('Saved on %s, gatygo %s.').format(new Date((+b.time || 0) * 1000).toLocaleDateString(), b.version || '?'), ' ',
 			_('My rules: %d, devices: %d.').format(rules, devices) ]),
-		E('p', {}, _('The settings, My rules and devices of this router are replaced with those in the file.')),
+		E('p', {}, _('The settings, the routing, My rules and the devices of this router are replaced with those in the file.')),
 		(link && link != here) ? E('p', {}, _('The file has another subscription link: the VPN stops, downloads that subscription and starts again.')) : '',
 		!link ? E('p', {}, _('There is no subscription link in the file: the VPN stops.')) : '',
 		note,
@@ -697,6 +697,8 @@ return view.extend({
 	choiceSaved: '',   // the same as the settings have it, as JSON
 	lists: {},         // the lists of the author chosen: {state: 'downloading' | 'ready' | 'error', code, categories, count: {name: number or null}}
 	picking: null,     // the group a category is being added to
+	picked: [],        // the categories ticked for it
+	routingMoved: false, // the router answers with another mode than the section was drawn for
 
 	// The device of section SID as the router knows it now (lib/devices.sh): by its MAC (any of the
 	// entries of a MAC with several addresses), or by its address; null when the router has not
@@ -1079,11 +1081,12 @@ return view.extend({
 		ask();
 	},
 
-	// the saved author's lists are read when the section is shown, only when the router has them
+	// the lists of the author the router has are read when the section is shown, never downloaded for it.
+	// (The settings may hold another one: saved, but not applied.)
 	openLists: function() {
 		var c = this.choice;
 		if (c && c.source && !this.lists.state && !this.routingReadonly && this.routing.files.where
-		    && c.source == JSON.parse(this.choiceSaved).source) this.loadLists();
+		    && c.source == this.routing.source) this.loadLists();
 	},
 
 	handleSource: function(source) {
@@ -1093,6 +1096,21 @@ return view.extend({
 		if (!source) return this.paintRouting('src:');
 		this.loadLists();
 		this.paintRouting('source');
+	},
+
+	// The choice cannot be saved yet: the categories another author does not have are still in it, or what
+	// was asked for waits for the lists. A choice back as it was saved can.
+	routingWaits: function() {
+		var l = this.lists, c = this.choice;
+		return !!(c && c.source && JSON.stringify(c) != this.choiceSaved && l.other && l.state != 'ready')
+			|| !!(c && c.source && l.then && l.state == 'downloading');
+	},
+
+	// the ticked categories go to their group, the list closes
+	addPicked: function() {
+		if (this.picking) this.choice[this.picking] = this.choice[this.picking].concat(this.picked);
+		this.picking = null;
+		this.picked = [];
 	},
 
 	// what needs the lists: RUN now, or once they are here
@@ -1110,7 +1128,8 @@ return view.extend({
 
 	// the list to choose categories for group TO from; one that has its place already says where
 	renderPicker: function(to) {
-		var self = this, c = this.choice, place = {}, picked = [];
+		var self = this, c = this.choice, place = {};
+		this.picked = [];
 		var word = { block: _('already blocked'), proxy: _('already in the tunnel'), direct: _('already direct') };
 		GROUPS.forEach(function(g) { c[g].forEach(function(n) { place[n] = g; }); });
 		var cats = this.lists.categories, close = function() { self.picking = null; self.paintRouting('add:' + to); };
@@ -1119,7 +1138,7 @@ return view.extend({
 			// as text, never as HTML: the names come from the author's files
 			return { name: name, node: E('label', { 'class': 'gg-pick-o' + (at ? ' is-off' : '') }, [
 				E('input', { 'type': 'checkbox', 'checked': at ? '' : null, 'disabled': at ? '' : null, 'change': function(ev) {
-					picked = picked.filter(function(n) { return n != x.name; }).concat(ev.currentTarget.checked ? x.name : []);
+					self.picked = self.picked.filter(function(n) { return n != x.name; }).concat(ev.currentTarget.checked ? x.name : []);
 					paint();
 				} }),
 				E('b', {}, [ name ]), E('em', {}, [ at ? word[at] : self.countText(x.name, true) ])
@@ -1127,12 +1146,12 @@ return view.extend({
 		});
 		var none = E('p', { 'class': 'gg-empty' }, _('Nothing found.'));
 		var go = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action important', 'click': function() {
-			c[to] = c[to].concat(picked);
+			self.addPicked();
 			close();
 		} });
 		var paint = function() {
-			go.disabled = !picked.length;
-			go.textContent = picked.length ? _('Add: %d').format(picked.length) : _('Add');
+			go.disabled = !self.picked.length;
+			go.textContent = self.picked.length ? _('Add: %d').format(self.picked.length) : _('Add');
 		};
 		var find = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'data-key': 'find', 'placeholder': _('Find a category'), 'aria-label': _('Find a category'), 'input': function(ev) {
 			var q = ev.currentTarget.value.trim().toLowerCase(), n = 0;
@@ -1152,11 +1171,12 @@ return view.extend({
 	// the one in use keeps the focus.
 	paintRouting: function(focus) {
 		var self = this, box = this.routingBox, c = this.choice, r = this.routing, l = this.lists, ro = this.routingReadonly ? '' : null;
-		var saved = JSON.parse(this.choiceSaved), cur = document.activeElement;
+		var cur = document.activeElement;
 		focus = focus || (box.contains(cur) ? cur.getAttribute('data-key') : null);
 		var norules = (r.mode == 'own'), meta = this.panes.routing.querySelector('.gg-meta');
+		this.panes.routing.querySelector('.gg-savebar-err').textContent = '';
 		if (!c.source) {
-			dom.content(meta, norules && !saved.source ? _('Your subscription has no routing rules, so everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use.')
+			dom.content(meta, norules && !r.source ? _('Your subscription has no routing rules, so everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use.')
 				: _('Without lists everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use.'));
 			var card = function(source, name, size, desc) {
 				var on = (c.source == source);
@@ -1168,7 +1188,7 @@ return view.extend({
 				]);
 			};
 			dom.content(box, E('div', { 'class': 'gg-src', 'role': 'group', 'aria-label': _('Lists') }, [
-				card(null, _('No lists'), '', saved.source ? _('Everything through the VPN. Nothing is downloaded.') : _('Everything through the VPN, as now. Nothing is downloaded.'))
+				card(null, _('No lists'), '', r.source ? _('Everything through the VPN. Nothing is downloaded.') : _('Everything through the VPN, as now. Nothing is downloaded.'))
 			].concat(Object.keys(AUTHORS).map(function(k) {
 				var a = AUTHORS[k];
 				return card(k, a.name, (a.ram ? _('%s · in memory') : _('%s · on the router')).format(fmtMb(a.mb)), authorLink(k));
@@ -1177,7 +1197,7 @@ return view.extend({
 		else {
 			dom.content(meta, norules ? _('Your subscription has no routing rules. Decide yourself what goes through the VPN and what goes around it.')
 				: _('Decide yourself what goes through the VPN and what goes around it.'));
-			var a = AUTHORS[c.source], f = r.files, here = (c.source == saved.source && f.where), day = here ? new Date(f.time * 1000) : null;
+			var a = AUTHORS[c.source], f = r.files, here = (c.source == r.source && f.where), day = here ? new Date(f.time * 1000) : null;
 			var lang = document.documentElement.lang || undefined, wait = (l.state == 'downloading') ? '' : ro;
 			var about = (l.state == 'downloading') ? E('span', { 'class': 'spinning' }, _('Downloading the lists…'))
 				: (l.state == 'error') ? E('span', {}, [ E('span', { 'class': 'gg-err' }, [
@@ -1199,7 +1219,7 @@ return view.extend({
 			rest.node.querySelectorAll('button').forEach(function(b) { b.disabled = (ro != null); b.setAttribute('data-key', 'rest:' + b.getAttribute('data-value')); });
 			var chip = function(g, n) {
 				var name = n.replace(/^[^:]*:/, ''), count = self.countText(n);
-				var missing = l.state == 'ready' ? !(n in l.count) : c.source == saved.source && r.missing.indexOf(n) >= 0;
+				var missing = l.state == 'ready' ? !(n in l.count) : c.source == r.source && r.missing.indexOf(n) >= 0;
 				return E('span', { 'class': 'gg-chip' }, [ E('span', {}, [ name ]),
 					missing ? E('span', { 'class': 'gg-tag' }, _('not in the lists')) : count ? E('em', {}, [ count ]) : '',
 					E('button', { 'type': 'button', 'class': 'gg-chip-x', 'disabled': ro, 'data-key': 'x:' + n, 'title': _('Remove'), 'aria-label': _('Remove %s').format(name), 'click': function() {
@@ -1237,30 +1257,38 @@ return view.extend({
 		if (to) to.focus();
 	},
 
-	// what stands above the user's own routing: the provider's could not be read, or the choice saved is
-	// not in force yet
+	// what stands above the routing: it is another's now, the provider's could not be read, or the choice
+	// saved is not in force yet
 	paintRoutingNotes: function() {
 		var r = this.routing, note = function(text, warn) { return E('p', { 'class': 'gg-rt-note' + (warn ? ' is-warn' : ''), 'role': 'status' }, text); };
-		dom.content(this.routingNotes, [
-			(r.mode == 'unreadable') ? note(_('Your provider’s routing could not be read. Your own settings apply.'), true) : '',
+		dom.content(this.routingNotes, this.routingMoved ? note(_('The routing has changed. Reload the page.'), true) : r.mode == 'provider' ? '' : [
+			(r.mode != 'unreadable') ? '' : note(r.pending ? _('Your provider’s routing could not be read.') : _('Your provider’s routing could not be read. Your own settings apply.'), true),
 			!r.pending ? '' : note((r.source && !r.files.where) ? _('Your choice is saved. It comes into force once the geo files are downloaded.')
 				: _('Your choice is saved but is not in force yet.')) ]);
 	},
 
-	// ask again while the choice saved is on its way into force
-	pollRouting: function(left) {
-		if (left <= 0 || !this.routing.pending) return;
+	// Ask again while the routing is on its way into force and the section is looked at: every 3 s for
+	// the first N = 40 times, then every 10 s
+	pollRouting: function(n) {
+		if (!this.routing.pending || this.routingMoved) return;
 		window.setTimeout(L.bind(function() {
+			if (!document.body.contains(this.routingBox)) return;
+			if (document.hidden || this.section != 'routing') return this.pollRouting(n);
 			L.resolveDefault(callRouting(), null).then(L.bind(function(r) {
-				if (r && r.mode == this.routing.mode && JSON.stringify(r) != JSON.stringify(this.routing)) {
-					this.routing = r;
+				if (r && r.mode && r.mode != this.routing.mode) {
+					this.routingMoved = true;
 					this.paintRoutingNotes();
-					if (!this.picking) this.paintRouting();
-					if (this.section == 'routing') this.openLists();
 				}
-				this.pollRouting(left - 1);
+				else if (r && r.mode && JSON.stringify(r) != JSON.stringify(this.routing)) {
+					this.routing = r;
+					if (r.mode == 'provider') dom.content(this.routingBox, this.renderProvider());
+					else if (!this.picking) this.paintRouting();
+					this.paintRoutingNotes();
+					this.openLists();
+				}
+				this.pollRouting(n - 1);
 			}, this));
-		}, this), 3000);
+		}, this), n > 0 ? 3000 : 10000);
 	},
 
 	// The provider's rules, to look at: the same groups. Categories and rules of several conditions as
@@ -1287,7 +1315,7 @@ return view.extend({
 			var only = function(kind) { return !more && fold.every(function(x) { return x.kind == kind; }); };
 			var label = only('domain') ? N_(n, '%d more site', '%d more sites') : only('ip') ? N_(n, '%d more address', '%d more addresses') : N_(n, '%d more item', '%d more items');
 			var list = E('div', { 'class': 'gg-chip-list' }, [ fold.map(function(x) { return x.name; }).join(', '),
-				more ? (fold.length ? ' ' : '') + _('%d more are not shown here.').format(more) : '' ]);
+				more ? (fold.length ? '. ' : '') + _('%d more are not shown here.').format(more) : '' ]);
 			var btn = E('button', { 'type': 'button', 'class': 'gg-chip-more', 'click': function() { open(!list.parentNode); } });
 			var open = function(on) {
 				btn.textContent = on ? _('Collapse') : label.format(n);
@@ -1581,6 +1609,11 @@ return view.extend({
 		});
 		root.querySelectorAll('.gg-savebar-err').forEach(function(el) { el.textContent = ''; });
 		var bad = root.querySelector('.gg-pane .cbi-input-invalid');
+		if (!bad && this.routingWaits()) {
+			this.showSection('routing');
+			this.panes.routing.querySelector('.gg-savebar-err').textContent = _('The lists are not downloaded yet. Wait for them or press Reset.');
+			return false;
+		}
 		if (!bad) return true;
 		var pane = bad.closest('.gg-pane'), field = bad.closest('.cbi-value'), title = field && field.querySelector('.cbi-value-title');
 		this.showSection(pane.getAttribute('data-section'));
@@ -1591,6 +1624,8 @@ return view.extend({
 	},
 
 	handleSaveApply: function(ev, mode) {
+		// categories ticked and not added yet are meant to be saved too
+		if (this.picking) { this.addPicked(); this.paintRouting(); }
 		if (!this.checkFields()) return Promise.resolve();
 		return this.handleSave(ev).then(function() { ui.changes.apply(mode == '0'); });
 	},
@@ -1846,19 +1881,21 @@ return view.extend({
 					: k == 'devices' ? _('Changes start working once saved.') : k == 'routing' ? '' : hint, ro));
 			});
 			if (!self.routing) self.fill('routing', E('p', { 'class': 'gg-empty' }, _('The router did not say what its routing is. Reload the page.')));
-			else if (theirs) self.fill('routing', self.renderProvider());
-			else if (!haveUci) self.fill('routing', noUci.cloneNode(true));
+			else if (!theirs && !haveUci) self.fill('routing', noUci.cloneNode(true));
 			else {
-				self.routingReadonly = ro;
-				self.choice = self.routingOf();
-				self.choiceSaved = JSON.stringify(self.choice);
 				self.fill('routing', [ self.routingNotes = E('div', {}), self.routingBox = E('div', {}) ]);
-				self.paintRoutingNotes();
-				self.paintRouting();
+				if (theirs) dom.content(self.routingBox, self.renderProvider());
+				else {
+					self.routingReadonly = ro;
+					self.choice = self.routingOf();
+					self.choiceSaved = JSON.stringify(self.choice);
+					self.paintRoutingNotes();
+					self.paintRouting();
+				}
 				self.pollRouting(40);
 			}
 			self.appsReadonly = ro;
-			self.fill('backup', self.renderBackup(ro), _('The subscription link, the country, the settings, My rules and the devices in one file.'));
+			self.fill('backup', self.renderBackup(ro), _('The subscription link, the country, the settings, the routing, My rules and the devices in one file.'));
 			self.paintApps();
 			poll.add(L.bind(self.refreshApps, self), 10);
 			var saved = null;

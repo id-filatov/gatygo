@@ -49,8 +49,8 @@ msgid "My rules: %d, devices: %d."
 msgstr "Правил: %d, устройств: %d."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The settings, My rules and devices of this router are replaced with those in the file."
-msgstr "Настройки, «Мои правила» и устройства этого роутера заменятся на те, что в файле."
+msgid "The settings, the routing, My rules and the devices of this router are replaced with those in the file."
+msgstr "Настройки, маршрутизация, «Мои правила» и устройства этого роутера заменятся на те, что в файле."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The file has another subscription link: the VPN stops, downloads that subscription and starts again."
@@ -452,6 +452,14 @@ msgid "Recommended set"
 msgstr "Рекомендуемый набор"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The routing has changed. Reload the page."
+msgstr "Маршрутизация изменилась. Обновите страницу."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your provider’s routing could not be read."
+msgstr "Не удалось прочитать маршрутизацию провайдера."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Your provider’s routing could not be read. Your own settings apply."
 msgstr "Не удалось прочитать маршрутизацию провайдера. Действуют ваши настройки."
 
@@ -737,6 +745,10 @@ msgid "Log level"
 msgstr "Уровень журнала"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The lists are not downloaded yet. Wait for them or press Reset."
+msgstr "Списки ещё не скачаны. Дождитесь их или нажмите «Сбросить»."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Reset"
 msgstr "Сбросить"
 
@@ -935,8 +947,8 @@ msgid "The router did not say what its routing is. Reload the page."
 msgstr "Роутер не сообщил, какая у него маршрутизация. Обновите страницу."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The subscription link, the country, the settings, My rules and the devices in one file."
-msgstr "Ссылка подписки, страна, настройки, «Мои правила» и устройства одним файлом."
+msgid "The subscription link, the country, the settings, the routing, My rules and the devices in one file."
+msgstr "Ссылка подписки, страна, настройки, маршрутизация, «Мои правила» и устройства одним файлом."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "An update is already running."
