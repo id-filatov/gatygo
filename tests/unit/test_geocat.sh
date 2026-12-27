@@ -30,6 +30,11 @@ _dat "$tmp/a.dat" WIN-SPY:3 'category-games@cn:1' EMPTY:0 BIG:400:200
 assert_eq "win-spy category-games@cn empty big" "$(_cats "$tmp/a.dat" | _one_line)" "names in the file's order, in lower case"
 assert_eq "win-spy 3 category-games@cn 1 empty 0 big 400" "$(_cats "$tmp/a.dat" count | _one_line)" "the entries counted"
 
+# a name gatygo has no use for (settings and records name none such): left out, the rest is read
+_dat "$tmp/odd.dat" WIN-SPY:3 'a b:1' 'A+B:2' BIG:1
+assert_eq "win-spy big" "$(_cats "$tmp/odd.dat" | _one_line)" "a category with another name is left out"
+assert_eq "win-spy 3 big 1" "$(_cats "$tmp/odd.dat" count | _one_line)" "with the counts too"
+
 # --- the files xray reads in the other tests
 assert_exit 0 "the geosite fixture is read" ucode "$GATYGO_LIB/geocat.uc" "$FIXTURES/geo/geosite.dat"
 _name=$(_cats "$FIXTURES/geo/geosite.dat" | tail -n 1)
@@ -42,8 +47,11 @@ printf '<!DOCTYPE html><html></html>' > "$tmp/html"
 head -c 100 "$tmp/a.dat" > "$tmp/cut"
 : > "$tmp/empty"
 printf '\012\377\377\377\377\377\377\377\377\377\377\377\377' > "$tmp/varint"
-_dat "$tmp/name.dat" 'a b:1'
-for _f in html cut empty varint name.dat missing; do
+# no name in it is left
+_dat "$tmp/name.dat" 'a b:1' 'A+B:2'
+# a name longer than its category, a good category where that one ends
+printf '\012\003\012\005a\012\005\012\003abc' > "$tmp/overrun"
+for _f in html cut empty varint name.dat overrun missing; do
     assert_exit 1 "refused: $_f" ucode "$GATYGO_LIB/geocat.uc" "$tmp/$_f"
     assert_eq "" "$(_cats "$tmp/$_f")" "nothing printed: $_f"
 done

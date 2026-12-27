@@ -1,6 +1,7 @@
 // ucode geocat.uc FILE [count] — the categories of a geosite.dat or geoip.dat, one a line in the
-// file's order, in lower case; with `count`, "<name> <entries>". Exit 1, nothing printed: FILE is
-// no such file, or not all of it.
+// file's order, in lower case; with `count`, "<name> <entries>". A category with a name that no
+// setting and no record can hold is left out: xray takes the file. Exit 1, nothing printed: FILE is
+// no such file, or not all of it, or no name is left.
 //
 // Both are one protobuf list: per category 0x0a, its length, then 0x0a and the name (country_code),
 // then the entries (field 2: domain, cidr). The names cost a jump over each category, under a
@@ -43,19 +44,20 @@ function categories(path, count) {
 		let name = len && ord(h, len[1]) == 0x0a ? varint(h, len[1] + 1) : null;
 		if (!name || pos + len[1] + len[0] > size) return null;
 		let s = lc(substr(h, name[1], name[0]));
-		if (length(s) != name[0] || !match(s, /^[a-z0-9_.!@-]+$/)) return null;
-		if (count) {
+		if (length(s) != name[0] || name[1] + name[0] > len[1] + len[0]) return null;
+		let known = match(s, /^[a-z0-9_.!@-]+$/);
+		if (known && count) {
 			f.seek(pos + len[1]);
 			let n = entries(f.read(len[0]), name[1] + name[0] - len[1]);
 			if (n == null) return null;
 			s += " " + n;
 		}
-		push(out, s);
+		if (known) push(out, s);
 		pos += len[1] + len[0];
 	}
 	return out;
 }
 
 let list = categories(ARGV[0], ARGV[1] == "count");
-if (!list) exit(1);
+if (!length(list)) exit(1);
 print(join("\n", list), "\n");

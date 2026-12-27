@@ -207,7 +207,10 @@ cp -p "$tmp/geo-src/geosite.dat" "$tmp/good.dat"; echo damaged > "$tmp/geo-src/g
 gatygo_geo_restore 2>/dev/null; assert_eq "1" "$?" "restore: a damaged file -> exit 1"
 assert_exit 1 "restore: a damaged file -> nothing in RAM" test -e "$GATYGO_RUN/geo/geosite.dat"
 assert_eq "$((_u0 + 1)) 1" "$(grep -c "geo: Loyalsoldier's geo files do not fit the config" "$SYSLOG_STUB_FILE") $(grep -c "geo: the downloaded geosite.dat is not a geo file" "$SYSLOG_STUB_FILE")" "the log says what came"
-mv "$tmp/good.dat" "$tmp/geo-src/geosite.dat"
+# a category with a name gatygo has no use for: xray takes the file, and so does the restore
+{ cat "$tmp/good.dat"; printf '\012\005\012\003A+B'; } > "$tmp/geo-src/geosite.dat"
+gatygo_geo_restore; assert_eq "0" "$?" "restore: a category with an unusual name -> the files are back"
+rm -rf "$GATYGO_RUN/geo"; mv "$tmp/good.dat" "$tmp/geo-src/geosite.dat"
 
 # --- what a download may take: 64 MB, and 32 MB of memory stay free, but 2 MB always
 rm -f "$tmp/stage"/*; _reqs() { curl -fs http://127.0.0.1:8788/log | jq --arg p "$1" '[.[] | select(.path | startswith($p))] | length'; }
