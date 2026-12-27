@@ -563,15 +563,17 @@ assert_eq "192.0.2.2 192.0.2.3 192.0.2.2" "$(_ask home.example) $(_ask tube.exam
 _down
 kill "$_d1" "$_d2"
 # a direct DoH server by name: asked at its address, without a lookup of the name, by the name in TLS
-python3 - "$tmp/hello" <<'PY' &
+# (looked for here: busybox grep stumbles over the random bytes around it)
+python3 - <<'PY' &
 import socket, sys
-s = socket.create_server(("127.0.0.2", 8443)); s.settimeout(20); open(sys.argv[1] + ".up", "w")
-c = s.accept()[0]; open(sys.argv[1], "wb").write(c.recv(2000))
+s = socket.create_server(("127.0.0.2", 8443)); s.settimeout(20)
+f = s.accept()[0].makefile("rb"); head = f.read(5)
+sys.exit(b"dns.example" not in f.read(int.from_bytes(head[3:], "big")))
 PY
-_d1=$!; for _ in $(seq 1 50); do [ -e "$tmp/hello.up" ] && break; sleep 0.1; done
+_d1=$!
 _pup "$(_rec proxy AsIs | jq -c '.dns.domestic = {address: "https://dns.example:8443/q", pin: "127.0.0.2:8443"}')" '[]' . 'del(.dns.hosts)'
-_ask home.example 2 >/dev/null; wait "$_d1"
-assert_exit 0 "the direct DoH server gets the query" grep -q "dns.example" "$tmp/hello"
+_ask home.example 2 >/dev/null
+assert_exit 0 "the direct DoH server gets the query" wait "$_d1"
 _down
 
 rm -rf "$tmp"
