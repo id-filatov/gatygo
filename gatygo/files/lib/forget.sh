@@ -38,6 +38,7 @@ gatygo_forget() {
     # The state goes before the run dir: see gatygo_check_store.
     rm -rf "$GATYGO_STATE"/* "$GATYGO_STATE"/.[!.]*
     for _gatygo_f in $_gatygo_geo; do rm -f "$GATYGO_ASSETS/$_gatygo_f"; done
+    rm -f "$GATYGO_ASSETS/geosite.dat.new" "$GATYGO_ASSETS/geoip.dat.new"
     for _gatygo_f in "$GATYGO_RUN"/* "$GATYGO_RUN"/.[!.]*; do
         [ -e "$_gatygo_f" ] || continue
         # the update lock is ours to release; an upgrade's lock and its outcome are the upgrade's

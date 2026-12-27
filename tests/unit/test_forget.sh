@@ -115,8 +115,9 @@ uci delete gatygo.routing
 # allow-domains has no geoip.dat: the one there is not gatygo's
 _populate
 printf "GATYGO_GEOSITE_URL='https://example.com/geosite.dat'\nGATYGO_GEOIP_URL=''\nGATYGO_GEO_AUTHOR='allow-domains'\n" > "$GATYGO_STATE/geo-source.env"
+: > "$GATYGO_ASSETS/geoip.dat.new"; echo x > "$GATYGO_ASSETS/geosite.dat.new"
 assert_exit 0 "forget with a geoip.dat from elsewhere" sh "$CLI" forget
-assert_eq "geoip.dat other.dat" "$(ls "$GATYGO_ASSETS" | tr '\n' ' ' | sed 's/ $//')" "it stays"
+assert_eq "geoip.dat other.dat" "$(ls "$GATYGO_ASSETS" | tr '\n' ' ' | sed 's/ $//')" "it stays; what an interrupted change of the files left goes"
 
 # --- the VPN could not be stopped: nothing is erased under a running xray
 _populate

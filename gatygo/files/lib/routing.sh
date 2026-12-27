@@ -102,16 +102,20 @@ _gatygo_routing_at_hand() {
 
 # gatygo_routing_in_force SUB_BODY HEADERS_ENV STAGE — print the choice to build a config with from the
 # files at hand: that of the settings; while its files are not here (or, with none in the settings any
-# more, those the subscription needs) the one of the installed config. Exit 1 and nothing printed: none.
+# more, those the subscription needs) the one of the installed config. Exit 1 and nothing printed: none;
+# 2: there is one, and its files are not here either (RAM after a reboot): no config can be built.
 gatygo_routing_in_force() {
+    _gatygo_rx=0
     if _gatygo_rw=$(gatygo_routing_choice "$1" "$2" quiet); then
+        _gatygo_rx=1
         if _gatygo_routing_at_hand "$_gatygo_rw" "$3"; then gatygo_routing_choice "$1" "$2"; return; fi
-        gatygo_log info "routing: the choice waits for its geo files; the config keeps the routing of before"
     elif [ "$(gatygo_routing_mode "$1" "$2")" != own ] || ! gatygo_routing_geo_other "$1" "$2"; then
         return 1
     fi
     _gatygo_rw=$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)
-    [ -n "$_gatygo_rw" ] && _gatygo_routing_at_hand "$_gatygo_rw" "$3" || return 1
+    [ -z "$_gatygo_rw" ] || _gatygo_routing_at_hand "$_gatygo_rw" "$3" || return 2
+    [ "$_gatygo_rx" = 0 ] || gatygo_log info "routing: the choice waits for its geo files; the config keeps the routing of before"
+    [ -n "$_gatygo_rw" ] || return 1
     printf '%s\n' "$_gatygo_rw"
 }
 

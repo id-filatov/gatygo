@@ -872,6 +872,9 @@ _mine; sh "$CLI" apply 2>>"$tmp/stderr.log"
 assert_eq "0 domain:mine.example" "$? $(_names)" "no choice in force yet: my rules work as without lists"
 uci delete 'gatygo.@rule[0]'; sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 $_plain" "$? $(sha256sum < "$GATYGO_STATE/xray.json")" "so does a switch of the country"
 uci set gatygo.main.profile=''
+GATYGO_GITHUB=$M/geo-missing; _save
+assert_eq "0 warning lists_pending $_plain" "$? $(_last RESULT) $(_last CODE) $(sha256sum < "$GATYGO_STATE/xray.json")" "his files cannot be had, no choice in force: the update goes through as without lists, with a warning"
+GATYGO_GITHUB=$M/geo
 _save; assert_eq "0 ok" "$? $(_last RESULT)" "updates only by hand: a chosen author is reason enough for one"
 assert_eq "geosite:win-spy>block geosite:youtube>proxy geosite:category-ru>direct geoip:direct>direct" "$(_rules)" "the categories are in the config"
 assert_eq "geoip.dat geosite.dat roscomvpn" "$(_files)" "the files are there, small ones"
@@ -903,12 +906,20 @@ _dats "$RSRC" "win-spy youtube category-ru" x; rm "$RSRC/geoip.dat"; touch -d '+
 touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; gatygo_update 2>>"$tmp/stderr.log"
 assert_eq "geosite:youtube>proxy" "$(_rules)" "it is back in the files: back in the config"
 
-# another author, and his files cannot be had: everything stays, and the result says why
+# another author, and his files cannot be had: the choice in force stays, and the result says why
 _choose source=allow-domains rest=direct proxy=geosite:youtube; _s0=$(_state)
-for _way_bad in "geo-cut:could not be downloaded" "geo-missing:could not be downloaded" "geo-bad:with allow-domains' geo files)"; do
-    GATYGO_GITHUB=$M/${_way_bad%%:*}; _save; assert_eq "1 $_s0" "$? $(_state)" "${_way_bad%%:*}: the config, the files and their record stay"
+for _way_bad in "geo-cut:could not be downloaded" "geo-missing:could not be downloaded" "geo-bad:allow-domains' geo files do not fit"; do
+    GATYGO_GITHUB=$M/${_way_bad%%:*}; _save; assert_eq "0 warning lists_pending $_s0" "$? $(_last RESULT) $(_last CODE) $(_state)" "${_way_bad%%:*}: the config, the files and their record stay"
     case $(_last MESSAGE) in *"${_way_bad#*:}"*) _t_ok ;; *) _t_bad "${_way_bad%%:*}: the result says why: $(_last MESSAGE)" ;; esac
 done
+# the servers of a fresh subscription do not wait for them either
+uci set "gatygo.main.sub_url=trojan://k3ysecret@relay-10.example.com:443#Mine"
+for _way_bad in geo-missing geo-bad; do
+    GATYGO_GITHUB=$M/$_way_bad; _g0=$(curl -fs $M/log | jq length); sh "$CLI" update 2>>"$tmp/stderr.log"
+    assert_eq "0 lists_pending geosite:youtube>proxy roscomvpn 1" "$? $(_last CODE) $(_rules) $(gatygo_geo_mark) $(grep -c relay-10 "$GATYGO_STATE/xray.json" | sed 's/^[1-9].*/1/')" "$_way_bad: the new server is in the config, with the choice in force"
+    assert_exit 0 "$_way_bad: the files are tried every time" test "$(curl -fs $M/log | jq length)" -gt $((_g0 + 1))
+done
+uci set "gatygo.main.sub_url=$KEY"; sh "$CLI" update 2>>"$tmp/stderr.log"
 # the other settings do not wait for his files: they are built with the choice in force
 GATYGO_GITHUB=$M/geo-missing; _mine; sh "$CLI" apply 2>>"$tmp/stderr.log"
 assert_eq "0 domain:mine.example geosite:youtube proxy" "$? $(_names) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "GitHub is down: my rules work, the author in force stays"
@@ -932,6 +943,20 @@ _save; assert_eq "0 geosite:youtube>proxy roscomvpn" "$? $(_rules) $(gatygo_geo_
 _choose source=allow-domains proxy=geosite:youtube; _save
 _choose source=roscomvpn proxy=geosite:youtube; export FREE_KB=5000
 _save; assert_eq "0 $GATYGO_RUN/geo/geosite.dat $GATYGO_RUN/geo/geoip.dat roscomvpn" "$? $(readlink "$GATYGO_ASSETS/geosite.dat") $(readlink "$GATYGO_ASSETS/geoip.dat") $(gatygo_geo_mark)" "less than 5 MB would be left: the files are in RAM"
+# a reboot: the files are gone. Nothing can be built with them, and nothing is built without them
+_built() { cat "$GATYGO_STATE/xray.json" "$GATYGO_STATE/routing.json" 2>&1 | sha256sum; }
+rm -rf "$GATYGO_RUN"; mkdir "$GATYGO_RUN"; _b0=$(_built)
+sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
+assert_eq "0 warning geo_wait $_b0" "$? $(_gatygo_env_get "$GATYGO_RUN/last-select.env" RESULT) $(_gatygo_env_get "$GATYGO_RUN/last-select.env" CODE) $(_built)" "select while the files are away: the user's routing stays, the switch waits"
+assert_eq "Mine" "$(uci get gatygo.main.profile)" "the country is saved"
+touch "$GATYGO_RUN/stopped"; _mine; _n0=$(_logged "apply: once the geo files are here$"); sh "$CLI" apply wait 2>>"$tmp/stderr.log"
+assert_eq "0 $((_n0 + 1)) $_b0" "$? $(_logged "apply: once the geo files are here$") $(_built)" "Save & Apply with the VPN stopped meanwhile: put off"
+_choose source=allow-domains proxy=geosite:youtube; GATYGO_GITHUB=$M/geo-missing; sh "$CLI" update 2>>"$tmp/stderr.log"
+assert_eq "1 test_failed $_b0" "$? $(_last CODE) $(_built)" "nor can an update fall back to them: an error, nothing changes"
+_choose source=roscomvpn proxy=geosite:youtube; GATYGO_GITHUB=$M/geo; rm "$GATYGO_RUN/stopped"
+assert_exit 0 "the files are back" gatygo_geo_restore
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 domain:mine.example geosite:youtube" "$? $(_names)" "what was saved meanwhile is built"
+uci delete 'gatygo.@rule[0]'; uci set gatygo.main.profile=''
 unset FREE_KB
 
 # the provider starts to give routing: its rules and files, as without a choice; it stops: the choice again
@@ -961,7 +986,7 @@ assert_eq "0 $_plain " "$? $(sha256sum < "$GATYGO_STATE/xray.json") $(_files)$(l
 assert_eq "1" "$(_logged "geo: Loyalsoldier's geo files are not needed any more; removed$")" "the log does not blame the subscription"
 # one damaged download of them does not keep the user's choice waiting for a day
 _choose source=loyalsoldier direct=geosite:local; mkdir "$tmp/geo-src/default"; echo damaged > "$tmp/geo-src/default/geosite.dat"
-_save; assert_eq "1 $_plain" "$? $(sha256sum < "$GATYGO_STATE/xray.json")" "a damaged file: nothing changes"
+_save; assert_eq "0 lists_pending $_plain" "$? $(_last CODE) $(sha256sum < "$GATYGO_STATE/xray.json")" "a damaged file: the config stays"
 case $(_last MESSAGE) in *tomorrow*) _t_bad "the result does not speak of tomorrow: $(_last MESSAGE)" ;; *) _t_ok ;; esac
 rm -r "$tmp/geo-src/default"; _save
 assert_eq "0 geosite:local>direct" "$? $(_rules)" "the next update downloads them again"

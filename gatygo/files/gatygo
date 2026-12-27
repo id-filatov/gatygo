@@ -371,6 +371,11 @@ cmd_select() {
 		gatygo_select_result error apply_failed "profile '$1' could not be applied; keeping the current config"
 		return 1
 		;;
+	4)
+		gatygo_select_result warning geo_wait "profile '$1' is saved; it takes effect once the geo files are here"
+		cat "$GATYGO_STATE/profile" 2>/dev/null
+		return 0
+		;;
 	3) gatygo_select_result warning profile_missing "profile '$1' is not in the subscription; using '$_prof'" "$_prof" "$_changed" ;;
 	*) gatygo_select_result ok applied "profile applied" "$_prof" "$_changed" ;;
 	esac
@@ -421,6 +426,10 @@ cmd_apply() {
 	gatygo_apply_profile "$_sub" "$_stage" >/dev/null
 	_rc=$?
 	rm -rf "$_stage"
+	if [ "$_rc" = 4 ]; then
+		gatygo_log info "apply: once the geo files are here"
+		return 0
+	fi
 	_lu=$GATYGO_STATE/last-update.env
 	if [ "$_rc" = 1 ] || [ ! -s "$_sub" ]; then
 		_msg="settings could not be applied to the cached subscription; keeping the current config"

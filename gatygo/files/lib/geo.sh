@@ -149,7 +149,8 @@ gatygo_geo_source_matches() {
 }
 
 # _gatygo_geo_on_flash STAGE MARK — exit 0 when the dats marked so (staged in STAGE, else the installed
-# ones) go on the flash: 2 MB at most together, and 5 MB stay free after them there
+# ones) go on the flash: 2 MB at most together, and 5 MB stay free after them there (256 KB while the
+# old ones are there, too)
 _gatygo_geo_on_flash() {
     [ "$2" != default ] || return 1
     _gatygo_ft=0 _gatygo_fh=0
@@ -169,7 +170,7 @@ _gatygo_geo_on_flash() {
     _gatygo_fk=$(df -k "$GATYGO_ASSETS" 2>/dev/null | awk 'END { print $(NF - 2) }')
     case $_gatygo_fk in '' | *[!0-9]*) return 1 ;; esac
     _gatygo_ft=$(((_gatygo_ft + 1023) / 1024))
-    [ "$_gatygo_fk" -ge "$_gatygo_ft" ] && [ $((_gatygo_fk + _gatygo_fh / 1024 - _gatygo_ft)) -ge 5120 ]
+    [ "$_gatygo_fk" -ge $((_gatygo_ft + 256)) ] && [ $((_gatygo_fk + _gatygo_fh / 1024 - _gatygo_ft)) -ge 5120 ]
 }
 
 # gatygo_geo_ours NAME — exit 0 when gatygo downloaded the installed NAME: there is a record, and its
@@ -245,8 +246,10 @@ _gatygo_geo_prepare() {
 # _gatygo_put FILE — FILE.new, when there is one, takes the place of FILE; an empty one: FILE goes
 _gatygo_put() {
     [ -e "$1.new" ] || [ -L "$1.new" ] || return 0
-    if [ -s "$1.new" ] || [ -L "$1.new" ]; then mv -f "$1.new" "$1"; else rm -f "$1" && rm -f "$1.new"; fi 2>/dev/null
-    # (a start may do the same at the same time: gatygo_geo_settle)
+    # a start may do the same at the same time (gatygo_geo_settle): one that is gone by now is in place
+    if [ -s "$1.new" ] || [ -L "$1.new" ]; then mv -f "$1.new" "$1"
+    elif [ -e "$1.new" ]; then rm -f "$1" && rm -f "$1.new"
+    fi 2>/dev/null
     [ ! -e "$1.new" ] && [ ! -L "$1.new" ]
 }
 
@@ -396,7 +399,7 @@ gatygo_geo_restore() {
         else
             (. "${GATYGO_LIB:-/usr/lib/gatygo}/update.sh"; gatygo_load_config
                 gatygo_apply_profile "$GATYGO_STATE/subscription.json" "$_gatygo_rs" >/dev/null)
-            [ $? != 1 ] || _gatygo_rr=4
+            case $? in 1 | 4) _gatygo_rr=4 ;; esac
         fi
     fi
     gatygo_update_unlock
@@ -509,9 +512,10 @@ gatygo_geo_restore_later() {
         case $_gatygo_rr in
             0 | 2) [ "$_gatygo_st" = 0 ] || [ -f "$GATYGO_RUN/stopped" ] || GATYGO_GEO_START=1 "${GATYGO_INIT:-/etc/init.d/gatygo}" start ;;
         esac
-        # a choice saved meanwhile waited for them (that start builds the config with it anyway)
+        # what was saved meanwhile waited for them (that start builds the config with it anyway)
         if [ "$_gatygo_rr$_gatygo_st" = 00 ] && [ ! -f "$GATYGO_RUN/stopped" ] \
-            && (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_load_config; gatygo_routing_pending "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env"); then
+            && { [ -f "$GATYGO_RUN/apply-wanted" ] || (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_load_config
+                gatygo_routing_pending "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env"); }; then
             "${GATYGO_BIN:-/usr/bin/gatygo}" apply wait
         fi
     ) 1000>&- >/dev/null 2>&1 &

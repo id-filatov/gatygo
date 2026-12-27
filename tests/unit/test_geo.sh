@@ -349,6 +349,26 @@ FREE_KB=7168; assert_eq "changed flash flash 0" "$(gatygo_geo_install "$tmp/st")
 FREE_KB=''; assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "the free space cannot be read: RAM"
 FREE_KB=99999; _stage default 1000 1000
 assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "the default files: always in RAM"
+# the old files are on the flash and big: the new ones are written beside them first, and must not fill it
+_clean; mkdir -p "$GATYGO_ASSETS"; for n in geosite.dat geoip.dat; do head -c 3145728 /dev/zero > "$GATYGO_ASSETS/$n"; done
+_stage roscomvpn 1048576 1048576; FREE_KB=2303
+assert_eq "changed ram ram 2" "$(gatygo_geo_install "$tmp/st") $(_places)" "less than 256 KB free with both copies there: RAM"
+_clean; for n in geosite.dat geoip.dat; do head -c 3145728 /dev/zero > "$GATYGO_ASSETS/$n"; done
+_stage roscomvpn 1048576 1048576; FREE_KB=2304
+assert_eq "changed flash flash 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "256 KB: on the flash"
+_clean; FREE_KB=99999; _stage default 1000 1000; gatygo_geo_install "$tmp/st" >/dev/null
+gatygo_geo_record "$RS" "$RI" roscomvpn
+# another process puts the same file in its place, before any step of this one (a start beside an
+# update): it is not taken for the empty one that means the file goes
+_beside() { _k=$(($(cat "$tmp/k") + 1)); echo "$_k" > "$tmp/k"; [ "$_k" != "$_at" ] || mv "$tmp/put.new" "$tmp/put"; }
+_lost=''
+for _at in 1 2 3 4 5 6; do
+    echo 0 > "$tmp/k"; echo old > "$tmp/put"; echo new > "$tmp/put.new"
+    ( PS4='$(_beside)'; set -x; _gatygo_put "$tmp/put" ) >/dev/null 2>&1
+    [ "$(cat "$tmp/put" 2>/dev/null)" = new ] || _lost="$_lost $_at"
+done
+assert_eq "" "$_lost" "two at once: the file just installed stays"
+assert_exit 0 "(the other one was there at several steps)" test "$(cat "$tmp/k")" -ge 3
 # a source without geoip.dat
 _stage allow-domains 1000
 assert_eq "changed flash none 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "allow-domains after files in RAM: their geoip.dat goes"

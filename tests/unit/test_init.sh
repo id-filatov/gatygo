@@ -221,6 +221,17 @@ assert_eq "domain:mine.example" "$(_names)" "my site works at once"
 cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"; _gone "$(_worker)"
 assert_eq "apply wait" "$(cat "$tmp/cli.log")" "the files are back: the config is built again with the settings of now"
 sh "$CLI" apply; assert_eq "domain:mine.example geosite:streaming" "$(_names)" "with the category"
+# the choice in force names only a category its files lack: the VPN runs without them, but nothing can be
+# built until they are here. What was saved meanwhile follows with them, the choice itself did not change
+uci delete 'gatygo.@rule[0]'; uci set gatygo.routing.direct=geosite:nowhere; sh "$CLI" apply; _c0=$(cat "$GATYGO_STATE/routing.json")
+rm -rf "$GATYGO_RUN/geo"; rm -f "$GATYGO_ASSETS"/*.dat "$tmp/geo-src/"*.dat; : > "$tmp/cli.log"
+start_service; assert_eq "0 " "$? $(_names)" "no category left in the config: the VPN starts at once"
+_mine() { uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=mine.example'; uci set 'gatygo.@rule[0].to=direct'; }
+_mine; assert_exit 0 "a site of mine while the files are away: apply" sh "$CLI" apply
+assert_eq "$_c0 " "$(cat "$GATYGO_STATE/routing.json" 2>&1) $(_names)" "is put off, the choice is not dropped"
+cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"; _gone "$(_worker)"
+assert_eq "apply wait" "$(cat "$tmp/cli.log")" "the files are back: the config is built"
+sh "$CLI" apply; assert_eq "$_c0 domain:mine.example" "$(cat "$GATYGO_STATE/routing.json") $(_names)" "with my site"
 uci delete 'gatygo.@rule[0]'
 # back to the router of before
 uci delete gatygo.routing; uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/routing.json" "$GATYGO_ASSETS"/*.dat
