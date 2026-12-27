@@ -962,7 +962,9 @@ assert_eq "0 $((_g0 + 1)) allow-domains" "$? $(_geo_requests) $(gatygo_geo_mark)
 # a backup brings the choice back as Save does
 sh "$CLI" backup > "$tmp/lists.json"; _choose; _save; assert_eq " " "$(_rules) $(_files)" "no lists"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bind/init"; chmod +x "$tmp/bind/init"
-GATYGO_INIT="$tmp/bind/init" sh "$CLI" restore "$tmp/lists.json" 2>>"$tmp/stderr.log"; _save
+mkdir -p "$tmp/sys/etc/config" # restore makes the config of the app's devices there
+GATYGO_SYSROOT="$tmp/sys" GATYGO_INIT="$tmp/bind/init" sh "$CLI" restore "$tmp/lists.json" 2>>"$tmp/stderr.log"
+assert_eq "0 allow-domains" "$? $(uci -q get gatygo.routing.source)" "the backup is restored"; _save
 assert_eq "0 geosite:russia-inside>proxy geosite.dat allow-domains" "$? $(_rules) $(_files)" "restored: the choice is in force, its files are here"
 # too little space: RAM
 _choose source=allow-domains proxy=geosite:youtube; _save
