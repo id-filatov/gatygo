@@ -23,24 +23,30 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 - LAN DNS goes through xray, the router's own traffic is untouched.
 - Subscriptions: Xray JSON, or a list of `vless://`, `vmess://`, `trojan://`, `ss://` and
   `hysteria2://` links (every server is a profile). A single key goes in the same field.
-  Links bring no routing: everything but the local network goes through the VPN, My rules make the
-  exceptions.
-- Routing, balancer and geo files come from an Xray JSON subscription; no built-in rules. One
-  with geo rules and no geo files gets Loyalsoldier's, kept in RAM: after a reboot the VPN waits
-  until they are downloaded again (by default the home network stays offline meanwhile).
+- Routing from the provider (Xray JSON, or a routing header or line for Happ, INCY or v2RayTun) is
+  shown in Advanced → Routing and cannot be changed there. A balancer comes only from Xray JSON.
+- Without it everything but the local network goes through the VPN, until you choose ready lists in
+  Advanced → Routing: [RoscomVPN](https://github.com/hydraponique/roscomvpn-routing),
+  [allow-domains](https://github.com/itdoginfo/allow-domains) or
+  [Loyalsoldier](https://github.com/Loyalsoldier/v2ray-rules-dat). Put their categories into
+  Block, Into the tunnel or Directly; Everything else goes into the tunnel or directly.
+- Loyalsoldier's lists take about 28 MB of RAM and are downloaded again after a reboot; the VPN
+  starts after that (by default the home network stays offline meanwhile). The provider's
+  rules use the same lists when they need geo files and come without them.
 - Shows what the VPN provider sends with the subscription: tile descriptions, announcements,
   links to its site and support, the expiry notice. Follows a moved subscription (`new-url`,
   `new-domain`); tries `fallback-url` when the link does not answer.
 - Your own rules (tunnel, direct or block) in Advanced → My rules: a domain, or an IPv4 or IPv6
-  address or subnet. Tunnel and direct apply after the VPN provider's rules, block before any
-  rule; the page shows what each one does in the current country. Block works while the VPN is on.
+  address or subnet. Tunnel and direct apply after the VPN provider's rules but before the
+  lists you chose, block before any rule; the page shows what each one does in the current country.
+  Block works while the VPN is on.
 - An address rule works where no site name is seen (Telegram, calls, games); for sites, use the
   domain. gatygo does not take IPv6 or the local network; a rule's status says so.
 - Devices that go direct (Advanced → Devices): chosen from the devices the router knows, or by
   MAC or IP. Their traffic and DNS go around the VPN, as without gatygo.
 - Backup (Advanced → Backup, `gatygo backup`, `gatygo restore`): the subscription link, the
-  settings, the rules and the devices in one file. Restoring replaces the settings, on this router
-  or another. The file contains the link: keep it private.
+  settings, the routing you chose, the rules and the devices in one file. Restoring replaces the
+  settings, on this router or another. The file contains the link: keep it private.
 - Connection caps against OOM.
 
 ## Requirements
@@ -94,6 +100,9 @@ gatygo ping [kept]               JSON: profile response times
 gatygo nodes                     JSON: outbounds, balancer choice, traffic
 gatygo rules                     JSON: your rules and what each does now
 gatygo route <domain|address>    JSON: where the domain or address goes now
+gatygo routing                   JSON: the routing, the provider's or yours
+gatygo routing lists <source>    JSON: categories of roscomvpn, allow-domains or loyalsoldier;
+                                 state "downloading": ask again later
 gatygo devices                   JSON: the devices the router knows
 gatygo log [N]                   last N lines of the xray and gatygo log
 ```
