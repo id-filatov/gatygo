@@ -1,6 +1,6 @@
 # Turn share links (one key, or the list a subscription may be: plain text or base64) into the
 # Xray JSON list the rest of gatygo works with: one profile for every link.
-#   jq -Rs -f links.jq FILE  ->  {profiles, messages, skipped, insecure}
+#   jq -Rs -L LIB -f links.jq FILE  ->  {profiles, messages, skipped, insecure}
 # messages: the names of the links that point at no server, which is how a provider writes to the
 # user in such a list; when there is nothing but them, they are the profiles. skipped: how many links
 # gatygo cannot use; insecure: how many of these want a certificate nobody checks, which xray no
@@ -9,6 +9,9 @@
 # vless, vmess, trojan: github.com/XTLS/Xray-core/discussions/716; vmess in base64: v2rayN; ss:
 # shadowsocks.org, SIP002, and the older form, all of it in base64; hysteria2: v2.hysteria.network,
 # URI Scheme.
+
+# local_ranges
+include "profile";
 
 # %XX decoded; a text that is no escaped one stays as it is. @urid breaks what is not ASCII, and names
 # often come half escaped: that is escaped first.
@@ -149,7 +152,7 @@ def profile($out):
    dns: {servers: ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"], queryStrategy: "UseIPv4"},
    outbounds: [$out, {tag: "direct", protocol: "freedom"}],
    routing: {domainStrategy: "AsIs", rules: [
-     {type: "field", ip: ["10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3", "fc00::/7", "fe80::/10"], outboundTag: "direct"},
+     {type: "field", ip: local_ranges, outboundTag: "direct"},
      {type: "field", network: "tcp,udp", outboundTag: "proxy"}]}};
 
 # a profile is chosen by its name: every one its own

@@ -247,6 +247,15 @@ gatygo_transform "$tmp/pa-in.json" "$tmp/pa.json" 12345 5353 255 warning 10808 s
 assert_eq "gatygo-api-2 gatygo-api-2" "$(jq -r '"\(.api.tag) \(.routing.rules[1].outboundTag)"' "$tmp/pa.json")" "gatygo-api taken: the next free name"
 assert_exit 0 "xray run -test accepts it (gatygo-api taken)" xray run -test -c "$tmp/pa.json"
 
+# --- the user's own routing (lib/routing.sh): the tunnel and direct rules right after the first rule
+gatygo_transform "$tmp/in-0.json" "$tmp/uf.json" 12345 5353 255 warning 10808 s3cret "$UB" 1
+assert_exit 0 "user first: blocks, the first rule, the other user rule, the rest of the rules" jq -e --slurpfile o "$tmp/in-0.json" \
+    '.routing.rules[2:5] == [.routing.rules[] | select(.outboundTag == "gatygo-block")]
+        and .routing.rules[5:] == $o[0].routing.rules[:1] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")] + $o[0].routing.rules[1:]' "$tmp/uf.json"
+assert_exit 0 "xray run -test accepts it (user first)" xray run -test -c "$tmp/uf.json"
+gatygo_transform "$tmp/in-0.json" "$tmp/uf0.json" 12345 5353 255 warning 10808 s3cret "$UB" 0
+assert_eq "$(sha256sum < "$tmp/ub.json")" "$(sha256sum < "$tmp/uf0.json")" "0 is the default"
+
 gatygo_transform "$tmp/in-0.json" "$tmp/none-a.json" 12345 5353 255 warning 10808 s3cret '[]'
 gatygo_transform "$tmp/in-0.json" "$tmp/none-b.json" 12345 5353 255 warning 10808 s3cret
 assert_eq "$(sha256sum < "$tmp/none-b.json")" "$(sha256sum < "$tmp/none-a.json")" "no user rules: the same bytes as without them"

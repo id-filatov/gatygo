@@ -24,7 +24,7 @@ gatygo_sub_validate() {
 # exit 1: no link in it that gatygo can use (DIR/links.json says why). The links are secrets: the log
 # never has them.
 gatygo_sub_links() {
-    jq -Rs -f "${GATYGO_LIB:-/usr/lib/gatygo}/links.jq" "$1" > "$2/links.all" 2>/dev/null \
+    jq -Rs -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/links.jq" "$1" > "$2/links.all" 2>/dev/null \
         && jq -c .profiles "$2/links.all" > "$2/body" && jq -c 'del(.profiles)' "$2/links.all" > "$2/links.json"
     _gatygo_slrc=$?
     rm -f "$2/links.all"

@@ -10,9 +10,12 @@
 #   --argjson tproxy_port N   --argjson dns_port N   --argjson mark N
 #   --arg loglevel S          --argjson check_port N   --arg check_pass S
 #   --argjson user_rules [{domain or ip, to: "proxy"|"direct"|"block"}]   (lib/rules.sh)
+#   --argjson user_first 0|1   1: the profile's routing is the user's own (routing.jq)
 
 # in_rule_order: the order of the user's rules, shared with the gatygo app's (apps.sh)
 include "order";
+# has_catch_all, tunnel_target, own_tag: shared with routing.jq
+include "profile";
 
 def sniffing_from_socks:
   ([.inbounds[]? | select(.protocol == "socks") | .sniffing] | first)
@@ -24,30 +27,6 @@ def with_mark:
   if .tag == "block" then .
   else .streamSettings = ((.streamSettings // {}) | .sockopt = ((.sockopt // {}) | .mark = $mark))
   end;
-
-# The provider's catch-all: its last rule when that matches on nothing but the network.
-def has_catch_all($rules):
-  ($rules | length) > 0
-  and (($rules[-1] | keys) - ["type", "network", "outboundTag", "balancerTag", "ruleTag"]) == [];
-
-def protocol_of($cfg; $tag): [($cfg.outbounds // [])[] | select(.tag == $tag) | .protocol] | first;
-
-# Where "proxy" goes: where the catch-all goes when that is a tunnel, else the first balancer,
-# else the first outbound that is neither freedom, blackhole nor dns. null: nowhere.
-def tunnel_target($cfg; $catch):
-  if $catch != null and $catch.balancerTag then {balancerTag: $catch.balancerTag}
-  elif $catch != null and $catch.outboundTag
-    and ((protocol_of($cfg; $catch.outboundTag) // "") | IN("freedom", "blackhole") | not)
-  then {outboundTag: $catch.outboundTag}
-  elif (($cfg.routing.balancers // []) | length) > 0 then {balancerTag: $cfg.routing.balancers[0].tag}
-  else [($cfg.outbounds // [])[] | select(.protocol | IN("freedom", "blackhole", "dns") | not) | {outboundTag: .tag}] | first
-  end;
-
-# A tag of gatygo's own among the outbounds: $base, or the first of $base-2, -3, ... that the
-# subscription does not use (a provider may have its own dns-out or api).
-def own_tag($cfg; $base):
-  [($cfg.outbounds // [])[] | .tag] as $tags
-  | first(($base, (range(2; infinite) | "\($base)-\(.)")) | select(IN($tags[]) | not));
 
 def own_block_tag($cfg): own_tag($cfg; "gatygo-block");
 
@@ -68,10 +47,13 @@ def block_rules($tag):
 # go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would match on
 # xray's first, domain-only pass, ahead of the provider's address rules that only match on the
 # second one: an address condition that takes any address keeps it out of the first pass.
+# With user_first they go ahead of the categories (at the end of this file), and "proxy" is where the
+# first tunnel rule of the profile goes: its catch-all may be direct.
 def user_rules($cfg):
   ($cfg.routing.rules // []) as $rules
   | has_catch_all($rules) as $catch
-  | tunnel_target($cfg; if $catch then $rules[-1] else null end) as $proxy
+  | tunnel_target($cfg; if $user_first == 1 then first($rules[] | select(leads_to_tunnel($cfg))) // null
+      elif $catch then $rules[-1] else null end) as $proxy
   | ([($cfg.outbounds // [])[] | select(.protocol == "freedom") | {outboundTag: .tag}] | first) as $direct
   | (($catch | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch") as $second
   | [$user_rules[] | select(.to != "block")] | in_rule_order
@@ -118,6 +100,7 @@ def user_rules($cfg):
     { type: "field", inboundTag: ["api"], outboundTag: $api }
   ] + $tagged[:$nb] + ((.routing.rules // []) as $rules | $tagged[$nb:] as $mine
       | if ($mine | length) == 0 then $rules
+        elif $user_first == 1 then $rules[:1] + $mine + $rules[1:]
         elif has_catch_all($rules) then $rules[:-1] + $mine + [$rules[-1]]
         else $rules + $mine
         end)
