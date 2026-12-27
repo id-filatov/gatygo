@@ -510,6 +510,8 @@ _gatygo_update_geo() {
         elif [ -z "$_gatygo_own" ] && [ "$_gatygo_mark" = default ] && gatygo_geo_failed_recently "$_gatygo_body_sha" "${_gatygo_urls% *}"; then
             _gatygo_geo_fail=2
         else
+            # the page may be downloading them for the choice right now: one download, not two
+            [ -z "$_gatygo_own" ] || gatygo_routing_lists_drop "$_gatygo_mark"
             gatygo_geo_fetch "${_gatygo_urls% *}" "${_gatygo_urls#* }" "$_gatygo_w/geo"
             _gatygo_gf=$?
             # damaged ones of the author in use, or for the provider's record: as if they did not come, the
@@ -675,7 +677,7 @@ _gatygo_update() {
         if [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = failed ]; then
             gatygo_result error write_failed "the new config could not be written; keeping the current config"
         elif [ "$_gatygo_apply" = 4 ]; then
-            gatygo_result error test_failed "nothing can be built until the geo files are here; keeping the current config"
+            gatygo_result error geo_wait "nothing can be built until the geo files are here; keeping the current config"
         else
             gatygo_result error test_failed "new config failed the xray test$_gatygo_why; keeping the current config"
         fi

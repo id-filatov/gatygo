@@ -400,8 +400,14 @@ gatygo_geo_restore() {
     _gatygo_rgi=$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOIP_URL)
     _gatygo_rs=$(mktemp -d) || return 1
     echo "$_gatygo_rm" > "$_gatygo_rs/.mark"
-    gatygo_geo_fetch "$_gatygo_rgs" "$_gatygo_rgi" "$_gatygo_rs"
-    _gatygo_rf=$?
+    # the page may have them already, or be downloading them (lib/routing.sh)
+    if (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_routing_lists_take "$_gatygo_rm" "$_gatygo_rs" "$_gatygo_rgs $_gatygo_rgi"); then
+        _gatygo_rf=0
+    else
+        (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_routing_lists_drop "$_gatygo_rm")
+        gatygo_geo_fetch "$_gatygo_rgs" "$_gatygo_rgi" "$_gatygo_rs"
+        _gatygo_rf=$?
+    fi
     rm -f "$GATYGO_RUN/direct-names"
     [ "$_gatygo_rf" -eq 1 ] || ! gatygo_geo_damaged "$_gatygo_rs" || _gatygo_rd=1 _gatygo_rf=1
     if [ "$_gatygo_rf" -eq 1 ]; then rm -rf "$_gatygo_rs"; return 1; fi

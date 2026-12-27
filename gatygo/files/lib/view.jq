@@ -4,6 +4,8 @@
 # record sent beside the servers. groups: [{kind, name}], the plain names and addresses last, 500 at
 # most, more: how many are not in them. rest: where everything else goes. mixed: a direction comes back
 # after another one (the home network going direct aside): the order says more than the groups do.
+# A rule that leads to neither a tunnel, nor direct, nor block (an outbound that is a dns or a loopback, a
+# tag that is no outbound or balancer: xray's API) is the config's own plumbing: not shown, not in mixed.
 
 include "profile";
 
@@ -37,11 +39,14 @@ def home: .to == "direct" and (conditions | (keys | . == ["ip"] or . == ["domain
 
 (if has("strategy") then {rules, rest}
  else . as $cfg | (.routing.rules // []) as $rules
-   | def side: if leads_to_tunnel($cfg) then "proxy" elif protocol_of($cfg; .outboundTag) == "blackhole" then "block" else "direct" end;
+   | def side: .balancerTag as $b | protocol_of($cfg; .outboundTag) as $p
+       | if $b != null then (if any($cfg.routing.balancers[]?; .tag == $b) then "proxy" else null end)
+         elif $p == null or $p == "dns" or $p == "loopback" then null
+         elif $p == "blackhole" then "block" elif $p == "freedom" then "direct" else "proxy" end;
      (has_catch_all($rules) and ($rules[-1] | conditions) == {}) as $all
-   | {rules: [($rules | if $all then .[:-1] else . end)[] | .to = side],
+   | {rules: [($rules | if $all then .[:-1] else . end)[] | .to = side | select(.to != null)],
       # what no rule takes goes to the first outbound
-      rest: (if $all then $rules[-1] | side
+      rest: (if $all then $rules[-1] | side // "proxy"
              else .outbounds[0].protocol | if . == "freedom" then "direct" elif . == "blackhole" then "block" else "proxy" end end)} end)
 | .rules as $rules
 | ([("block", "proxy", "direct") as $to | {key: $to, value: ([$rules[] | select(.to == $to) | items]

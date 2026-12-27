@@ -268,7 +268,6 @@ cmd_update() {
 	. "$GATYGO_LIB/service.sh"
 	. "$GATYGO_LIB/dns.sh"
 	gatygo_load_config
-	gatygo_routing_lists_expire
 	# Save & Apply: the settings are on the cached subscription already (`gatygo apply`); with
 	# updates only by hand just a new link or Send device ID needs the provider, and the geo files of
 	# another author an update
@@ -330,7 +329,6 @@ cmd_update() {
 cmd_relay_check() {
 	. "$GATYGO_LIB/update.sh"
 	gatygo_load_config
-	gatygo_routing_lists_expire
 	if gatygo_updating || gatygo_locked upgrade; then return 0; fi
 	gatygo_lock relay || return 0
 	if gatygo_relay_moved "$GATYGO_STATE/xray.json" && gatygo_update_lock; then
@@ -477,9 +475,8 @@ cmd_status() {
 	. "$GATYGO_LIB/subscription.sh"
 	. "$GATYGO_LIB/upgrade.sh"
 	. "$GATYGO_LIB/suburl.sh"
-	. "$GATYGO_LIB/routing.sh"
+	. "$GATYGO_LIB/geo.sh"
 	gatygo_load_config
-	gatygo_routing_lists_expire
 	_running=false _updating=false _configured=false _enabled=false _send_hwid=false _uptime='' _next=''
 	_always=0
 	gatygo_hwid_always && _always=1

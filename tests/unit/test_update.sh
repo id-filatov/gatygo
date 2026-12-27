@@ -959,6 +959,18 @@ assert_eq "0 ok geosite:russia-inside>proxy geosite.dat allow-domains $_g0" "$? 
 assert_exit 1 "nothing waits any more" test -e "$GATYGO_RUN/geo-lists"
 touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS/geosite.dat"; _g0=$(_geo_requests); gatygo_update 2>>"$tmp/stderr.log"
 assert_eq "0 $((_g0 + 1)) allow-domains" "$? $(_geo_requests) $(gatygo_geo_mark)" "the daily update asks for newer ones as ever"
+# saved before the page's download ended: one download, not two (it is held while $tmp/hold is there)
+printf '#!/bin/sh\nwhile [ -n "$HOLD" ] && [ -e "%s" ]; do sleep 0.1; done\nexec /usr/bin/curl "$@"\n' "$tmp/hold" > "$tmp/bind/curl"; chmod +x "$tmp/bind/curl"; hash -r; : > "$tmp/hold"
+_pages() { echo "$(ps -o args | grep '[r]outing lists' | sort -u | wc -l) $(ls "$GATYGO_RUN" | grep -c lists)"; }
+_choose; HOLD=1 sh "$CLI" routing lists roscomvpn >/dev/null 2>>"$tmp/stderr.log"; sleep 0.3; assert_eq "1 2" "$(_pages)" "the page downloads"
+_choose source=roscomvpn proxy=geosite:youtube; _save
+assert_eq "0 ok geosite:youtube>proxy roscomvpn 0 0" "$? $(_last RESULT) $(_rules) $(gatygo_geo_mark) $(_pages)" "the update downloads them, the page's download is stopped"
+# the same after a reboot: the files that wait are taken, a download that runs is stopped
+rm "$GATYGO_ASSETS"/*.dat; HOLD='' ; _lists_wait roscomvpn; _g0=$(_geo_requests)
+gatygo_geo_restore 2>>"$tmp/stderr.log"; assert_eq "0 geosite.dat $_g0 0 0" "$? $(ls "$GATYGO_ASSETS" | grep geosite) $(_geo_requests) $(_pages)" "after a reboot: the page has them already"
+rm "$GATYGO_ASSETS"/*.dat; HOLD=1 sh "$CLI" routing lists roscomvpn >/dev/null 2>>"$tmp/stderr.log"; sleep 0.3
+gatygo_geo_restore 2>>"$tmp/stderr.log"; assert_eq "0 $((_g0 + 2)) 0 0" "$? $(_geo_requests) $(_pages)" "or has them on the way: one download"
+rm "$tmp/hold" "$tmp/bind/curl"; hash -r; _choose source=allow-domains proxy=geosite:russia-inside; _save
 # a backup brings the choice back as Save does
 sh "$CLI" backup > "$tmp/lists.json"; _choose; _save; assert_eq " " "$(_rules) $(_files)" "no lists"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bind/init"; chmod +x "$tmp/bind/init"
@@ -979,7 +991,7 @@ assert_eq "Mine" "$(uci get gatygo.main.profile)" "the country is saved"
 touch "$GATYGO_RUN/stopped"; _mine; _n0=$(_logged "apply: once the geo files are here$"); sh "$CLI" apply wait 2>>"$tmp/stderr.log"
 assert_eq "0 $((_n0 + 1)) $_b0" "$? $(_logged "apply: once the geo files are here$") $(_built)" "Save & Apply with the VPN stopped meanwhile: put off"
 _choose source=allow-domains proxy=geosite:youtube; GATYGO_GITHUB=$M/geo-missing; sh "$CLI" update 2>>"$tmp/stderr.log"
-assert_eq "1 test_failed $_b0" "$? $(_last CODE) $(_built)" "nor can an update fall back to them: an error, nothing changes"
+assert_eq "1 geo_wait $_b0" "$? $(_last CODE) $(_built)" "nor can an update fall back to them: an error, nothing changes"
 _nofiles() { case $(_last MESSAGE) in "nothing can be built until the geo files are here"*) echo said ;; *) _last MESSAGE ;; esac; }
 assert_eq "said" "$(_nofiles)" "the result does not speak of a test that never ran"
 _choose source=roscomvpn proxy=geosite:youtube; GATYGO_GITHUB=$M/geo; rm "$GATYGO_RUN/stopped"
@@ -1140,7 +1152,7 @@ sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 $_c0" "$? $(_cfg)" "a reboot:
 assert_exit 0 "their arrival builds it" test -e "$GATYGO_RUN/apply-wanted"
 sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 geo_wait $_c0" "$? $(_gatygo_env_get "$GATYGO_RUN/last-select.env" CODE) $(_cfg)" "nor is a switch of the country"
 uci set gatygo.main.profile=''; mv "$SRC/default" "$SRC/default.away"; mkdir "$SRC/default"; echo damaged > "$SRC/default/geosite.dat"; cp "$SRC/default.away/geoip.dat" "$SRC/default/"
-assert_eq "1 test_failed $_c0" "$(_up | cut -d' ' -f1,2) $(_cfg)" "nor by an update that cannot get them"
+assert_eq "1 geo_wait $_c0" "$(_up | cut -d' ' -f1,2) $(_cfg)" "nor by an update that cannot get them"
 assert_eq "said" "$(_nofiles)" "and the result says why"
 rm -r "$SRC/default"; mv "$SRC/default.away" "$SRC/default"; _dats "$SRC/default" "youtube" "direct"
 assert_exit 0 "they come, one category less" gatygo_geo_restore

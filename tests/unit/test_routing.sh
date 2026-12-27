@@ -632,6 +632,9 @@ assert_eq '[true,"block"]' "$(_show '[.mixed, .rest]')" "the directions alternat
 _rset '{domain: "domain:a.example,regexp:x$", outboundTag: "proxy"}, {port: 443, network: "udp", outboundTag: "block"}, {port: "25", outboundTag: "block"}, {domain: ["geosite:g", "h.example"], port: "80", outboundTag: "direct"}, {inboundTag: ["socks"], outboundTag: "direct"}, {domain: ["ext:f.dat:t"], outboundTag: "direct"}, {ip: ["geoip:!ru"], outboundTag: "proxy"}, {network: "udp", outboundTag: "block"}'
 assert_eq '["proxy",{"block":[{"kind":"port","name":"443/udp"},{"kind":"port","name":"25"},{"kind":"other","name":"network: udp"}],"proxy":[{"kind":"address","name":"!ru"},{"kind":"domain","name":"a.example"},{"kind":"domain","name":"regexp:x$"}],"direct":[{"kind":"other","name":"domain: geosite:g, h.example; port: 80"},{"kind":"other","name":"inboundTag: socks"},{"kind":"other","name":"ext:f.dat:t"}]}]' \
     "$(_show '[.rest, .groups]')" "conditions, in words; without a rule for everything the rest goes to the first outbound"
+# the config's own plumbing: its DNS, its API, a tag that leads nowhere
+_view '.outbounds += [{tag: "dns-out", protocol: "dns"}, {tag: "again", protocol: "loopback"}] | .routing.balancers = [{tag: "bal", selector: ["proxy"]}] | .routing.rules = [{inboundTag: ["api"], outboundTag: "api"}, {port: 53, outboundTag: "dns-out"}, {domain: ["a.example"], outboundTag: "block"}, {port: "853", outboundTag: "dns-out"}, {domain: ["b.example"], outboundTag: "block"}, {domain: ["c.example"], balancerTag: "bal"}, {domain: ["d.example"], balancerTag: "gone"}, {domain: ["e.example"], outboundTag: "again"}, {domain: ["f.example"]}, {domain: ["g.example"], outboundTag: "proxy"}]'
+assert_eq '[{"block":["a.example","b.example"],"proxy":["c.example","g.example"],"direct":[]},false,"proxy"]' "$(_show '[(.groups | map_values(map(.name))), .mixed, .rest]')" "rules that lead to no tunnel, direct or block are not shown, nor do they mix the order"
 _view '.routing.rules = [{domain: [range(30000) | "domain:site-\(.).example.com"] + ["geosite:last"], outboundTag: "direct"}, {domain: [range(9) | "s\(.)"], port: "1", outboundTag: "block"}, {domain: ["regexp:" + ("x" * 900)], outboundTag: "proxy"}]'
 sh "$CLI" routing > "$tmp/big.json"
 assert_eq '[500,{"block":0,"proxy":0,"direct":29501},"last","domain: s0, s1, s2, s3, s4 (+4); port: 1",100,true]' \
@@ -674,12 +677,12 @@ sleep 0.5; assert_eq "1" "$(wc -l < "$tmp/curl.log")" "one download"
 assert_exit 0 "at once" test $(($(date +%s) - _t0)) -lt 8
 rm "$tmp/hold"; assert_eq "ready 6" "$(_done roscomvpn)" "it ends"
 assert_eq '[{"name":"geosite:ads","count":2},{"name":"geosite:local","count":2},{"name":"geosite:private","count":3},{"name":"geosite:streaming","count":2},{"name":"geoip:local","count":3},{"name":"geoip:private","count":9}]' "$(_lists roscomvpn | jq -c .categories)" "the categories with how much is in them"
-assert_eq "2 .mark .urls geoip.dat geosite.dat names.json " "$(_asked) $(_waiting)" "the files wait, asked for once"
+assert_eq "2 .mark .pid .urls geoip.dat geosite.dat names.json " "$(_asked) $(_waiting)" "the files wait, asked for once"
 assert_eq "" "$(ls -A "$GATYGO_ASSETS")" "nothing in use is touched"
 : > "$SYSLOG_STUB_FILE"; assert_eq "downloading 0" "$(_told loyalsoldier)" "another author"; assert_eq "ready 6" "$(_done loyalsoldier)" "is here"
 assert_eq "default null" "$(cat "$GATYGO_RUN/geo-lists/.mark") $(_lists loyalsoldier | jq -c '.categories | map(.count) | unique | .[]')" "the files of the first are gone; Loyalsoldier's are not counted"
 assert_eq "ready 1" "$(_done allow-domains)" "allow-domains: one file"
-assert_eq ".mark .urls geosite.dat names.json " "$(_waiting)" "no geoip.dat"
+assert_eq ".mark .pid .urls geosite.dat names.json " "$(_waiting)" "no geoip.dat"
 
 # another one while a download runs: it is stopped, with its curl
 : > "$tmp/hold"; assert_eq "downloading 0" "$(_told loyalsoldier)" "a long download"; sleep 0.3
@@ -724,20 +727,55 @@ assert_eq "downloading 0 $_a0" "$(_told roscomvpn) $(_asked)" "saved, and an upd
 assert_eq "ready 1" "$(_done allow-domains)" "one of another author is not its business"
 kill "$_s"; wait "$_s" 2>/dev/null; rm -rf "$GATYGO_RUN/update.lock"
 
-# an hour unused: they go when anything of gatygo runs; a look at them is a use
+# two calls at the same moment: one download, and neither says it failed
+_race() { # ROUNDS SOURCE [PID: whose number a dead download's lock has]
+    _bad=0
+    for _i in $(seq 1 "$1"); do
+        _clean; : > "$tmp/curl.log"; : > "$tmp/hold"
+        [ -z "${3:-}" ] || { mkdir "$GATYGO_RUN/lists.lock"; echo "$3" > "$GATYGO_RUN/lists.lock/pid"; }
+        for _j in 1 2 3; do _lists "$2" > "$tmp/race.$_j" & eval "_r$_j=\$!"; done
+        wait "$_r1" "$_r2" "$_r3"; sleep 0.2
+        [ "$(cat "$tmp/race."? | jq -r .state | sort -u) $(wc -l < "$tmp/curl.log") $(ps -o args | grep -c '[b]ind/curl')" = "downloading 1 1" ] || _bad=$((_bad + 1))
+        rm "$tmp/hold"; [ "$(_done "$2")" = "ready 1" ] || _bad=$((_bad + 1))
+    done
+    echo "$_bad"
+}
+assert_eq "0" "$(_race 25 allow-domains)" "calls at the same moment: one download, all of them wait for it"
+sleep 60 & _s=$!; assert_eq "0" "$(_race 10 allow-domains "$_s")" "with the lock of a dead one, too"; assert_exit 0 "whose number is left alone" kill -0 "$_s"; kill "$_s"
+
+# an hour unused: the process that downloaded them takes them away; a look at them is a use
+_keepers() { ps -o args | grep -c '[r]outing lists'; }
+_gone() { for _ in $(seq 1 "$1"); do [ -e "$GATYGO_RUN/geo-lists" ] || break; sleep 0.1; done; ls -A "$GATYGO_RUN" | tr '\n' ' '; }
+pkill -f 'routing lists'; pkill -f 'sleep 3600'; _clean # (what _clean above left behind)
+export GATYGO_LISTS_KEEP=3; _done allow-domains >/dev/null
+assert_exit 1 "it holds no lock while it waits" test -e "$GATYGO_RUN/lists.lock"
+assert_exit 0 "nor the one of the calls" flock -n "$GATYGO_RUN" true
+sleep 2; assert_eq "ready 1" "$(_told allow-domains)" "a look at them"; sleep 2
+assert_exit 0 "they stay for as long again" test -s "$GATYGO_RUN/geo-lists/names.json"
+assert_eq "" "$(_gone 40)" "then they go by themselves, nothing of gatygo runs"
+sleep 0.5; assert_eq 0 "$(_keepers)" "and the process with them"
+unset GATYGO_LISTS_KEEP
+for _v in roscomvpn allow-domains loyalsoldier allow-domains; do _done "$_v" >/dev/null; done; sleep 0.3
+assert_eq "1 1" "$(_keepers) $(ps -o args | grep -c '[s]leep 3600')" "author after author: one process waits"
+mkdir "$tmp/stage"; gatygo_routing_lists_take roscomvpn "$tmp/stage"; assert_eq "1 1" "$? $(_keepers)" "an update of another author leaves them"
+gatygo_routing_lists_take allow-domains "$tmp/stage"; assert_eq "0 .urls geosite.dat " "$? $(ls -A "$tmp/stage" | tr '\n' ' ')" "the update takes them"
+sleep 0.3; assert_eq "0 0" "$(_keepers) $(ps -o args | grep -c '[s]leep 3600')" "and none waits"
+# killed itself, its number another process now
+_done allow-domains >/dev/null; pkill -9 -f 'routing lists'; pkill -f 'sleep 3600'; sleep 60 & _s=$!; echo "$_s" > "$GATYGO_RUN/geo-lists/.pid"
+assert_eq "ready 6" "$(_done roscomvpn)" "another author after that"; assert_exit 0 "that process is left alone" kill -0 "$_s"; kill "$_s"
+# what a killed one left goes when the page asks
 _old() { touch -d "@$(($(date +%s) - 3700))" "$GATYGO_RUN/geo-lists"; }
-_old; assert_eq "downloading 0" "$(_told allow-domains)" "asked for after an hour: downloaded anew"; _done allow-domains >/dev/null
-touch -d "@$(($(date +%s) - 3500))" "$GATYGO_RUN/geo-lists"; _told allow-domains >/dev/null
-assert_exit 0 "a use" test $(($(date +%s) - $(date -r "$GATYGO_RUN/geo-lists" +%s))) -lt 60
-_link ''
-for _v in routing status 'update' relay-check; do
-    _done allow-domains >/dev/null; sh "$CLI" $_v >/dev/null 2>&1; assert_exit 0 "$_v: they stay for an hour" test -s "$GATYGO_RUN/geo-lists/names.json"
-    _old; sh "$CLI" $_v >/dev/null 2>&1; assert_exit 1 "$_v: they go after it" test -e "$GATYGO_RUN/geo-lists"
-done
+_done allow-domains >/dev/null; _old; assert_eq "downloading 0" "$(_told allow-domains)" "asked for after an hour: downloaded anew"; _done allow-domains >/dev/null
+sh "$CLI" routing >/dev/null 2>&1; assert_exit 0 "routing: they stay for an hour" test -s "$GATYGO_RUN/geo-lists/names.json"
+_old; sh "$CLI" routing >/dev/null 2>&1; assert_exit 1 "routing: they go after it" test -e "$GATYGO_RUN/geo-lists"
+# names that cannot be read
+_done allow-domains >/dev/null; echo "[" > "$GATYGO_RUN/geo-lists/names.json"
+assert_eq "error download_failed 0" "$(_told allow-domains)" "an answer all the same"
 # the subscription is removed: so is a download that runs
 export GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log"; _link; : > "$tmp/hold"; _told allow-domains >/dev/null; sleep 0.3; : > "$SYSLOG_STUB_FILE"
-sh "$CLI" forget 2>/dev/null; assert_eq "0  0" "$? $(ls -A "$GATYGO_RUN") $(ps -o args | grep -c "[b]ind/curl")" "forget: nothing runs, nothing is left"
+sh "$CLI" forget 2>/dev/null; assert_eq "0  0 0" "$? $(ls -A "$GATYGO_RUN") $(ps -o args | grep -c "[b]ind/curl") $(_keepers)" "forget: nothing runs, nothing is left"
 rm "$tmp/hold"; sleep 0.5; assert_eq " 0" "$(ls -A "$GATYGO_RUN") $(grep -c 'geo:' "$SYSLOG_STUB_FILE")" "and nothing comes back"
+_link; _done allow-domains >/dev/null; sh "$CLI" forget 2>/dev/null; sleep 0.3; assert_eq " 0 0" "$(ls -A "$GATYGO_RUN") $(_keepers) $(ps -o args | grep -c '[s]leep 3600')" "files that wait and their process, too"
 kill "$_mock"; PATH=$_path
 
 rm -rf "$tmp"
