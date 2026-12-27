@@ -1,4 +1,4 @@
-# Unit-test image: busybox ash + jq + the pinned xray core (tools/pin-core.sh keeps the tag
+# Unit-test image: busybox ash + jq + ucode + the pinned xray core (tools/pin-core.sh keeps the tag
 # below in step with gatygo/files/lib/core.pin) for `xray run -test`, trimmed to what
 # OpenWrt 25.12 actually ships so the tests fail on anything the router would reject.
 FROM ghcr.io/xtls/xray-core:26.11.9 AS xray
@@ -12,7 +12,7 @@ RUN curl -fsSL -o jq.tar.gz https://github.com/jqlang/jq/releases/download/jq-1.
  && ./configure --disable-docs --disable-shared --without-oniguruma && make -j"$(nproc)" && strip jq
 
 FROM alpine:3.22
-RUN apk add --no-cache curl python3
+RUN apk add --no-cache curl python3 ucode
 COPY --from=jq /jq-1.8.1/jq /usr/local/bin/jq
 COPY --from=xray /usr/local/bin/xray /usr/local/bin/xray
 # OpenWrt's busybox has neither `stat` nor `timeout` (`date -r`, `wc -c` and `ls -l` do the job).
