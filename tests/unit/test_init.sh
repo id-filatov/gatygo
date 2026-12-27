@@ -287,7 +287,8 @@ exec 1000>&-
 assert_eq "1" "$((_t1 - _t0 < 4))" "relay names without an answer do not hold up the start ($((_t1 - _t0)) s)"
 assert_eq "0" "$(_holders)" "nor procd's lock"
 RELAY_SLOW=''
-sleep 5; assert_exit 0 "their addresses are noted all the same" grep -qx relay_note "$tmp/calls"
+_i=0; until grep -qsx relay_note "$tmp/calls" || [ "$_i" -ge 20 ]; do _i=$((_i + 1)); sleep 1; done
+assert_exit 0 "their addresses are noted all the same" grep -qx relay_note "$tmp/calls"
 
 # --- a start while an update runs (the boot-time refresh, cron) and the config is missing: it waits
 #     for that update instead of skipping its own, and xray starts only with what it needs

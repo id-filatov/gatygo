@@ -202,6 +202,13 @@ assert_exit 1 "restore: files that do not fit -> nothing in RAM" test -e "$GATYG
 assert_eq "$((_u0 + 1))" "$(grep -c "geo: Loyalsoldier's geo files do not fit the config" "$SYSLOG_STUB_FILE")" "the log says why"
 cp "$tmp/fits.json" "$GATYGO_STATE/xray.json"
 
+# what came is no geo file: a failed download, tried again, not files that do not fit
+cp -p "$tmp/geo-src/geosite.dat" "$tmp/good.dat"; echo damaged > "$tmp/geo-src/geosite.dat"
+gatygo_geo_restore 2>/dev/null; assert_eq "1" "$?" "restore: a damaged file -> exit 1"
+assert_exit 1 "restore: a damaged file -> nothing in RAM" test -e "$GATYGO_RUN/geo/geosite.dat"
+assert_eq "$((_u0 + 1)) 1" "$(grep -c "geo: Loyalsoldier's geo files do not fit the config" "$SYSLOG_STUB_FILE") $(grep -c "geo: the downloaded geosite.dat is not a geo file" "$SYSLOG_STUB_FILE")" "the log says what came"
+mv "$tmp/good.dat" "$tmp/geo-src/geosite.dat"
+
 # --- an update holds its lock: the files are downloaded, but not put in place under its feet
 rm -rf "$GATYGO_RUN/geo"; gatygo_geo_record "$DB/geosite.dat" "$DB/geoip.dat" default
 mkdir -p "$GATYGO_RUN/update.lock"; sleep 30 & _u=$!; echo "$_u" > "$GATYGO_RUN/update.lock/pid"
