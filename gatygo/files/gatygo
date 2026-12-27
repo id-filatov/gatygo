@@ -41,12 +41,16 @@ usage() {
 # The first run from the page: store the link, enable the service, start it. `start` downloads
 # the subscription when there is no config yet. Done here and not through a UCI apply: the
 # init script's reload trigger only exists while procd knows the service (not after a stop).
+# With a config there already `start` runs that one: the new link is downloaded right after.
 cmd_connect() {
 	case $1 in http://?* | https://?*) ;; *) gatygo_is_key "$1" || usage ;; esac
 	_init=${GATYGO_INIT:-/etc/init.d/gatygo}
+	_kept=0
+	[ ! -s "$GATYGO_STATE/xray.json" ] || _kept=1
 	uci set gatygo.main.sub_url="$1" && uci set gatygo.main.enabled=1 && uci commit gatygo || return 1
 	"$_init" enable
 	"$_init" start
+	[ "$_kept" = 0 ] || cmd_update settings
 }
 
 # Drop the subscription (lib/forget.sh): the VPN stops, everything the subscription brought is

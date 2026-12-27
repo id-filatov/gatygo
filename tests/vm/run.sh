@@ -836,6 +836,7 @@ through "ss://$(printf 'chacha20-ietf-poly1305:p@ss' | base64)@192.168.1.1:18082
 through 'ss://2022-blake3-aes-128-gcm:MTIzNDU2Nzg5MDEyMzQ1Ng%3D%3D@192.168.1.1:18083#Ss22' in-ss22
 through "vmess://$(printf '{"v":"2","ps":"Vm","add":"192.168.1.1","port":"18081","id":"11111111-2222-4333-8444-555555555555","aid":"0","scy":"auto","net":"ws","type":"none","host":"","path":"/v","tls":""}' | base64 | tr -d '\n')" in-vmess
 expect "a vmess key: the name inside it is the profile" "Vm" 'gatygo status | jq -r .profile_used'
+expect "connect with another key while the VPN runs: used at once" "Ss" "gatygo connect 'ss://$(printf 'chacha20-ietf-poly1305:p@ss' | base64)@192.168.1.1:18082#Ss' >/dev/null 2>&1; gatygo status | jq -r .profile_used"
 check "no key in the log" '! logread | grep -E "gatygo|xray" | grep -qE "p%40ss|p@ss|11111111-2222"'
 vm 'kill $(pgrep -f "[r]un -c s.json") 2>/dev/null; rm -rf /tmp/srv; gatygo forget; gatygo connect http://10.0.2.2:8787/sub'; vm "$UPD"
 

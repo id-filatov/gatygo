@@ -820,6 +820,13 @@ case $(_last MESSAGE) in *certificate*) _t_ok ;; *) _t_bad "and the message says
 assert_eq "$_sha" "$(sha256sum < "$GATYGO_STATE/xray.json")" "the config stays"
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -c "k3ysecret")" "a key is never logged"
 
+# --- connect with another link while there is a config: it is used at once, not with the next update
+uci set gatygo.main.sub_url=$M/sub; gatygo_update 2>>"$tmp/stderr.log"
+_mark; sh "$CLI" connect "trojan://k3ysecret@relay-9.example.com:443#Other" 2>>"$tmp/stderr.log"
+assert_eq "0 Other trojan" "$? $(cat "$GATYGO_STATE/profile") $(jq -r '.outbounds[0].protocol' "$GATYGO_STATE/xray.json")" "connect with a key over a subscription"
+_mark; sh "$CLI" connect "$M/sub-links" 2>>"$tmp/stderr.log"
+assert_eq "0 📍 Alpha" "$? $(cat "$GATYGO_STATE/profile")" "connect with a link over a key"
+
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -cE '127\.0\.0\.1|localhost')" "system log and stderr never contain the subscription host"
 
 kill $_mock 2>/dev/null; rm -rf "$tmp"
