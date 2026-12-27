@@ -906,6 +906,17 @@ _dats "$RSRC" "win-spy youtube category-ru" x; rm "$RSRC/geoip.dat"; touch -d '+
 touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; gatygo_update 2>>"$tmp/stderr.log"
 assert_eq "geosite:youtube>proxy" "$(_rules)" "it is back in the files: back in the config"
 
+# a damaged daily download of the author in use is a failed download: the files there stay, and the fresh
+# subscription goes in
+uci set "gatygo.main.sub_url=trojan://k3ysecret@relay-11.example.com:443#Mine"
+mv "$RSRC/geosite.dat" "$tmp/good.dat"; echo damaged > "$RSRC/geosite.dat"; touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat
+_g0=$(cat "$GATYGO_STATE/geo-source.env" "$GATYGO_ASSETS"/*.dat | sha256sum); _w0=$(_logged "geo download failed; keeping the current geo files$")
+gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 ok updated geosite:youtube>proxy 1" "$? $(_last RESULT) $(_last CODE) $(_rules) $(grep -c relay-11 "$GATYGO_STATE/xray.json" | sed 's/^[1-9].*/1/')" "a damaged daily download: the fresh subscription is installed"
+assert_eq "$_g0 $((_w0 + 1)) 1" "$(cat "$GATYGO_STATE/geo-source.env" "$GATYGO_ASSETS"/*.dat | sha256sum) $(_logged "geo download failed; keeping the current geo files$") $(_logged "geo: the downloaded geosite.dat is not a geo file$")" "the files there stay, the log says so"
+mv "$tmp/good.dat" "$RSRC/geosite.dat"; uci set "gatygo.main.sub_url=$KEY"; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 ok geosite:youtube>proxy" "$? $(_last RESULT) $(_rules)" "the next one is good"
+
 # another author, and his files cannot be had: the choice in force stays, and the result says why
 _choose source=allow-domains rest=direct proxy=geosite:youtube; _s0=$(_state)
 for _way_bad in "geo-cut:could not be downloaded" "geo-missing:could not be downloaded" "geo-bad:allow-domains' geo files do not fit"; do

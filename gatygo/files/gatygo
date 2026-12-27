@@ -419,6 +419,7 @@ cmd_apply() {
 	# they bring builds it with the settings as they are then; but one that needs none any more is
 	# built at once
 	if gatygo_geo_waiting && ! gatygo_routing_geo_none "$_sub" "$_hdr"; then
+		: > "$GATYGO_RUN/apply-wanted"
 		gatygo_log info "apply: once the geo files are here"
 		return 0
 	fi

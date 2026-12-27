@@ -536,7 +536,13 @@ _gatygo_update() {
             _gatygo_geo_fail=2
         else
             gatygo_geo_fetch "${_gatygo_urls% *}" "${_gatygo_urls#* }" "$_gatygo_w/geo"
-            case $? in
+            _gatygo_gf=$?
+            # damaged ones of the author in use: as if they did not come, the ones there are good
+            if [ "$_gatygo_gf" = 0 ] && [ -n "$_gatygo_own" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_damaged "$_gatygo_w/geo"; then
+                rm -f "$_gatygo_w/geo"/*.dat "$_gatygo_w/geo/.urls"
+                _gatygo_gf=1
+            fi
+            case $_gatygo_gf in
                 1) _gatygo_geo_fail=1; gatygo_log warn "geo download failed; keeping the current geo files" ;;
                 0) _gatygo_geo_ok=1 _gatygo_geo_dl=1
                    if [ -n "$_gatygo_own" ]; then gatygo_log info "geo: $(_gatygo_geo_whose "$_gatygo_mark") geo files downloaded"

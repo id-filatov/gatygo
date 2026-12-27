@@ -354,6 +354,17 @@ gatygo_geo_fetch() {
     [ "$_gatygo_staged" = 1 ] && return 0 || return 3
 }
 
+# gatygo_geo_damaged STAGE — exit 0 when a dat staged in STAGE is not a geo file; the log names it
+gatygo_geo_damaged() {
+    for _gatygo_n in geosite.dat geoip.dat; do
+        [ -f "$1/$_gatygo_n" ] || continue
+        ucode "${GATYGO_LIB:-/usr/lib/gatygo}/geocat.uc" "$1/$_gatygo_n" >/dev/null 2>&1 && continue
+        gatygo_log error "geo: the downloaded $_gatygo_n is not a geo file"
+        return 0
+    done
+    return 1
+}
+
 # gatygo_geo_restore — after a reboot (RAM is empty): the marked dats come again from the URLs they
 # are recorded with, the subscription is not asked (with updates only by hand a reboot downloads
 # nothing else). They are downloaded outside any lock, tested by xray against the installed config (a

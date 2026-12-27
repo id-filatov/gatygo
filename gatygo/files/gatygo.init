@@ -89,9 +89,13 @@ start_service() {
 	fi
 	# xray starts now: whatever waited for the default geo files is over; when their download asked
 	# for this start, the config is built again with the settings of now (a Save & Apply meanwhile
-	# could not test it without them)
+	# could not test it without them); so it is when something saved still waits for that, the VPN
+	# stopped before they came. (With xray running the download does it: a new config would call
+	# this script again, under the lock it holds.)
 	rm -f "$GATYGO_RUN/geo-wait" "$GATYGO_RUN/geo-start"
-	[ "${GATYGO_GEO_START:-}" != 1 ] || /usr/bin/gatygo apply >/dev/null 2>&1
+	if [ "${GATYGO_GEO_START:-}" = 1 ] || { [ -f "$GATYGO_RUN/apply-wanted" ] && ! gatygo_xray_running; }; then
+		/usr/bin/gatygo apply >/dev/null 2>&1
+	fi
 	procd_open_instance xray
 	procd_set_param command "$GATYGO_XRAY" run -c "$GATYGO_STATE/xray.json"
 	# the core's pin is a part of the instance: a replaced core means a restart; so does a new

@@ -233,6 +233,32 @@ cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"; _gone "$(_worker)"
 assert_eq "apply wait" "$(cat "$tmp/cli.log")" "the files are back: the config is built"
 sh "$CLI" apply; assert_eq "$_c0 domain:mine.example" "$(cat "$GATYGO_STATE/routing.json") $(_names)" "with my site"
 uci delete 'gatygo.@rule[0]'
+# the VPN waits for the files of its config, something is saved, and it is stopped before they come: the
+# next Start, with the files there, builds the config with it
+cp "$tmp/cli" "$tmp/cli.before"; cp "$GATYGO_STATE/subscription.json" "$tmp/sub.before"
+printf '#!/bin/sh\necho "$*" >> %s\n[ "$1" != apply ] || exec sh %s "$@"\n' "$tmp/cli.log" "$CLI" > "$tmp/cli"
+jq '. + [.[0] | .remarks = "B" | .outbounds[0].settings.vnext[0].address = "192.0.2.8"]' "$tmp/sub.before" > "$GATYGO_STATE/subscription.json"
+_now() { echo "$(cat "$GATYGO_STATE/profile") $(jq -r '.outbounds[0].settings.vnext[0].address' "$GATYGO_STATE/xray.json") $(_names)"; }
+# _waits — a router with the files in RAM after a reboot
+_waits() {
+    _author; uci set gatygo.routing.direct=geosite:streaming; uci set gatygo.main.profile=A
+    mkdir -p "$GATYGO_RUN/geo"; cp "$tmp/geo-away/"*.dat "$GATYGO_RUN/geo/"; sh "$CLI" apply
+    rm -rf "$GATYGO_RUN/geo"; rm -f "$tmp/geo-src/"*.dat
+    start_service
+}
+# _stopped_start — Stop, the files come (the download that runs ends with them), Start
+_stopped_start() {
+    stop_service; _gone "$(_worker)"; cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"
+    (. "$GATYGO_LIB/geo.sh"; gatygo_geo_restore); : > "$tmp/cli.log"
+    start_service
+}
+_waits; assert_eq "1 A 192.0.2.7 geosite:streaming" "$? $(_now)" "the VPN waits for the files"
+sh "$CLI" select B >/dev/null; _stopped_start
+assert_eq "0 B 192.0.2.8 geosite:streaming" "$? $(_now)" "a country chosen while it waited, Stop, the files come, Start: the VPN runs it"
+_waits; _mine; sh "$CLI" apply; _stopped_start
+assert_eq "0 A 192.0.2.7 domain:mine.example geosite:streaming" "$? $(_now)" "and a site of mine saved while it waited"
+: > "$tmp/cli.log"; start_service; assert_eq "" "$(cat "$tmp/cli.log")" "once is enough: the next start builds nothing"
+uci delete 'gatygo.@rule[0]'; uci delete gatygo.main.profile; mv "$tmp/cli.before" "$tmp/cli"; mv "$tmp/sub.before" "$GATYGO_STATE/subscription.json"
 # back to the router of before
 uci delete gatygo.routing; uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/routing.json" "$GATYGO_ASSETS"/*.dat
 printf '#!/bin/sh\n' > "$GATYGO_XRAY"
