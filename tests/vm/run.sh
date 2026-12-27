@@ -840,6 +840,126 @@ expect "connect with another key while the VPN runs: used at once" "Ss" "gatygo 
 check "no key in the log" '! logread | grep -E "gatygo|xray" | grep -qE "p%40ss|p@ss|11111111-2222"'
 vm 'kill $(pgrep -f "[r]un -c s.json") 2>/dev/null; rm -rf /tmp/srv; gatygo forget; gatygo connect http://10.0.2.2:8787/sub'; vm "$UPD"
 
+echo "== 9e. routing: the lists of an author, the provider's record"
+# A list of two links with the same live server on the router itself: the names of the tunnel are
+# asked through it, a site known by its address alone (geoip) needs that. Nothing is downloaded by
+# itself (update_interval off): every update here is asked for, or is the one a new author wants.
+K='vless://11111111-2222-4333-8444-555555555555@192.168.1.1:18080?type=ws&path=%2Fw'
+printf '%s#One\n%s#Two\n' "$K" "$K" | ssh "$LAB_HOST" "cat > $LAB_DIR/geo/sub.body; : > $LAB_DIR/geo/sub.headers"
+vm 'gatygo forget; uci set gatygo.main.update_interval=off; uci commit gatygo; gatygo connect http://10.0.2.2:8787/sub-file'
+vm 'mkdir -p /tmp/rt; cat > /tmp/rt/s.json <<EOF
+{"log": {"loglevel": "warning", "access": "/tmp/rt/access.log"}, "outbounds": [{"tag": "out", "protocol": "freedom"}],
+ "inbounds": [{"tag": "in", "listen": "192.168.1.1", "port": 18080, "protocol": "vless", "settings": {"decryption": "none", "clients": [{"id": "11111111-2222-4333-8444-555555555555"}]},
+  "streamSettings": {"network": "ws", "wsSettings": {"path": "/w"}}}]}
+EOF
+    (/usr/lib/gatygo/core/xray run -c /tmp/rt/s.json </dev/null >/tmp/rt/s.log 2>&1 &)
+    # the address of a record is never one of the home network: the mock has a name here
+    echo "10.0.2.2 lists.e2e.test" > /tmp/hosts/e2e-lists; killall -HUP dnsmasq'
+# settled SECS — wait until the config is made with the saved routing and rules, no update runs and
+# xray answers; twice: a reload starts its update after the config is in
+settled() {
+    local w="i=0; until gatygo routing | jq -e '.pending == false' >/dev/null && gatygo rules | jq -e '.api and .pending == false' >/dev/null; do i=\$((i + 1)); [ \$i -lt $1 ] || exit 1; sleep 1; done"
+    echo "$w; sleep 3; $w; nslookup openwrt.org 127.0.0.1 >/dev/null 2>&1; true"
+}
+# choice SOURCE REST [DIRECTION=CATEGORY...] — the uci commands that write the section as the page does
+choice() {
+    local s="uci -q delete gatygo.routing; uci set gatygo.routing=routing; uci set gatygo.routing.source=$1; uci set gatygo.routing.rest=$2" a
+    shift 2
+    for a; do s="$s; uci add_list gatygo.routing.$a"; done
+    echo "$s"
+}
+SAVE='uci commit gatygo; reload_config; sleep 2'
+# the categories in the installed config, by where they go and in their order, and the rest
+CATS='jq -c "[.routing.rules[] | select((.domain // .ip // [\"\"])[0] | startswith(\"geo\")) | [.outboundTag] + (.domain // .ip)] + [[.routing.rules[-1].outboundTag]]" /etc/gatygo/xray.json'
+STATE='gatygo routing | jq -r "\"\(.mode) \(.source) \(.rest) \(.files.where) \(.saved) \(.pending)\""'
+to() { expect "routing: $1 goes: $2${3:+ ($3)}" "$2" "gatygo route $1 | jq -r .to"; }
+check "routing: a list of links without routing runs" "$(settled 90)"
+expect "routing: it is the user's to choose, nothing is chosen" "own null proxy null false false" "$STATE"
+vm 'cp /etc/gatygo/xray.json /tmp/rt/plain.json'
+expect "routing lists: an unknown author is an error in JSON" "error unknown_source" 'ubus -S call gatygo routing_lists "{\"source\":\"nobody\"}" | jq -r "\"\(.state) \(.code)\""'
+expect "routing lists: asked for, they are downloaded" "downloading" 'ubus -S call gatygo routing_lists "{\"source\":\"roscomvpn\"}" | jq -r .state'
+check "routing lists: ready, every category with its count" 'i=0
+    while ubus -S call gatygo routing_lists "{\"source\":\"roscomvpn\"}" > /tmp/rt/lists.json; [ "$(jq -r .state /tmp/rt/lists.json)" = downloading ]; do i=$((i + 1)); [ $i -lt 120 ] || exit 1; sleep 1; done
+    jq -e ".state == \"ready\" and (.categories | all(.count > 0)) and ([\"geosite:win-spy\", \"geosite:youtube\", \"geosite:whitelist\", \"geoip:direct\"] - [.categories[].name]) == []" /tmp/rt/lists.json'
+# the recommended set
+check "routing: RoscomVPN's set comes into force" "$(choice roscomvpn proxy block=geosite:win-spy block=geosite:category-ads proxy=geosite:youtube proxy=geosite:telegram direct=geosite:category-ru direct=geosite:whitelist direct=geoip:direct); $SAVE; $(settled 120)"
+expect "routing: its small files are on the flash" "own roscomvpn proxy flash false false" "$STATE"
+check "routing: they are in place, none waits in RAM" 'cd /usr/share/xray && for f in geosite.dat geoip.dat; do [ -s $f ] && [ ! -L $f ] || exit 1; done; ! test -e /var/run/gatygo/geo-lists'
+expect "routing: block, tunnel, direct, the rest" '[["block","geosite:win-spy","geosite:category-ads"],["proxy","geosite:youtube","geosite:telegram"],["direct","geosite:category-ru","geosite:whitelist"],["direct","geoip:direct"],["proxy"]]' "$CATS"
+to adnxs.com block win-spy
+to ad.mail.ru block "category-ads, over the whitelist that has mail.ru"
+to youtube.com proxy
+to gosuslugi.ru direct
+to ya.ru direct
+# (not sberbank.ru itself: geoip:direct leaves its one address out, 84.252.149.206, 2026-12-28)
+to online.sberbank.ru direct "by its address alone"
+to 77.88.8.8 direct "an address of geoip:direct"
+to example.com proxy "the rest"
+# what the server got: the check inbound goes by the same rules as the LAN
+expect "routing: a tunnel site is asked of the server, a direct one is not" "youtube.com" ': > /tmp/rt/access.log
+    for d in youtube.com gosuslugi.ru; do printf "proxy-user = \"gatygo:%s\"\n" "$(cat /etc/gatygo/check.secret)" | curl -K - -s -o /dev/null -m 8 --socks5-hostname 127.0.0.1:10808 http://$d/; done
+    grep -oE "youtube\.com|gosuslugi\.ru" /tmp/rt/access.log | sort -u'
+# my rule over a category; the direct resolver is a dnsmasq at home (as in 8d) with an answer of its
+# own for a direct name and for a tunnel one (no test network: the router's dnsmasq drops those)
+vm 'ip netns add c2 && ip link add veth-c2 type veth peer name veth-c2p && ip link set veth-c2p netns c2 && ip link set veth-c2 master br-lan up &&
+    ip netns exec c2 sh -c "ip link set lo up; ip addr add 192.168.1.51/24 dev veth-c2p; ip link set veth-c2p up; ip route add default via 192.168.1.1"
+    ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
+        --address=/gosuslugi.ru/198.18.0.77 --address=/telegram.org/198.18.0.77 -C /dev/null --pid-file=/tmp/c2dns.pid'
+check "routing: my rule and a direct resolver are applied" "uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=ya.ru; uci set gatygo.@rule[-1].to=proxy; uci set gatygo.main.direct_dns=192.168.1.51; $SAVE; $(settled 90)"
+expect "routing: my rule wins over a direct category" "proxy works" 'echo "$(gatygo route ya.ru | jq -r .to) $(gatygo rules | jq -r ".rules[0].status")"'
+expect "routing: a direct name is asked of the direct resolver, a tunnel one is not" "yes no" 'echo $(for d in gosuslugi.ru telegram.org; do nslookup $d 127.0.0.1 2>/dev/null | grep -qF 198.18.0.77 && echo yes || echo no; done)'
+vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.main.direct_dns; kill $(cat /tmp/c2dns.pid) 2>/dev/null; rm -f /tmp/c2dns.pid; ip netns del c2; ip link del veth-c2 2>/dev/null; true'
+# 28 MB, in RAM; a reboot loses them (here: by hand, the service started again)
+RAM='gatygo routing | jq -r "\"\(.source) \(.files.where) \(.files.size > 10000000) \(.missing | length)\""; ls -l /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat | grep -c " -> /var/run/gatygo/geo/"'
+check "routing: a category of Loyalsoldier's comes into force" "$(choice loyalsoldier proxy direct=geosite:category-gov-ru); $SAVE; $(settled 300)"
+expect "routing: his files are in RAM, the flash links to them" "loyalsoldier ram true 0 2" "echo \$($RAM)"
+vm '/etc/init.d/gatygo stop; rm -rf /var/run/gatygo/geo; /etc/init.d/gatygo start'
+check "routing: the RAM lost, the files come again and the VPN starts" "$(settled 300)"
+expect "routing: with the same choice" "loyalsoldier ram true 0 2" "echo \$($RAM)"
+to gosuslugi.ru direct
+# another author while GitHub cannot be reached
+vm 'echo "127.0.0.1 github.com" > /tmp/hosts/e2e-github; killall -HUP dnsmasq'
+vm "$(choice allow-domains direct proxy=geosite:russia-inside); $SAVE"'
+    i=0; until [ "$(gatygo status | jq -r .last_update.code)" = lists_pending ]; do i=$((i + 1)); [ $i -lt 120 ] || break; sleep 1; done
+    i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
+expect "routing: an author out of reach: the update says so, the choice waits" "warning lists_pending allow-domains true" 'echo "$(gatygo status | jq -r "\"\(.last_update.result) \(.last_update.code)\"") $(gatygo routing | jq -r "\"\(.source) \(.pending)\"")"'
+expect "routing: and the one of before stays in force" '[["direct","geosite:category-gov-ru"],["proxy"]]' "$CATS"
+expect "routing: a switch of the country works meanwhile" "ok applied Two true" 'gatygo select Two >/dev/null 2>&1; gatygo status | jq -r "\"\(.last_select.result) \(.last_select.code) \(.profile_used) \(.running)\""'
+vm 'rm -f /tmp/hosts/e2e-github; killall -HUP dnsmasq; sleep 2; gatygo update >/dev/null 2>&1'
+check "routing: GitHub is back, the next update brings the lists" "$(settled 90)"
+expect "routing: allow-domains in force" "own allow-domains direct flash false false" "$STATE"
+check "routing: it has no geoip.dat, and nothing is left in RAM" 'test -s /usr/share/xray/geosite.dat && ! test -e /usr/share/xray/geoip.dat && ! test -L /usr/share/xray/geoip.dat && test -z "$(ls -A /var/run/gatygo/geo 2>/dev/null)"'
+to youtube.com proxy
+to example.com direct "the rest"
+# the provider sends a record in the apps' flat form, with the fixture's lists (tools/gen-geodat.py)
+printf 'routing: happ://routing/add/%s\n' "$(printf '%s' '{"Name":"e2e","GlobalProxy":"true","DomainStrategy":"AsIs","Geositeurl":"http://lists.e2e.test:8787/geo/geosite.dat","Geoipurl":"http://lists.e2e.test:8787/geo/geoip.dat","BlockSites":["geosite:ads"],"ProxySites":["geosite:streaming"],"DirectSites":["geosite:local"]}' | base64 | tr -d '\n')" \
+    | ssh "$LAB_HOST" "cat > $LAB_DIR/geo/sub.headers"
+vm 'gatygo update >/dev/null 2>&1'
+check "routing: the provider's record comes into force" "$(settled 60)"
+expect "routing: the provider's, the user's choice is kept" "provider null proxy flash true false" "$STATE"
+expect "routing: its groups are shown" '{"block":[{"kind":"site","name":"ads"}],"proxy":[{"kind":"site","name":"streaming"}],"direct":[{"kind":"site","name":"local"}]}' 'ubus -S call gatygo routing | jq -c .groups'
+to ads.example.com block "the provider's"
+to example.org direct "the provider's"
+to example.com proxy "the provider's rest, not the user's"
+ssh "$LAB_HOST" ": > $LAB_DIR/geo/sub.headers"
+vm 'gatygo update >/dev/null 2>&1'
+check "routing: the record gone, an update" "$(settled 90)"
+expect "routing: the user's choice acts again" "own allow-domains direct flash false false" "$STATE"
+to example.com direct
+# a backup, no lists, the backup back
+expect "routing: the backup has the choice" '{"source":"allow-domains","rest":"direct","block":[],"proxy":["geosite:russia-inside"],"direct":[]}' 'gatygo backup > /tmp/rt/backup.json; jq -c .routing /tmp/rt/backup.json'
+check "routing: no lists" "uci delete gatygo.routing; $SAVE; $(settled 90)"
+expect "routing: nothing is chosen, no files" "own null proxy null false false" "$STATE"
+check "routing: no lists: neither files nor a trace of them" 'test -z "$(ls /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat /var/run/gatygo/geo/* /etc/gatygo/geo-source.env /etc/gatygo/routing.json 2>/dev/null)"'
+check "routing: no lists: the config is what it was without routing" 'cmp -s /tmp/rt/plain.json /etc/gatygo/xray.json'
+check "routing: restore brings the choice back" "gatygo restore /tmp/rt/backup.json || exit 1; $(settled 90)"
+expect "routing: in force" 'own allow-domains direct flash false false [["proxy","geosite:russia-inside"],["direct"]]' "echo \"\$($STATE) \$($CATS)\""
+# as section 9d left it
+vm 'kill $(pgrep -f "[r]un -c /tmp/rt/s.json") 2>/dev/null; rm -rf /tmp/rt /tmp/hosts/e2e-lists /tmp/hosts/e2e-github; killall -HUP dnsmasq
+    gatygo forget; uci -q delete gatygo.routing; uci set gatygo.main.update_interval=""; uci commit gatygo; gatygo connect http://10.0.2.2:8787/sub'; vm "$UPD"
+ssh "$LAB_HOST" "rm -f $LAB_DIR/geo/sub.body $LAB_DIR/geo/sub.headers"
+check "routing: nothing of the test left" '! uci -q get gatygo.routing && gatygo status | jq -e ".running and .last_update.result == \"ok\""'
+
 echo "== 10. start again, reboot"
 # the cached config needs geo files that are gone (as after a sysupgrade): start gets them first
 vm 'rm -f /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat; /etc/init.d/gatygo start; sleep 5'
