@@ -34,10 +34,132 @@ gatygo_routing_in_json() {
     }
 }
 
+# gatygo_routing_read FILE — print the provider's routing record in FILE as lib/record.jq reads it.
+# Whether xray takes a regular expression only xray knows: it is asked for all of them at once, and
+# when there is a bad one, for each (more than 20: none of them is taken).
+gatygo_routing_read() {
+    _gatygo_rt=$(mktemp -d) || return 1
+    jq -cRs -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/record.jq" "$1" > "$_gatygo_rt/record" 2>/dev/null \
+        || echo '{"state":"unreadable","damaged":true,"rules":[],"notes":["it cannot be read"]}' > "$_gatygo_rt/record"
+    jq -c '.rules[].domain[]? | select(startswith("regexp:"))' "$_gatygo_rt/record" > "$_gatygo_rt/all" 2>/dev/null
+    if [ -s "$_gatygo_rt/all" ] && ! _gatygo_regexps_ok "$_gatygo_rt/all" "$_gatygo_rt/config.json"; then
+        : > "$_gatygo_rt/good"
+        if [ "$(wc -l < "$_gatygo_rt/all")" -le 20 ]; then
+            while read -r _gatygo_re; do
+                printf '%s\n' "$_gatygo_re" > "$_gatygo_rt/one"
+                _gatygo_regexps_ok "$_gatygo_rt/one" "$_gatygo_rt/config.json" && cat "$_gatygo_rt/one" >> "$_gatygo_rt/good"
+            done < "$_gatygo_rt/all"
+        fi
+        jq -c --slurpfile all "$_gatygo_rt/all" --slurpfile good "$_gatygo_rt/good" '($all - $good) as $bad
+            | .rules |= map(if .domain then .domain -= $bad | select(.domain != []) else . end)
+            | if .rules == [] then .state = "unreadable" else . end
+            | .notes += ["\($bad | length) expressions of it that xray cannot read are left out"]' "$_gatygo_rt/record" > "$_gatygo_rt/one" \
+            && mv "$_gatygo_rt/one" "$_gatygo_rt/record"
+    fi
+    cat "$_gatygo_rt/record"
+    rm -rf "$_gatygo_rt"
+}
+
+# _gatygo_regexps_ok FILE CONFIG — exit 0 when xray takes the expressions in FILE; CONFIG is written
+_gatygo_regexps_ok() {
+    jq -sc '{outbounds: [{protocol: "freedom", tag: "x"}], routing: {rules: [{type: "field", domain: ., outboundTag: "x"}]}}' "$1" > "$2"
+    "$GATYGO_XRAY" run -test -c "$2" >/dev/null 2>&1 </dev/null
+}
+
+# gatygo_routing_receive DIR LINKS — the routing sent beside the servers of the answer in DIR (body, hdr;
+# LINKS 1: a list of links, links.json too) as DIR/provider-routing.json: what gatygo_routing_read makes of
+# it, with the sha256 of its address (which may be a secret). No such file: none was sent, or rules in
+# the Xray JSON win over it. A record of an address that cannot be downloaded, or is none at all: the one
+# from there of the last time. What it lacks is logged when it changes.
+gatygo_routing_receive() {
+    _gatygo_rp=$1/provider-routing.json _gatygo_ro=$GATYGO_STATE/provider-routing.json _gatygo_rh='' _gatygo_rj=''
+    rm -f "$_gatygo_rp"
+    [ "$2" != 1 ] || _gatygo_rj=$1/links.json
+    _gatygo_rs=$(gatygo_routing_sent "$1/hdr" "$_gatygo_rj") && [ "$_gatygo_rs" != off ] || return 0
+    [ "$2" = 1 ] || ! gatygo_routing_in_json "$1/body" || return 0
+    : > "$1/record.in"
+    case $_gatygo_rs in
+        url\ *)
+            _gatygo_rh=$(printf '%s' "${_gatygo_rs#url }" | sha256sum | cut -d' ' -f1)
+            _gatygo_routing_download "${_gatygo_rs#url }" "$1/record.in" || : > "$1/record.in" ;;
+        *) printf '%s' "${_gatygo_rs#data }" > "$1/record.in" ;;
+    esac
+    gatygo_routing_read "$1/record.in" > "$1/record"
+    if [ -n "$_gatygo_rh" ] && jq -e .damaged "$1/record" >/dev/null \
+        && [ "$(jq -r .for "$_gatygo_ro" 2>/dev/null)" = "$_gatygo_rh" ]; then
+        gatygo_log warn "routing: the provider's record could not be downloaded; the last one is kept"
+        # (geo files without its categories made it unreadable: these may have them)
+        jq -c 'if .rules != [] then .state = "rules" else . end' "$_gatygo_ro" > "$_gatygo_rp"
+        return 0
+    fi
+    # nothing to use, and nothing wrong with it (a header with geo files alone)
+    [ "$(jq -r .state "$1/record")" != none ] || return 0
+    jq -c --arg for "$_gatygo_rh" '{$for} + del(.notes, .damaged)' "$1/record" > "$_gatygo_rp"
+    if [ "$(cat "$_gatygo_rp")" != "$(cat "$_gatygo_ro" 2>/dev/null)" ]; then
+        _gatygo_rl=$(jq -r '(if .state == "unreadable" then ["it cannot be used"] else [] end) + .notes | join("; ")' "$1/record")
+        [ -z "$_gatygo_rl" ] || gatygo_log warn "routing: the provider's record: $_gatygo_rl"
+    fi
+}
+
+# _gatygo_routing_download URL OUT — the file of an autorouting address, 1 MB at most; a page of GitHub
+# stands for the file it shows, as in INCY
+_gatygo_routing_download() {
+    case $1 in https://github.com/*/*/blob/*) set -- "$(printf '%s' "$1" | sed 's|^https://github.com/\([^/]*/[^/]*\)/blob/|https://raw.githubusercontent.com/\1/|')" "$2" ;; esac
+    _gatygo_rc=$(gatygo_curl -sS --connect-timeout 10 --max-time 30 --max-filesize 1048576 --proto '=http,https' \
+        -L --max-redirs 3 --proto-redir '=https' -o "$2" "$1") && [ "$_gatygo_rc" = 200 ] && [ "$(wc -c < "$2")" -le 1048576 ]
+}
+
 # gatygo_routing_mode SUB_BODY HEADERS_ENV — print whose routing is in force: `provider`, or `own`, the
-# user's to choose, when nothing the provider sends has any. HEADERS_ENV is not looked at yet.
+# user's to choose, when nothing the provider sends has any; `unreadable` is `own` with a record of the
+# provider's that gatygo cannot use. The record (gatygo_routing_receive) is kept beside HEADERS_ENV, as
+# provider-routing.json; rules in the Xray JSON win over it.
 gatygo_routing_mode() {
-    if gatygo_routing_in_json "$1"; then echo provider; else echo own; fi
+    if gatygo_routing_in_json "$1"; then echo provider; return; fi
+    case $(jq -r .state "${2%/*}/provider-routing.json" 2>/dev/null) in
+        rules) echo provider ;;
+        unreadable) echo unreadable ;;
+        *) echo own ;;
+    esac
+}
+
+# gatygo_routing_record SUB_BODY HEADERS_ENV — print the file of the provider's record when that is what
+# is in force; exit 1 and nothing printed: it is not
+gatygo_routing_record() {
+    [ "$(jq -r .state "${2%/*}/provider-routing.json" 2>/dev/null)" = rules ] && ! gatygo_routing_in_json "$1" || return 1
+    printf '%s\n' "${2%/*}/provider-routing.json"
+}
+
+# gatygo_routing_record_geo RECORD — print "GEOSITE_URL GEOIP_URL" of the geo files RECORD needs: its own, or
+# the default ones when it gives none. Exit 1: it names no category.
+gatygo_routing_record_geo() {
+    gatygo_geo_named "$1" || return 1
+    jq -r --arg base "$GATYGO_GEO_DEFAULT_BASE" '.geo // "\($base)/geosite.dat \($base)/geoip.dat"' "$1"
+}
+
+# gatygo_routing_record_known RECORD ASSET_DIR OUT [quiet] — RECORD without the categories that the geo files
+# in ASSET_DIR do not have, to OUT; one warning in the log names them, unless `quiet`. Exit 1: nothing
+# of it is left; 2: a file it needs is not there, or is not a geo file. No OUT then.
+gatygo_routing_record_known() {
+    : > "$3.cats"
+    for _gatygo_n in geosite geoip; do
+        grep -q "\"$_gatygo_n:" "$1" || continue
+        if ! ucode "${GATYGO_LIB:-/usr/lib/gatygo}/geocat.uc" "$2/$_gatygo_n.dat" > "$3.names" 2>/dev/null; then
+            rm -f "$3.cats" "$3.names"
+            return 2
+        fi
+        sed "s/^/$_gatygo_n:/" "$3.names" >> "$3.cats"
+    done
+    # geosite:NAME@ATTRIBUTE, geoip:!NAME
+    jq -c --rawfile have "$3.cats" '($have | split("\n") | INDEX(.)) as $h
+        | def gone: (startswith("geosite:") or startswith("geoip:"))
+            and (split(":") | $h["\(.[0]):\(.[1] | ltrimstr("!") | split("@")[0])"] == null);
+        .gone = [.rules[] | (.domain // .ip // [])[] | select(gone)]
+        | .rules |= map(if .domain then .domain |= map(select(gone | not)) elif .ip then .ip |= map(select(gone | not)) else . end
+            | select(.domain != [] and .ip != []))' "$1" > "$3"
+    rm -f "$3.cats" "$3.names"
+    _gatygo_rl=$(jq -r '.gone[:20] | join(" ")' "$3")
+    [ -z "$_gatygo_rl" ] || [ "${4:-}" = quiet ] || gatygo_log warn "routing: left out, the geo files have no such category: $_gatygo_rl"
+    [ "$(jq '.rules | length' "$3")" != 0 ] || { rm -f "$3"; return 1; }
 }
 
 # gatygo_routing_own_json [quiet] — print the section as {"source", "rest", "rules": [{"cat", "to"}]}:
@@ -76,7 +198,7 @@ gatygo_routing_own_json() {
 # when it is in force; exit 1 and nothing printed when there is none or the provider gives routing
 gatygo_routing_choice() {
     # quiet first: no warnings about a choice that is not in force
-    gatygo_routing_own_json quiet >/dev/null && [ "$(gatygo_routing_mode "$1" "$2")" = own ] || return 1
+    gatygo_routing_own_json quiet >/dev/null && [ "$(gatygo_routing_mode "$1" "$2")" != provider ] || return 1
     gatygo_routing_own_json "${3:-}"
 }
 
@@ -109,7 +231,7 @@ gatygo_routing_in_force() {
     if _gatygo_rw=$(gatygo_routing_choice "$1" "$2" quiet); then
         _gatygo_rx=1
         if _gatygo_routing_at_hand "$_gatygo_rw" "$3"; then gatygo_routing_choice "$1" "$2"; return; fi
-    elif [ "$(gatygo_routing_mode "$1" "$2")" != own ] || ! gatygo_routing_geo_other "$1" "$2"; then
+    elif [ "$(gatygo_routing_mode "$1" "$2")" = provider ] || ! gatygo_routing_geo_other "$1" "$2"; then
         return 1
     fi
     _gatygo_rw=$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)
@@ -126,8 +248,9 @@ gatygo_routing_pending() {
 }
 
 # _gatygo_routing_theirs SUB_BODY HEADERS_ENV — exit 0 when an update without a choice of the user's
-# would have geo files for this subscription (links name no geo data)
+# would have geo files for this subscription (links name no geo data, the record beside them may)
 _gatygo_routing_theirs() {
+    if _gatygo_rw=$(gatygo_routing_record "$1" "$2"); then gatygo_routing_record_geo "$_gatygo_rw" >/dev/null; return; fi
     ! gatygo_is_key "$GATYGO_SUB_URL" && ! gatygo_way_links "$GATYGO_SUB_URL" && gatygo_geo_urls "$2" "$1" >/dev/null
 }
 
@@ -178,9 +301,16 @@ gatygo_routing_known() {
 # gatygo_transform with USER_FIRST; DIRECT_DNS as gatygo_direct_dns prints it. USER_RULES, as
 # gatygo_rules_json prints them, none by default: the names of the user's sites are asked where these
 # go. On any failure (a profile without a tunnel too) exit 1 and leave OUT untouched.
-gatygo_routing_own() {
+gatygo_routing_own() { _gatygo_routing_build "$1" "$2" --argjson "$3" "$4" "${5:-[]}"; }
+
+# gatygo_routing_provider IN OUT RECORD DIRECT_DNS [USER_RULES] — the same with the provider's record in the
+# file RECORD, for gatygo_transform without USER_FIRST; DIRECT_DNS: when it gives none of its own
+gatygo_routing_provider() { _gatygo_routing_build "$1" "$2" --slurpfile "$3" "$4" "${5:-[]}"; }
+
+# _gatygo_routing_build IN OUT OPTION OWN DIRECT_DNS USER_RULES — OPTION: how jq is given OWN
+_gatygo_routing_build() {
     # -e: an empty IN gives no output, which is a failure too
-    if jq -e --argjson own "$3" --arg direct_dns "$4" --argjson user_rules "${5:-[]}" \
+    if jq -e "$3" own "$4" --arg direct_dns "$5" --argjson user_rules "$6" \
           -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/routing.jq" "$1" > "$2.tmp.$$" 2>/dev/null; then
         mv "$2.tmp.$$" "$2"
     else

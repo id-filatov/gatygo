@@ -135,5 +135,48 @@ assert_eq "||0" "$(_routing 'app://routing/add/not-base64!')" "an undecodable pr
 assert_eq "||0" "$(_routing bm90IGpzb24=)" "base64 that is not JSON: no links, not off"
 assert_eq "||0" "$(_routing "$(printf '%s' '{"Name":"x"}' | base64)")" "a profile without the link fields: no links"
 
+# --- where the provider's routing for the apps is (gatygo_routing_sent): the first of the autorouting
+# header, a link to a file in the list, the routing header, a record in the list
+# _sent AUTOROUTING ROUTING [LINE_URL [LINE]]
+_sent() {
+    printf 'HTTP/2 200 \r\n%s%s\r\n' "${1:+autorouting: $1
+}" "${2:+Routing: $2
+}" > "$tmp/s.txt"
+    jq -n --arg url "${3:-}" --arg line "${4:-}" '{routing: {url: $url, line: $line}}' > "$tmp/s.json"
+    gatygo_routing_sent "$tmp/s.txt" "$tmp/s.json"; echo ":$?"
+}
+AU=https://conf.example/r.json?t=a/b
+assert_eq ":1" "$(_sent '' '')" "nothing sent: exit 1"
+assert_eq "url $AU
+:0" "$(_sent "app://autorouting/onadd/$AU" "$B" "://autorouting/add/https://b.example/x" "://routing/add/$B")" "the autorouting header goes first"
+assert_eq "url $AU
+:0" "$(_sent "://autorouting/add/$AU" off)" "add, no scheme; over the routing header's off"
+assert_eq "data $B
+:0" "$(_sent "://autorouting/onadd/$B" '')" "autorouting with the record itself"
+assert_eq "url https://b.example/x
+:0" "$(_sent '' "$B" "://autorouting/add/https://b.example/x" "://routing/add/$Q")" "then a link to a file in the list"
+assert_eq "data $B
+:0" "$(_sent '' "app://routing/onadd/$B" '' "://routing/add/$Q")" "then the routing header"
+assert_eq "data $B
+:0" "$(_sent '' "$B")" "bare base64 in it"
+assert_eq "data $B
+:0" "$(_sent '' "\"$B\"")" "in quotes, as v2RayTun's examples have it"
+assert_eq "url $AU
+:0" "$(_sent '' "app://routing/onadd/$AU")" "a link in it"
+assert_eq "data $Q
+:0" "$(_sent '' '' '' "://routing/add/$Q")" "then a record in the list"
+assert_eq "data $Q
+:0" "$(_sent '' '' '' "$Q")" "bare base64 there"
+for _v in off '"off"' app://routing/off ://routing/off; do assert_eq "off
+:0" "$(_sent '' "$_v" '' "://routing/add/$Q")" "$_v goes over the list"; done
+assert_eq "off
+:0" "$(_sent '' '' '' ://routing/off)" "off in the list"
+assert_eq "data $B
+:0" "$(_sent "$AU" "$B" 2>/dev/null)" "an autorouting header without its scheme is ignored, as INCY does"
+assert_eq "data ftp://x/y
+:0" "$(_sent "://autorouting/onadd/ftp://x/y" '')" "no http(s) link is no link"
+printf 'HTTP/2 200 \r\nrouting: off\r\n\r\n' > "$tmp/s.txt"
+assert_eq "off" "$(gatygo_routing_sent "$tmp/s.txt")" "no list"
+
 rm -rf "$tmp"
 report

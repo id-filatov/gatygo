@@ -41,3 +41,9 @@ def free_tag($tags; $base): first(($base, (range(2; infinite) | "\($base)-\(.)")
 # A tag of gatygo's own among the outbounds: one the subscription does not use (a provider may have
 # its own dns-out or api).
 def own_tag($cfg; $base): free_tag([($cfg.outbounds // [])[] | .tag]; $base);
+
+# Reading what comes from the network (links.jq, record.jq).
+def json: try fromjson catch null;
+# base64, the URL kind too, with line breaks or not; "" for what is none
+def b64: explode | map(if . == 45 then 43 elif . == 95 then 47 else . end | select(. > 32)) | implode | try @base64d catch "";
+def only($set): length > 0 and ((explode - ($set | explode)) | length) == 0;

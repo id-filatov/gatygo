@@ -93,8 +93,10 @@ gatygo_geo_gone() {
 }
 
 # gatygo_geo_provider_kept — exit 0 when both dats in place are the provider's: recorded as
-# downloaded from its URLs, files of their own (not links to the ones in RAM)
+# downloaded from its URLs, files of their own (not links to the ones in RAM). Those of the record it
+# sent until now (lib/routing.sh) are for that alone.
 gatygo_geo_provider_kept() {
+    ! jq -e .geo "$GATYGO_STATE/provider-routing.json" >/dev/null 2>&1 || return 1
     [ -f "$GATYGO_STATE/geo-source.env" ] && [ -z "$(gatygo_geo_mark)" ] || return 1
     for _gatygo_n in geosite.dat geoip.dat; do
         [ -s "$GATYGO_ASSETS/$_gatygo_n" ] && [ ! -L "$GATYGO_ASSETS/$_gatygo_n" ] || return 1
@@ -370,10 +372,10 @@ gatygo_geo_damaged() {
 # nothing else). They are downloaded outside any lock, tested by xray against the installed config (a
 # new release may lack a tag it names), and put in place under the update lock, only when they are
 # still the recorded ones (an update or `gatygo forget` may have come meanwhile). A config with the
-# user's own routing they do not fit is built again, without the categories they lack. exit 0 they are
-# in place, 1 they could not be downloaded, or what came is no geo file, 2 the installed dats have no
-# mark (nothing done), 3 an update runs (try again later), 4 they do not fit the config; 1, 3, 4:
-# nothing touched.
+# user's own routing or the provider's record they do not fit is built again, without the categories
+# they lack. exit 0 they are in place, 1 they could not be downloaded, or what came is no geo file, 2
+# the installed dats have no mark (nothing done), 3 an update runs (try again later), 4 they do not fit
+# the config; 1, 3, 4: nothing touched.
 gatygo_geo_restore() {
     _gatygo_rm=$(gatygo_geo_mark) _gatygo_rb=0
     [ -n "$_gatygo_rm" ] || return 2
@@ -393,7 +395,9 @@ gatygo_geo_restore() {
             fi
         done
         if ! _gatygo_out=$(XRAY_LOCATION_ASSET=$_gatygo_rs/test "$GATYGO_XRAY" run -test -c "$GATYGO_STATE/xray.json" 2>&1); then
-            if [ -s "$GATYGO_STATE/routing.json" ] || (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_routing_choice "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" quiet >/dev/null); then
+            if [ -s "$GATYGO_STATE/routing.json" ] || (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"
+                gatygo_routing_choice "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" quiet \
+                    || gatygo_routing_record "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env") >/dev/null; then
                 _gatygo_rb=1
             else
                 gatygo_log error "geo: $(_gatygo_geo_whose "$_gatygo_rm") geo files do not fit the config: $(printf '%s' "$_gatygo_out" | grep -v -e '^Xray ' -e '^A unified' | tail -n 2 | tr '\n' ' ')"

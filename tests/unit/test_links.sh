@@ -153,6 +153,29 @@ assert_exit 1 "no link gatygo can use" _links "tuic://p@e.example:443#E"
 assert_exit 1 "no links" _links "<html>https</html>"
 assert_exit 1 "an empty answer" _links ""
 
+# --- the provider's routing among the links: no server, nothing left out
+_routing() { jq -r '.routing | "\(.url)|\(.line)"' "$tmp/links.json"; }
+_rb=$(_b64 '{"DirectSites":["a.example"]}')
+_links "vless://$U@a.example:443?type=tcp#A
+app://routing/onadd/$_rb
+://routing/add/second
+://autorouting/onadd/https://conf.example/r.json
+app://autorouting/add/https://conf.example/second"
+assert_eq "A 0 0 ://autorouting/onadd/https://conf.example/r.json|app://routing/onadd/$_rb" "$(_get 'map(.remarks) | join(" ")') $(_left) $(_routing)" "the first of each kind"
+_links "$(_b64 "://routing/onadd/https://conf.example/r.json
+vless://$U@a.example:443?type=tcp#A://routing/onadd/x
+$_rb")"
+assert_eq "0 0 ://routing/onadd/https://conf.example/r.json|$_rb" "$(_left) $(_routing)" "a link in a routing line; bare base64; a server's name is no such line"
+_links "vless://$U@a.example:443?type=tcp#A
+app://routing/off
+://routing/add/$_rb"
+assert_eq "|app://routing/off" "$(_routing)" "off"
+_links "vless://$U@a.example:443?type=tcp#A
+bm90IGpzb24=
+#announce: x"
+assert_eq "0 0 |" "$(_left) $(_routing)" "none"
+assert_exit 1 "routing alone is no subscription" _links "://routing/add/$_rb"
+
 # --- a hysteria2 server has no TCP port to time
 curl() { echo "0 0.05"; }
 _links "vless://$U@192.0.2.7:443?type=tcp#A

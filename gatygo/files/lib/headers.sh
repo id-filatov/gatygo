@@ -69,6 +69,34 @@ _gatygo_routing_off() {
     esac
 }
 
+# gatygo_routing_sent RAW_HEADERS_FILE [LINKS_JSON] — the routing a provider sends for the apps, beside
+# its servers: `off`, `url <address of a record>` or `data <a record, in base64>`. The first of them,
+# as INCY has it: the autorouting header, a line with an address in the list of links (LINKS_JSON,
+# lib/links.jq), the routing header, a line with a record. An autorouting header without its scheme
+# is ignored, as INCY does. exit 1 and nothing printed: none.
+gatygo_routing_sent() {
+    _gatygo_rv=$(_gatygo_hdr autorouting "$1")
+    case $_gatygo_rv in
+        '' | *://autorouting/add/* | *://autorouting/onadd/*) ;;
+        *) gatygo_log warn "routing: the provider's autorouting header is not <scheme>://autorouting/onadd/<address>; ignored"
+           _gatygo_rv='' ;;
+    esac
+    [ -n "$_gatygo_rv" ] || [ -z "${2:-}" ] || _gatygo_rv=$(jq -r .routing.url "$2")
+    [ -n "$_gatygo_rv" ] || _gatygo_rv=$(_gatygo_hdr routing "$1")
+    [ -n "$_gatygo_rv" ] || [ -z "${2:-}" ] || _gatygo_rv=$(jq -r .routing.line "$2")
+    [ -n "$_gatygo_rv" ] || return 1
+    # v2RayTun's documentation has the value in quotes
+    _gatygo_rv=${_gatygo_rv#\"} _gatygo_rv=${_gatygo_rv%\"}
+    case $_gatygo_rv in
+        off | *://routing/off) echo off; return ;;
+        *://autorouting/add/*) _gatygo_rv=${_gatygo_rv#*://autorouting/add/} ;;
+        *://autorouting/onadd/*) _gatygo_rv=${_gatygo_rv#*://autorouting/onadd/} ;;
+        *://routing/add/*) _gatygo_rv=${_gatygo_rv#*://routing/add/} ;;
+        *://routing/onadd/*) _gatygo_rv=${_gatygo_rv#*://routing/onadd/} ;;
+    esac
+    if gatygo_http_url "$_gatygo_rv" >/dev/null; then printf 'url %s\n' "$_gatygo_rv"; else printf 'data %s\n' "$_gatygo_rv"; fi
+}
+
 # _gatygo_flag NAME FILE — 1 if header NAME is literally "true", else 0
 _gatygo_flag() {
     if [ "$(_gatygo_hdr "$1" "$2")" = true ]; then echo 1; else echo 0; fi

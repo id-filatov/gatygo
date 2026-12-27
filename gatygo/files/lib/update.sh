@@ -155,9 +155,9 @@ _gatygo_swap_undo() {
     rm -f "$GATYGO_STATE/geo-source.env.tmp"
 }
 
-# gatygo_apply_profile SUB_JSON STAGE [HEADERS_ENV [fallback]] — select the UCI profile, put the user's own
-# routing in when the provider gives none (lib/routing.sh), transform, test with the dats that would
-# be installed, swap. HEADERS_ENV: the headers SUB_JSON came with (an update: the choice of the
+# gatygo_apply_profile SUB_JSON STAGE [HEADERS_ENV [fallback]] — select the UCI profile, put the provider's
+# routing record in, or the user's own routing when the provider gives none (lib/routing.sh), transform,
+# test with the dats that would be installed, swap. HEADERS_ENV: the headers SUB_JSON came with (an update: the choice of the
 # settings, or a failure); by default the cached ones, and the choice the files at hand allow
 # (gatygo_routing_in_force), as with `fallback`.
 # Prints the profile used. exit 0, 3 = fallback profile used, 1 = failed, 4 = nothing is built until the
@@ -177,8 +177,26 @@ gatygo_apply_profile() {
     _gatygo_ur=$(gatygo_rules_json)
     mkdir -p "$_gatygo_t/assets"
     gatygo_stage_assets "$2" "$_gatygo_t/assets"
-    _gatygo_uf=0
-    if [ -n "${3:-}" ] && [ -z "${4:-}" ]; then
+    _gatygo_uf=0 _gatygo_ch=''
+    if _gatygo_rec=$(gatygo_routing_record "$1" "${3:-$GATYGO_STATE/headers.env}"); then
+        gatygo_routing_record_known "$_gatygo_rec" "$_gatygo_t/assets" "$_gatygo_t/record"
+        case $? in
+            0)
+                if ! gatygo_routing_provider "$_gatygo_t/selected.json" "$_gatygo_t/selected.json" "$_gatygo_t/record" "$(gatygo_direct_dns)" "$_gatygo_ur"; then
+                    rm -rf "$_gatygo_t"; return 1
+                fi ;;
+            1) gatygo_log warn "routing: the geo files have none of the categories of the provider's routing; it is not used" ;;
+            2)
+                # away until they are downloaded again (RAM after a reboot), or never here yet
+                if gatygo_geo_gone; then
+                    rm -rf "$_gatygo_t"
+                    [ -z "${3:-}" ] || return 1
+                    mkdir -p "$GATYGO_RUN" && : > "$GATYGO_RUN/apply-wanted"
+                    return 4
+                fi
+                gatygo_log warn "routing: the geo files of the provider's routing are not here yet; it is not used" ;;
+        esac
+    elif [ -n "${3:-}" ] && [ -z "${4:-}" ]; then
         _gatygo_ch=$(gatygo_routing_choice "$1" "$3")
     else
         _gatygo_ch=$(gatygo_routing_in_force "$1" "${3:-$GATYGO_STATE/headers.env}" "$2")
@@ -284,14 +302,14 @@ _gatygo_links_keep() {
         return 1
     fi
     [ -z "$_gatygo_lkind" ] || [ "$_gatygo_lk" = many ] || return 1
-    rm -rf "$1/links"; mv "$1/try" "$1/links"; cp "$1/headers.env" "$1/links/"
+    rm -rf "$1/links"; mv "$1/try" "$1/links"; cp "$1/headers.env" "$1/hdr" "$1/links/"
     _gatygo_lkind=$_gatygo_lk _gatygo_lgot=$_gatygo_k _gatygo_lused=$_gatygo_addr _gatygo_lat="$_gatygo_kind $_gatygo_addr"
 }
 
 # _gatygo_links_take DIR — the list kept in DIR/links is the subscription
 _gatygo_links_take() {
-    mv "$1/links/body" "$1/links/headers.env" "$1/"
-    _gatygo_links_note "$1/links/links.json" "$1/headers.env"
+    mv "$1/links/body" "$1/links/headers.env" "$1/links/hdr" "$1/links/links.json" "$1/"
+    _gatygo_links_note "$1/links.json" "$1/headers.env"
     _gatygo_links=1 _gatygo_got=$_gatygo_lgot _gatygo_used=$_gatygo_lused _gatygo_at=$_gatygo_lat
     [ "${_gatygo_at%% *}" = link ] || gatygo_log info "subscription downloaded from the ${_gatygo_at%% *} address"
 }
@@ -415,6 +433,63 @@ _gatygo_headers_keep() {
     _gatygo_install "$1" "$GATYGO_STATE/headers.env" 600
 }
 
+# _gatygo_update_geo — the geo step of an update, for the answer in $_gatygo_w (at most daily while the
+# subscription and the URLs are unchanged): the files of the author the user chose, when the provider
+# gives no routing (lib/routing.sh), else those of its record beside the servers, else the subscription's
+# files, or the default ones when it names geo rules but gives no files (lib/geo.sh). Default
+# files the config failed the test with are not downloaded again for this subscription for a day,
+# unless they are the user's choice. Sets _gatygo_own (the user's choice) or _gatygo_rec (the file of the
+# provider's record) when that is in force, _gatygo_urls, _gatygo_mark (whose files they are),
+# _gatygo_had (whose the installed ones are) and _gatygo_geo_ok, _gatygo_geo_fail, _gatygo_geo_dl.
+_gatygo_update_geo() {
+    _gatygo_geo_ok=0 _gatygo_geo_fail=0 _gatygo_geo_dl=0 _gatygo_mark='' _gatygo_had=$(gatygo_geo_mark)
+    _gatygo_body_sha=$(cat "$_gatygo_w/body" "$_gatygo_w/provider-routing.json" 2>/dev/null | sha256sum | cut -d' ' -f1)
+    _gatygo_urls='' _gatygo_rec=''
+    if _gatygo_own=$(gatygo_routing_choice "$_gatygo_w/body" "$_gatygo_w/headers.env" quiet); then
+        _gatygo_mark=$(gatygo_routing_mark "$_gatygo_own")
+        _gatygo_urls=$(gatygo_geo_author_urls "$_gatygo_mark")
+    elif _gatygo_rec=$(gatygo_routing_record "$_gatygo_w/body" "$_gatygo_w/headers.env"); then
+        if _gatygo_urls=$(gatygo_routing_record_geo "$_gatygo_rec") && gatygo_geo_is_default "${_gatygo_urls% *}"; then _gatygo_mark=default; fi
+    # Links name no geo data.
+    elif [ "$_gatygo_links" = 0 ] && _gatygo_urls=$(gatygo_geo_urls "$_gatygo_w/headers.env" "$_gatygo_w/body") \
+        && gatygo_geo_is_default "${_gatygo_urls% *}"; then
+        _gatygo_mark=default
+    fi
+    # the same URLs, but the user's files now or until now: their place on the router may be another
+    _gatygo_geo_moved=0
+    [ "$_gatygo_mark" = "$_gatygo_had" ] || [ "$_gatygo_mark$_gatygo_had" = default ] || _gatygo_geo_moved=1
+    if [ -n "$_gatygo_urls" ] \
+        && { [ "$_gatygo_sub_changed" = 1 ] || [ "$_gatygo_geo_moved" = 1 ] || gatygo_geo_due \
+            || ! gatygo_geo_source_matches "${_gatygo_urls% *}" "${_gatygo_urls#* }"; }; then
+        [ -z "$_gatygo_mark" ] || echo "$_gatygo_mark" > "$_gatygo_w/geo/.mark"
+        if [ -n "$_gatygo_mark" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_restoring; then
+            # the download after a reboot runs: not a second 28 MB at the same time
+            _gatygo_geo_fail=3
+        elif [ -z "$_gatygo_own" ] && [ "$_gatygo_mark" = default ] && gatygo_geo_failed_recently "$_gatygo_body_sha" "${_gatygo_urls% *}"; then
+            _gatygo_geo_fail=2
+        else
+            gatygo_geo_fetch "${_gatygo_urls% *}" "${_gatygo_urls#* }" "$_gatygo_w/geo"
+            _gatygo_gf=$?
+            # damaged ones of the author in use, or for the provider's record: as if they did not come, the
+            # ones there are good
+            if [ "$_gatygo_gf" = 0 ] && { [ -n "$_gatygo_rec" ] || { [ -n "$_gatygo_own" ] && [ "$_gatygo_mark" = "$_gatygo_had" ]; }; } \
+                && gatygo_geo_damaged "$_gatygo_w/geo"; then
+                rm -f "$_gatygo_w/geo"/*.dat "$_gatygo_w/geo/.urls"
+                _gatygo_gf=1
+            fi
+            case $_gatygo_gf in
+                1) _gatygo_geo_fail=1; gatygo_log warn "geo download failed; keeping the current geo files" ;;
+                0) _gatygo_geo_ok=1 _gatygo_geo_dl=1
+                   if [ -n "$_gatygo_own" ]; then gatygo_log info "geo: $(_gatygo_geo_whose "$_gatygo_mark") geo files downloaded"
+                   elif [ "$_gatygo_mark" = default ]; then
+                       gatygo_log info "geo: the subscription names geo rules but gives no geo files; using Loyalsoldier's"
+                   fi ;;
+                *) _gatygo_geo_ok=1 ;;
+            esac
+        fi
+    fi
+}
+
 # gatygo_update — exit 0 on ok/warning, 1 on error (the current config is never touched then)
 gatygo_update() {
     rm -f "$GATYGO_RUN/direct-names"
@@ -506,56 +581,31 @@ _gatygo_update() {
     _gatygo_sub_changed=1
     [ -f "$GATYGO_STATE/subscription.json" ] \
         && [ "$(sha256sum < "$_gatygo_w/body")" = "$(sha256sum < "$GATYGO_STATE/subscription.json")" ] && _gatygo_sub_changed=0
-    # 3. geo (at most daily while the subscription and the URLs are unchanged): the files of the author
-    # the user chose, when the provider gives no routing (lib/routing.sh), else the subscription's
-    # files, or the default ones when it names geo rules but gives no files (lib/geo.sh). Default
-    # files the config failed the test with are not downloaded again for this subscription for a day,
-    # unless they are the user's choice.
-    _gatygo_geo_ok=0 _gatygo_geo_fail=0 _gatygo_geo_dl=0 _gatygo_mark='' _gatygo_had=$(gatygo_geo_mark)
-    _gatygo_body_sha=$(sha256sum < "$_gatygo_w/body" | cut -d' ' -f1)
-    _gatygo_urls=''
-    if _gatygo_own=$(gatygo_routing_choice "$_gatygo_w/body" "$_gatygo_w/headers.env" quiet); then
-        _gatygo_mark=$(gatygo_routing_mark "$_gatygo_own")
-        _gatygo_urls=$(gatygo_geo_author_urls "$_gatygo_mark")
-    # Links name no geo data.
-    elif [ "$_gatygo_links" = 0 ] && _gatygo_urls=$(gatygo_geo_urls "$_gatygo_w/headers.env" "$_gatygo_w/body") \
-        && gatygo_geo_is_default "${_gatygo_urls% *}"; then
-        _gatygo_mark=default
-    fi
-    # the same URLs, but the user's files now or until now: their place on the router may be another
-    _gatygo_geo_moved=0
-    [ "$_gatygo_mark" = "$_gatygo_had" ] || [ "$_gatygo_mark$_gatygo_had" = default ] || _gatygo_geo_moved=1
-    if [ -n "$_gatygo_urls" ] \
-        && { [ "$_gatygo_sub_changed" = 1 ] || [ "$_gatygo_geo_moved" = 1 ] || gatygo_geo_due \
-            || ! gatygo_geo_source_matches "${_gatygo_urls% *}" "${_gatygo_urls#* }"; }; then
-        [ -z "$_gatygo_mark" ] || echo "$_gatygo_mark" > "$_gatygo_w/geo/.mark"
-        if [ -n "$_gatygo_mark" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_restoring; then
-            # the download after a reboot runs: not a second 28 MB at the same time
-            _gatygo_geo_fail=3
-        elif [ -z "$_gatygo_own" ] && [ "$_gatygo_mark" = default ] && gatygo_geo_failed_recently "$_gatygo_body_sha" "${_gatygo_urls% *}"; then
-            _gatygo_geo_fail=2
-        else
-            gatygo_geo_fetch "${_gatygo_urls% *}" "${_gatygo_urls#* }" "$_gatygo_w/geo"
-            _gatygo_gf=$?
-            # damaged ones of the author in use: as if they did not come, the ones there are good
-            if [ "$_gatygo_gf" = 0 ] && [ -n "$_gatygo_own" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_damaged "$_gatygo_w/geo"; then
-                rm -f "$_gatygo_w/geo"/*.dat "$_gatygo_w/geo/.urls"
-                _gatygo_gf=1
-            fi
-            case $_gatygo_gf in
-                1) _gatygo_geo_fail=1; gatygo_log warn "geo download failed; keeping the current geo files" ;;
-                0) _gatygo_geo_ok=1 _gatygo_geo_dl=1
-                   if [ -n "$_gatygo_own" ]; then gatygo_log info "geo: $(_gatygo_geo_whose "$_gatygo_mark") geo files downloaded"
-                   elif [ "$_gatygo_mark" = default ]; then
-                       gatygo_log info "geo: the subscription names geo rules but gives no geo files; using Loyalsoldier's"
-                   fi ;;
-                *) _gatygo_geo_ok=1 ;;
-            esac
-        fi
+    # 3. the provider's routing beside its servers, and geo. A record without a category its geo files have
+    # is none: the user's choice is in force then, with files of its own.
+    gatygo_routing_receive "$_gatygo_w" "$_gatygo_links"
+    _gatygo_update_geo
+    _gatygo_wait=''
+    if [ -n "$_gatygo_rec" ]; then
+        mkdir "$_gatygo_w/assets"
+        gatygo_stage_assets "$_gatygo_w/geo" "$_gatygo_w/assets"
+        gatygo_routing_record_known "$_gatygo_rec" "$_gatygo_w/assets" "$_gatygo_w/known" quiet
+        _gatygo_rk=$?
+        # its own files did not come: what those that are here lack says nothing about it
+        [ "$_gatygo_rk" != 1 ] || [ "$_gatygo_geo_fail" = 0 ] || _gatygo_rk=2
+        case $_gatygo_rk in
+            1)
+                gatygo_log warn "routing: the geo files have none of the categories of the provider's routing; it is not used"
+                jq -c '.state = "unreadable"' "$_gatygo_rec" > "$_gatygo_w/known" && mv "$_gatygo_w/known" "$_gatygo_rec"
+                rm -rf "$_gatygo_w/geo"; mkdir "$_gatygo_w/geo"
+                _gatygo_update_geo ;;
+            2) _gatygo_wait="the geo files of the provider's routing could not be downloaded" ;;
+        esac
+        rm -rf "$_gatygo_w/assets"
     fi
     # 4–7. select, transform, test, swap
     _gatygo_prof=$(gatygo_apply_profile "$_gatygo_w/body" "$_gatygo_w/geo" "$_gatygo_w/headers.env")
-    _gatygo_apply=$? _gatygo_late=''
+    _gatygo_apply=$? _gatygo_late=$_gatygo_wait
     if [ "$_gatygo_apply" -eq 1 ] && [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" != failed ]; then
         _gatygo_why=''
         if [ "$_gatygo_geo_fail" = 1 ]; then
@@ -601,6 +651,10 @@ _gatygo_update() {
     [ -n "$_gatygo_urls" ] || [ -z "$_gatygo_had" ] || gatygo_geo_drop
     _gatygo_install "$_gatygo_w/body" "$GATYGO_STATE/subscription.json" 600
     _gatygo_headers_keep "$_gatygo_w/headers.env"
+    if [ ! -f "$_gatygo_w/provider-routing.json" ]; then rm -f "$GATYGO_STATE/provider-routing.json"
+    elif [ "$(cat "$_gatygo_w/provider-routing.json")" != "$(cat "$GATYGO_STATE/provider-routing.json" 2>/dev/null)" ]; then
+        _gatygo_install "$_gatygo_w/provider-routing.json" "$GATYGO_STATE/provider-routing.json" 600
+    fi
     rm -rf "$_gatygo_w"
     # the spares for next time, and a move of the subscription to a new address
     gatygo_fetched_note "$GATYGO_SUB_URL" "$(gatygo_hwid_send)"

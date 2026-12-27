@@ -1,16 +1,17 @@
 # Turn share links (one key, or the list a subscription may be: plain text or base64) into the
 # Xray JSON list the rest of gatygo works with: one profile for every link.
-#   jq -Rs -L LIB -f links.jq FILE  ->  {profiles, messages, skipped, insecure}
+#   jq -Rs -L LIB -f links.jq FILE  ->  {profiles, messages, skipped, insecure, routing}
 # messages: the names of the links that point at no server, which is how a provider writes to the
 # user in such a list; when there is nothing but them, they are the profiles. skipped: how many links
 # gatygo cannot use; insecure: how many of these want a certificate nobody checks, which xray no
-# longer does. No regex here: OpenWrt's jq has none.
+# longer does. routing: the first line with a routing record for the apps, and the first with the
+# address of one, "" for none (gatygo_routing_sent reads them). No regex here: OpenWrt's jq has none.
 #
 # vless, vmess, trojan: github.com/XTLS/Xray-core/discussions/716; vmess in base64: v2rayN; ss:
 # shadowsocks.org, SIP002, and the older form, all of it in base64; hysteria2: v2.hysteria.network,
 # URI Scheme.
 
-# local_ranges, own_dns_servers
+# local_ranges, own_dns_servers, json, b64, only
 include "profile";
 
 # %XX decoded; a text that is no escaped one stays as it is. @urid breaks what is not ASCII, and names
@@ -19,10 +20,6 @@ def unescape: . as $raw
   | if contains("%") then (explode | map([.] | implode as $c | if .[0] > 127 then $c | @uri else $c end) | join("")) as $e
       | try ($e | @urid) catch $raw
     else . end;
-def json: try fromjson catch null;
-# base64, the URL kind too, with line breaks or not; "" for what is none
-def b64: explode | map(if . == 45 then 43 elif . == 95 then 47 else . end | select(. > 32)) | implode | try @base64d catch "";
-def only($set): length > 0 and ((explode - ($set | explode)) | length) == 0;
 def filled: . != null and . != "";
 # an object without its empty values
 def compact: with_entries(select(.value | filled));
@@ -162,8 +159,16 @@ def own_names:
     | (first($p.remarks, (range(2; infinite) | "\($p.remarks) (\(.))") | select($seen[.] | not))) as $n
     | .seen[$n] = true | .out += [$p + {remarks: $n}]) | .out;
 
+# <any scheme>://routing/... or ://autorouting/..., the part after the scheme
+def routing_line: split("://") | .[1:] | join("://") | select(startswith("routing/") or startswith("autorouting/"));
+def routing_payload: ltrimstr("auto") | ltrimstr("routing/") | if startswith("add/") then .[4:] elif startswith("onadd/") then .[6:] else empty end;
+
 (if contains("://") then . else b64 end)
-| [split("\n")[] | rtrimstr("\r") | ltrimstr(" ") | select(contains("://"))]
+| [split("\n")[] | rtrimstr("\r") | ltrimstr(" ")]
+| (map(select(any(routing_line | routing_payload; startswith("http://") or startswith("https://")))) | first // "") as $url
+| (map(select(. != "" and (if contains("://") then any(routing_line; . == "routing/off" or any(routing_payload; startswith("http://") or startswith("https://") | not))
+    else (b64 | json | type) == "object" end))) | first // "") as $line
+| map(select(contains("://") and (any(routing_line; true) | not)))
 | map([link // empty | if .name == "" then .name = "\(.host):\(.port)" else . end] as $l
     | if $l == [] then {skip: 1}
       elif ($l[0].scheme | IN("vless", "vmess", "trojan", "ss", "hysteria2", "hy2") | not) then {skip: 1}
@@ -176,4 +181,5 @@ def own_names:
 | map(.profile // empty) as $servers | map(.message // empty) as $told
 | {profiles: ((if $servers == [] then $told else $servers end) | own_names),
    messages: (if $servers == [] then [] else $told | map(.remarks) end),
+   routing: {$url, $line},
    skipped: (map(.skip // 0) | add // 0), insecure: (map(.insecure // 0) | add // 0)}

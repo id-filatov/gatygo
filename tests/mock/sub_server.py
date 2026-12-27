@@ -38,6 +38,8 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
                     a message to "v2rayNG/..."
   GET /sub-linksjson  the same list, the Xray JSON subscription only to "Streisand/..."
   GET /sub-linksmsg  a base64 list that is a message, to everyone
+  GET /sub-file     the file sub.body of GEO_DIR as it is, to every name, with the headers in sub.headers
+                    there ("Name: value" lines), 400 to /json
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
@@ -245,6 +247,12 @@ class H(BaseHTTPRequestHandler):
             names = {k.lower() for k, _ in extra}
             hdrs = [h for h in hdrs if h[0].lower() not in names] + extra + always
             self._send(200, BODY_NOGEO if path == "/sub-nogeo" else BODY, hdrs)
+        elif path == "/sub-file":
+            if json_path:
+                self._send(400)
+                return
+            hdrs = [l.split(": ", 1) for l in open(os.path.join(GEO_DIR, "sub.headers")).read().splitlines()]
+            self._send(200, open(os.path.join(GEO_DIR, "sub.body"), "rb").read(), hdrs)
         elif path == "/sub-broken":
             self._send(500, b"boom", [("Content-Type", "text/plain")])
         elif path == "/redirect":

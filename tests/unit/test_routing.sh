@@ -331,5 +331,216 @@ for _to in direct block; do
     done
 done
 
+# --- the provider's routing beside its servers, a record for the apps (lib/record.jq): read into one form
+_b64() { base64 | tr -d '\n'; }
+# _read RECORD [FILTER] — FILTER of what is read from it, in base64 as it comes
+_read() { printf '%s' "$1" | _b64 > "$tmp/in.rec"; gatygo_routing_read "$tmp/in.rec" > "$tmp/out.rec" 2>/dev/null; jq -c "${2:-.}" "$tmp/out.rec"; }
+FLAT='{"Name":"Example","GlobalProxy":"true","UseChunkFiles":"true","RemoteDns":"8.8.8.8","DomesticDns":"77.88.8.8","RemoteDNSType":"DoH","RemoteDNSDomain":"https://cloudflare-dns.com/dns-query","RemoteDNSIP":"1.1.1.1",
+  "DomesticDNSType":"DoU","DomesticDNSDomain":"","DomesticDNSIP":"9.9.9.9","Geoipurl":"https://geo.example.com/geoip.dat","Geositeurl":"https://geo.example.com/geosite.dat","LastUpdated":"1798366234",
+  "DnsHosts":{"cloudflare-dns.com":"1.1.1.1","Pin.example":["192.0.2.1","2001:db8::1"]},"RouteOrder":"block-proxy-direct",
+  "DirectSites":["geosite:private","geosite:CATEGORY-RU","domain:home.example"],"DirectIp":["geoip:private","geoip:direct","10.0.0.0/8","255.255.255.255","198.51.100.0/24"],
+  "ProxySites":["geosite:youtube","tube.example"],"ProxyIp":[],"BlockSites":["geosite:win-spy"],"BlockIp":["203.0.113.9"],"DomainStrategy":"IPIfNonMatch","FakeDNS":"false"}'
+assert_eq '{"state":"rules","geo":"https://geo.example.com/geosite.dat https://geo.example.com/geoip.dat","rest":"proxy","strategy":"IPIfNonMatch","rules":[{"to":"block","domain":["geosite:win-spy"]},{"to":"block","ip":["203.0.113.9"]},{"to":"proxy","domain":["geosite:youtube","tube.example"]},{"to":"direct","domain":["geosite:category-ru","domain:home.example"]},{"to":"direct","ip":["geoip:direct","198.51.100.0/24"]}],"dns":{"remote":"https://cloudflare-dns.com/dns-query","domestic":{"address":"9.9.9.9"},"hosts":{"cloudflare-dns.com":["1.1.1.1"],"pin.example":["192.0.2.1","2001:db8::1"]}},"notes":[]}' \
+    "$(_read "$FLAT")" "a flat record (Happ, INCY): the order block, proxy, direct; the home network's own ranges are no rules"
+ONE='"DirectSites":["a.example"],"BlockSites":["b.example"],"ProxySites":["c.example"]'
+_order() { _read "{$ONE,$1}" '[.rules[].to] | join(" ")'; }
+assert_eq '"direct proxy block"' "$(_order '"RouteOrder":"direct-proxy-block"')" "RouteOrder"
+assert_eq '"proxy block direct"' "$(_order '"RouteOrder":["Proxy","Block","Direct"]')" "RouteOrder as a list"
+for _v in '"block-proxy"' '"a-b-c"' '"block-block-direct"' 7 '{}'; do
+    assert_eq '"block proxy direct"' "$(_order "\"RouteOrder\":$_v")" "RouteOrder $_v: block, proxy, direct"
+done
+assert_eq '"proxy" "direct" "direct" "proxy"' "$(for _v in '"true"' '"false"' false 3; do _read "{$ONE,\"GlobalProxy\":$_v}" .rest; done | tr '\n' ' ' | sed 's/ $//')" "GlobalProxy: a string or not"
+assert_eq '"AsIs" "IPOnDemand" "IPIfNonMatch" "IPIfNonMatch"' "$(for _v in '"asis"' '"IPOnDemand"' '"x"' '[]'; do _read "{$ONE,\"DomainStrategy\":$_v}" .strategy; done | tr '\n' ' ' | sed 's/ $//')" "DomainStrategy, Happ's default for what is none"
+assert_eq '["domain:a.example"]' "$(_read '{"directsites":["domain:a.example"]}' '.rules[0].domain')" "the names of the fields in any case"
+
+# v2RayTun's: xray's rules; the sample of its documentation
+printf '%s' eyJkb21haW5TdHJhdGVneSI6IkFzSXMiLCJpZCI6IjFFQUE4OEJCLUI1RjUtNEY2OS04MkQwLTlGRjQ0OTkwODc5NCIsImJhbGFuY2VycyI6W10sImRvbWFpbk1hdGNoZXIiOiJoeWJyaWQiLCJydWxlcyI6W3siZG9tYWluIjpbInJlZ2V4cDouKlxcXFwucnUkIiwiZ2Vvc2l0ZTpjYXRlZ29yeS1ydSJdLCJpZCI6IjlDQTYyQzY5LTNEN0EtNEZFNS05RTE5LTIxODlFMkU0ODUzRSIsIm91dGJvdW5kVGFnIjoiZGlyZWN0IiwidHlwZSI6ImZpZWxkIiwiX19uYW1lX18iOiJEaXJlY3QgUnVzc2lhIiwiaXAiOlsiZ2VvaXA6cnUiXX1dLCJuYW1lIjoiRXhhbXBsZSJ9 > "$tmp/v2.rec"
+gatygo_routing_read "$tmp/v2.rec" > "$tmp/v2.json"
+assert_eq '{"state":"rules","geo":null,"rest":"proxy","strategy":"AsIs","rules":[{"to":"direct","domain":["regexp:.*\\\\.ru$","geosite:category-ru"]},{"to":"direct","ip":["geoip:ru"]}],"dns":{"remote":null,"domestic":null,"hosts":{}},"notes":[]}' \
+    "$(cat "$tmp/v2.json")" "an xray-style record: the names and the addresses of a rule are two rules"
+assert_eq '[{"to":"block","port":"25,1000-2000"},{"to":"proxy","domain":["domain:a.example"],"port":"443","network":"tcp"},{"to":"direct","protocol":["bittorrent"]}]' \
+    "$(_read '{"rules":[{"type":"field","port":"25,1000-2000","outboundTag":"block"},{"outboundTag":"proxy","domain":["domain:a.example"],"port":443,"network":"tcp","ip":[]},{"outboundTag":"direct","protocol":["bittorrent"],"ruleTag":"x"}]}' .rules)" "conditions, in the order they come"
+for _v in proxy direct block; do
+    assert_eq "[\"$_v\",1]" "$(_read '{"rules":[{"outboundTag":"direct","domain":["a.example"]},{"network":"udp,tcp","outboundTag":"'$_v'"}]}' '[.rest, (.rules | length)]')" "its last rule for all is the rest: $_v"
+done
+assert_eq '["direct",1]' "$(_read '{"rules":[{"outboundTag":"proxy","domain":["a.example"]},{"port":"0-65535","outboundTag":"direct"}]}' '[.rest, (.rules | length)]')" "all the ports, too"
+assert_eq '[["domain:ok.example"],true]' "$(_read '{"rules":[{"outboundTag":"proxy","domain":["domain:ok.example"]},{"outboundTag":"elsewhere","domain":["b.example"]},{"outboundTag":"direct","domain":["c.example"],"source":["192.168.1.5"]},{"outboundTag":"direct","domain":["bad name"],"port":"53"},{"outboundTag":"direct","ip":["1.1.1.1"],"port":"99999"},{"outboundTag":"direct","ip":["1.1.1.1"],"network":"icmp"},{"balancerTag":"b","domain":["d.example"]},"x",null,{"enabled":false,"outboundTag":"direct","domain":["e.example"]}]}' \
+    '[.rules[].domain, any(.notes[]; startswith("8 "))]')" "a rule with a condition that cannot be used is left out whole, not made wider"
+
+# malformed entries: left out one by one
+assert_eq '[["domain:ok.example","full:ok.example","keyword:ok","regexp:^ok\\.example$","geosite:ok@ads"],["192.0.2.0/24","2001:db8::/32","geoip:!ok","198.51.100.7"]]' \
+    "$(_read '{"ProxySites":["domain:ok.example","full:OK.example","keyword:ok","regexp:^ok\\.example$","geosite:ok@ads","a b","x\"y","x\ny","","geosite:","geosite:a b","ext:f:t","http://x/y","*.example",7,null,["z"],{"a":1}],
+      "ProxyIp":["192.0.2.0/24","2001:DB8::/32","geoip:!ok","198.51.100.7","1.2.3","1.2.3.256","1.2.3.4/33","01.2.3.4","1:2:3","::1::2","2001:db8::/129","geoip:","geoip:a b","x",5]}' '[.rules[] | .domain // .ip]')" "malformed entries"
+assert_eq '["24 malformed entries of it are left out"]' "$(jq -c '.notes[:1]' "$tmp/out.rec")" "they are counted"
+assert_eq '["ok.example","regexp:ok$"]' "$(_read '{"DirectSites":["ok.example","regexp:(bad","regexp:ok$","regexp:(?!x)y"]}' '.rules[0].domain')" "expressions xray cannot read"
+assert_eq '["2 expressions of it that xray cannot read are left out"]' "$(jq -c '.notes[-1:]' "$tmp/out.rec")" "they are counted too"
+assert_eq '["unreadable",[]]' "$(_read '{"DirectSites":["regexp:(bad"]}' '[.state, .rules]')" "nothing but one of these"
+
+# none, off to the apps' own settings: no rules in it
+for _v in '{"Name":"x","Geositeurl":"https://geo.example.com/geosite.dat","Geoipurl":"https://geo.example.com/geoip.dat","DirectSites":[],"DirectIp":[]}' \
+    '{"GlobalProxy":"false"}' '{"DirectSites":["geosite:private"],"DirectIp":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","169.254.0.0/16","224.0.0.0/4","255.255.255.255","fe80::/10","100.64.0.0/10","geoip:private"]}' \
+    '{"rules":[]}' '{"rules":[{"network":"tcp,udp","outboundTag":"proxy"}]}'; do
+    assert_eq '"none"' "$(_read "$_v" .state)" "no rules: $(printf '%.40s' "$_v")"
+done
+# unreadable
+for _v in '' 'not json' '[]' '"x"' 7 null '{}' '{"error":"not found"}' '{"rules":{"a":1}}' '{"rules":[{"outboundTag":"nowhere"}]}' '{"DirectSites":"a b"}' '{"DirectSites":{"a":1},"ProxyIp":7}' '<html></html>'; do
+    assert_eq '"unreadable"' "$(_read "$_v" .state)" "unreadable: $_v"
+done
+_raw() { printf '%s' "$1" > "$tmp/in.rec"; gatygo_routing_read "$tmp/in.rec" 2>/dev/null | jq -r .state; }
+assert_eq "unreadable unreadable unreadable" "$(_raw 'not-base64!') $(_raw '') $(_raw "ftp://x/y")" "no base64"
+_f=$(printf '{"DirectSites":["a.example?>~"],"ProxySites":["a.example"]}' | _b64)
+assert_eq "rules rules rules rules rules" "$(_raw "{$ONE}") $(_raw "app://routing/onadd/$_f") $(_raw "$(printf '%s' "$_f" | tr '+/' '-_' | tr -d =)") $(_raw "$(printf '%s' "$_f" | fold -w 20)
+") $(_raw " \"$_f\" ")" "JSON itself, a link in a file, the URL alphabet, lines, quotes"
+# a huge one
+python3 -c 'import json; print(json.dumps({"DirectSites": ["domain:n%06d.example" % i for i in range(20000)]}))' > "$tmp/huge"
+assert_eq "unreadable" "$(_b64 < "$tmp/huge" > "$tmp/in.rec"; gatygo_routing_read "$tmp/in.rec" 2>/dev/null | jq -r '.state + (.notes[] | select(contains("too large")) | "")')" "more than 256 KB"
+python3 -c 'print("[" * 100000)' > "$tmp/huge"
+assert_eq "unreadable" "$(_b64 < "$tmp/huge" > "$tmp/in.rec"; gatygo_routing_read "$tmp/in.rec" 2>/dev/null | jq -r .state)" "nested without an end"
+
+# the geo files' addresses
+_geo() { _read "{\"DirectSites\":[\"geosite:a\"],\"Geositeurl\":$1,\"Geoipurl\":$2}" .geo; }
+assert_eq 'null' "$(_geo '"https://geo.example.com/a.dat"' '""')" "one address of the two is none"
+for _v in '"ftp://x/a.dat"' '"https://x/a b"' '"https://x/a\nb"' '"file:///etc/passwd"' 7 '"-o/etc/passwd"'; do assert_eq null "$(_geo '"https://geo.example.com/a.dat"' "$_v")" "no address: $_v"; done
+
+# its DNS
+_dns() { _read "{$ONE,$1}" "${2:-.dns | [.remote, .domestic]}"; }
+assert_eq '["https://8.8.8.8/dns-query",{"address":"https://77.88.8.8/dns-query"}]' \
+    "$(_dns '"RemoteDNSType":"DoH","RemoteDNSDomain":"https://8.8.8.8/dns-query","DomesticDNSType":"doh","DomesticDNSDomain":"https://77.88.8.8/dns-query","DomesticDNSIP":"77.88.8.8"')" "DoH by address"
+assert_eq '["https://dns.google/dns-query",{"address":"https://dns.example:8443/q?a=b","pin":"9.9.9.9:8443"}]' \
+    "$(_dns '"RemoteDNSType":"DoH","RemoteDNSDomain":"dns.google/dns-query","DomesticDNSType":"DoH","DomesticDNSDomain":"https://dns.example:8443/q?a=b","DomesticDNSIP":"9.9.9.9"')" "DoH by name: the direct one is asked at its address"
+assert_eq '["1.1.1.1",{"address":"9.9.9.9"}]' "$(_dns '"RemoteDns":"1.1.1.1","DomesticDNSType":"DoU","DomesticDNSDomain":"https://x.example/q","DomesticDns":"9.9.9.9"')" "the older fields; DoU"
+assert_eq '[null,null]' "$(_dns '"RemoteDNSType":"","RemoteDns":""')" "none"
+assert_eq '["its remote DNS is missing or cannot be used: gatygo'"'"'s own is asked","its domestic DNS is missing or cannot be used: gatygo'"'"'s own is asked"]' "$(jq -c .notes "$tmp/out.rec")" "the log says so"
+# a resolver that would ask gatygo itself, or anything that is none
+for _v in 127.0.0.1 192.168.1.1 10.0.0.53 0.0.0.0 169.254.1.1 224.0.0.1 localhost fakedns 1.1.1 '1.1.1.1\"' '::1'; do
+    assert_eq '[null,null]' "$(_dns "\"RemoteDNSType\":\"DoU\",\"RemoteDNSIP\":\"$_v\",\"DomesticDNSIP\":\"$_v\"")" "no DNS server: $_v"
+    assert_eq '[null,null]' "$(_dns "\"RemoteDNSType\":\"DoH\",\"RemoteDNSDomain\":\"https://$_v/q\",\"RemoteDNSIP\":\"1.1.1.1\",\"DomesticDNSDomain\":\"https://$_v/q\"")" "no DoH server: $_v"
+done
+for _v in 'http://dns.example/q' 'https+local://1.1.1.1/q' 'quic+local://1.1.1.1' 'https://dns.example/a b' 'https://u:p@dns.example/q' 'https://' 'https://dns.example:0/q' 'https://dns.example:99999/q'; do
+    assert_eq '[null,null]' "$(_dns "\"RemoteDNSType\":\"DoH\",\"RemoteDNSDomain\":\"$_v\",\"DomesticDNSType\":\"DoH\",\"DomesticDNSDomain\":\"$_v\",\"DomesticDNSIP\":\"9.9.9.9\"")" "no DoH server: $_v"
+done
+assert_eq 'null' "$(_dns '"DomesticDNSType":"DoH","DomesticDNSDomain":"https://dns.example/q"' .dns.domestic)" "a direct DoH server without its address: its name would be asked of itself"
+assert_eq '{"a.example":["192.0.2.1"],"domain:b.example":["2001:db8::1"]}' \
+    "$(_dns '"DnsHosts":{"a.example":"192.0.2.1","domain:b.example":"2001:db8::1","geosite:ads":"127.0.0.1","regexp:.*":"192.0.2.1","c d":"192.0.2.1","e.example":"f.example","g.example":7,"h.example":[],"i.example":"192.0.2.0/24"}' .dns.hosts)" "hosts: names and addresses only"
+assert_eq '{} {}' "$(_dns '"DnsHosts":["a"]' .dns.hosts) $(_dns '"DnsHosts":"a"' .dns.hosts)" "hosts of another type"
+# what gatygo does not do
+assert_eq '["FakeDNS is not supported","unknown fields: More odd"]' "$(_dns '"RemoteDNSIP":"1.1.1.1","DomesticDNSIP":"9.9.9.9","FakeDNS":"true","More":1,"o\n\"d$(d)":2' .notes)" "FakeDNS and unknown fields are named, safe for the log"
+
+# --- whose routing: the record is kept beside the headers of the subscription
+mkdir "$tmp/h"; H=$tmp/h/headers.env R=$tmp/h/provider-routing.json
+printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.7:443?type=tcp&security=tls&sni=a.example#A' > "$tmp/key"; gatygo_sub_links "$tmp/key" "$tmp"
+_mode() { echo "$(gatygo_routing_mode "$1" "$H") $(gatygo_routing_record "$1" "$H") $(gatygo_routing_choice "$1" "$H" >/dev/null && echo choice)"; }
+_uci =routing '.source=roscomvpn'
+assert_eq "own  choice" "$(_mode "$tmp/body")" "no record: the user's"
+_read "$FLAT" >/dev/null; cp "$tmp/out.rec" "$R"
+assert_eq "provider $R " "$(_mode "$tmp/body")" "a record with rules: the provider's"
+assert_eq "provider  " "$(_mode "$FIXTURES/subscription.json")" "the rules in the Xray JSON win over it"
+_read 7 >/dev/null; cp "$tmp/out.rec" "$R"
+assert_eq "unreadable  choice" "$(_mode "$tmp/body")" "an unreadable one: the user's, and the page is told"
+assert_eq "provider  " "$(_mode "$FIXTURES/subscription.json")" "unreadable, with rules in the Xray JSON"
+_uci
+
+# --- where the file of an autorouting address is asked for
+_url() { ( gatygo_curl() { for _a; do :; done; printf '%s' "$_a" > "$tmp/asked"; echo 200; }; : > "$tmp/r.in"; _gatygo_routing_download "$1" "$tmp/r.in" ); echo "$? $(cat "$tmp/asked")"; }
+assert_eq "0 https://raw.githubusercontent.com/some/repo/main/a/blob/r.json" "$(_url https://github.com/some/repo/blob/main/a/blob/r.json)" "a page of GitHub: the file it shows"
+assert_eq "0 https://panel.example/some/repo/blob/r.json" "$(_url https://panel.example/some/repo/blob/r.json)" "another address: as it is"
+
+# --- the categories of it the geo files do not have
+XRAY_LOCATION_ASSET="$tmp/geo"
+_known() { printf '%s' "$1" > "$tmp/k.rec"; : > "$SYSLOG_STUB_FILE"; gatygo_routing_record_known "$tmp/k.rec" "$2" "$tmp/k.out" 2>/dev/null; echo "$? $(jq -c '[.rules[] | .domain // .ip]' "$tmp/k.out" 2>/dev/null)"; rm -f "$tmp/k.out"; }
+K='{"rules":[{"to":"block","domain":["geosite:nowhere"]},{"to":"proxy","domain":["geosite:youtube@ads","geosite:gone","a.example"]},{"to":"direct","ip":["geoip:!ru","geoip:nobody","192.0.2.0/24"]}]}'
+assert_eq '0 [["geosite:youtube@ads","a.example"],["geoip:!ru","192.0.2.0/24"]]' "$(_known "$K" "$tmp/geo")" "left out, a rule of nothing else too"
+assert_eq "1" "$(grep -c "\[warn\] routing: left out, the geo files have no such category: geosite:nowhere geosite:gone geoip:nobody$" "$SYSLOG_STUB_FILE")" "one warning names them"
+assert_eq "1 " "$(_known '{"rules":[{"to":"block","domain":["geosite:nowhere"]}]}' "$tmp/geo")" "nothing is left"
+assert_eq "2 " "$(_known "$K" "$tmp/allow")" "a file it needs is not here"
+assert_eq '0 [["geosite:russia-inside"]]' "$(_known '{"rules":[{"to":"block","domain":["geosite:russia-inside"]}]}' "$tmp/allow")" "one it does not need"
+assert_eq '0 [["a.example"]]' "$(_known '{"rules":[{"to":"block","domain":["a.example"]}]}' "$tmp/none")" "no categories: no files"
+mkdir "$tmp/bad"; echo damaged > "$tmp/bad/geosite.dat"
+assert_eq "2 " "$(_known '{"rules":[{"to":"block","domain":["geosite:x"]}]}' "$tmp/bad")" "a damaged one is none"
+
+# --- the profile made of it
+DNS=192.0.2.53
+# _prov NAME OUT RECORD [RULES] — the profile NAME with the record as gatygo_routing_read has it
+_prov() { printf '%s' "$3" > "$tmp/p.rec"; gatygo_routing_provider "$tmp/$1.json" "$tmp/$2.json" "$tmp/p.rec" "$DNS" ${4:+"$4"}; }
+_ptr() { gatygo_transform "$tmp/$1.json" "$tmp/$2.json" 12345 5353 255 none 10808 s3cret "$3" 0; }
+NODNS='"dns":{"remote":null,"domestic":null,"hosts":{}}'
+MY='[{"domain":"mine.example","to":"direct"},{"domain":"tube.example","to":"block"},{"ip":"203.0.113.0/24","to":"proxy"}]'
+_read "$FLAT" >/dev/null; FULL=$(cat "$tmp/out.rec")
+_read "$(printf '%s' "$FLAT" | jq -c '.DomesticDNSType = "DoH" | .DomesticDNSDomain = "https://dns.example:8443/q" | .GlobalProxy = "false"')" >/dev/null; PIN=$(cat "$tmp/out.rec")
+XSTYLE='{"rest":"block","strategy":"AsIs","rules":[{"to":"block","port":"25"},{"to":"proxy","domain":["a.example"],"port":"443","network":"tcp"},{"to":"direct","protocol":["bittorrent"]}],'"$NODNS"'}'
+for p in key balancer bare odd untagged; do
+    for s in FULL PIN XSTYLE; do
+        eval "_set=\$$s"
+        assert_exit 0 "$p, $s: made" _prov "$p" pp "$_set" "$MY"
+        assert_exit 0 "$p, $s: transformed" _ptr pp x "$MY"
+        assert_exit 0 "$p, $s: xray run -test accepts it" xray run -test -c "$tmp/x.json"
+    done
+done
+_prov key pf "$FULL"
+assert_eq '[{"type":"field","inboundTag":["gatygo-dns-direct"],"outboundTag":"direct"},{"type":"field","inboundTag":["gatygo-dns"],"outboundTag":"proxy"},{"type":"field","domain":["geosite:win-spy"],"outboundTag":"block"},{"type":"field","domain":["geosite:youtube","tube.example"],"outboundTag":"proxy"},{"type":"field","domain":["geosite:category-ru","domain:home.example"],"outboundTag":"direct"},'"$LAN"',{"type":"field","ip":["203.0.113.9"],"outboundTag":"block"},{"type":"field","ip":["geoip:direct","198.51.100.0/24"],"outboundTag":"direct"},{"type":"field","network":"tcp,udp","outboundTag":"proxy"}]' \
+    "$(jq -c .routing.rules "$tmp/pf.json")" "IPIfNonMatch: the names first, then the addresses, each in the order of the record"
+assert_eq "IPOnDemand" "$(jq -r .routing.domainStrategy "$tmp/pf.json")" "and a rule for everything else that does not come before the addresses"
+assert_eq '{"servers":[{"address":"https://cloudflare-dns.com/dns-query","domains":["geosite:youtube","tube.example"],"skipFallback":true,"finalQuery":true},{"address":"9.9.9.9","tag":"gatygo-dns-direct","domains":["geosite:category-ru","domain:home.example"],"skipFallback":true},"https://cloudflare-dns.com/dns-query"],"queryStrategy":"UseIPv4","hosts":{"cloudflare-dns.com":["1.1.1.1"],"pin.example":["192.0.2.1","2001:db8::1"]},"tag":"gatygo-dns"}' \
+    "$(jq -c .dns "$tmp/pf.json")" "its DNS: the remote server for all names, the domestic one for the direct sites, the hosts"
+_strategy() { _prov key ps '{"rest":"proxy","strategy":"'"$1"'","rules":['"$2"'],'"$NODNS"'}'; jq -r '"\(.routing.domainStrategy) \([.routing.rules[] | if .domain then "names" elif .ip then (if .ip == ["192.0.2.1"] then "ip" else "lan" end) else empty end] | join(" "))"' "$tmp/ps.json"; }
+_dom='{"to":"direct","domain":["a.example"]}' _ip='{"to":"direct","ip":["192.0.2.1"]}'
+assert_eq "AsIs lan ip names,IPOnDemand lan ip names,IPOnDemand names lan ip" "$(_strategy AsIs "$_ip,$_dom"),$(_strategy IPOnDemand "$_ip,$_dom"),$(_strategy IPIfNonMatch "$_ip,$_dom")" "the strategies"
+assert_eq "AsIs lan names,AsIs names lan" "$(_strategy IPOnDemand "$_dom"),$(_strategy IPIfNonMatch "$_dom")" "no addresses: no name is looked up for them"
+assert_eq "direct: a.example, https://1.1.1.1/dns-query: *, https://8.8.8.8/dns-query: *" "$(_asks "$tmp/ps.json")" "no DNS in it: gatygo's"
+assert_eq "192.0.2.53" "$(jq -r '.dns.servers[0].address' "$tmp/ps.json")" "the direct one, too"
+_prov key pn '{"rest":"proxy","strategy":"AsIs","rules":['"$_dom"'],'"$NODNS"'}' '[{"domain":"mine.example","to":"proxy"},{"domain":"my.example","to":"direct"},{"domain":"no.example","to":"block"}]'
+assert_eq "direct: a.example domain:my.example, https://1.1.1.1/dns-query: *, https://8.8.8.8/dns-query: *" "$(_asks "$tmp/pn.json" | sed 's/, https[^,]*: domain:mine.example//g')" "my rules' names are asked of its servers, after its own"
+_prov key px "$XSTYLE"
+assert_eq '[{"type":"field","port":"25","outboundTag":"block"},{"type":"field","domain":["a.example"],"port":"443","network":"tcp","outboundTag":"proxy"},{"type":"field","protocol":["bittorrent"],"outboundTag":"direct"},{"type":"field","network":"tcp,udp","outboundTag":"block"}]' \
+    "$(jq -c '.routing.rules[-4:]' "$tmp/px.json")" "xray's rules in their order, everything else blocked"
+echo keep > "$tmp/out.json"; assert_exit 1 "a profile without a tunnel is refused" _prov notunnel out "$FULL"
+assert_eq "keep" "$(cat "$tmp/out.json")" "OUT is as it was (the provider's)"
+
+# --- on a live xray
+# _pup RECORD RULES [FILTER [PROFILE FILTER]] — _up for the provider's
+_pup() {
+    jq '.dns.hosts = ({"byaddr.example": "198.51.100.9", "tube.example": "198.51.100.10"}
+        + ([("spy", "home", "mine", "other") | {"domain:\(.).example": "192.0.2.10"}] | add))' "$tmp/key.json" | jq "${4:-.}" > "$tmp/hosts.json"
+    _prov hosts live-own "$1" "$2" || return 1
+    _ptr live-own live "$2" || return 1
+    jq '.inbounds |= map(select(.tag == "api" or .tag == "dns-in")) | '"${3:-.}" "$tmp/live.json" > "$tmp/run.json"
+    /usr/local/bin/xray run -c "$tmp/run.json" > "$tmp/xray.log" 2>&1 & _xray=$!
+    for _ in $(seq 1 50); do nc -z 127.0.0.1 10085 && nc -z 127.0.0.1 5353 && return 0; sleep 0.1; done 2>/dev/null
+    return 1
+}
+_rec() { printf '{"rest":"%s","strategy":"%s","rules":[{"to":"direct","ip":["198.51.100.0/24"]},{"to":"block","domain":["domain:spy.example"]},{"to":"proxy","domain":["domain:tube.example"]},{"to":"direct","domain":["domain:home.example"]}],"dns":{"remote":"127.0.0.3","domestic":{"address":"127.0.0.2"},"hosts":{"pinned.example":["192.0.2.77"]}}}' "$1" "$2"; }
+MY='[{"domain":"tube.example","to":"direct"},{"domain":"home.example","to":"block"},{"domain":"mine.example","to":"direct"}]'
+assert_exit 0 "xray answers (IPIfNonMatch)" _pup "$(_rec proxy IPIfNonMatch)" "$MY"
+assert_eq "proxy direct direct" "$(_to tube.example) $(_to byaddr.example) $(_to - 198.51.100.10)" "a site by its name before its address; one known by its address alone; the address"
+assert_eq "block proxy" "$(_to spy.example) $(_to other.example)" "a blocked site; one of no rule"
+assert_eq "own_block direct" "$(_to home.example) $(_to mine.example)" "my block goes before the provider's rules, my direct rule after them and before its catch-all"
+_down
+assert_exit 0 "xray answers (IPOnDemand)" _pup "$(_rec direct IPOnDemand)" '[{"domain":"mine.example","to":"proxy"}]'
+assert_eq "direct direct proxy" "$(_to tube.example) $(_to other.example) $(_to mine.example)" "the address rule comes first and takes the site; the rest direct; my tunnel rule before it"
+_down
+python3 "$tmp/dns.py" serve 127.0.0.2 192.0.2.2 & _d1=$!
+python3 "$tmp/dns.py" serve 127.0.0.3 192.0.2.3 & _d2=$!
+# (the tunnel leads nowhere here: a direct outbound in its place)
+OPEN='.outbounds |= map(if .tag == "proxy" then {tag, protocol: "freedom"} else . end)'
+_pup "$(_rec proxy IPIfNonMatch)" "$MY" "$OPEN" 'del(.dns.hosts)'
+assert_eq "192.0.2.2 192.0.2.3 192.0.2.3 192.0.2.2 192.0.2.77" "$(_ask home.example) $(_ask tube.example) $(_ask other.example) $(_ask mine.example) $(_ask pinned.example)" \
+    "the direct sites, mine too, are asked of its domestic server, the rest of the remote one, a name of its hosts of nobody"
+_down
+_pup "$(_rec direct IPIfNonMatch)" '[]' "$OPEN" 'del(.dns.hosts)'
+assert_eq "192.0.2.2 192.0.2.3 192.0.2.2" "$(_ask home.example) $(_ask tube.example) $(_ask other.example)" "the rest is direct: so are its names"
+_down
+kill "$_d1" "$_d2"
+# a direct DoH server by name: asked at its address, without a lookup of the name, by the name in TLS
+python3 - "$tmp/hello" <<'PY' &
+import socket, sys
+s = socket.create_server(("127.0.0.2", 8443)); s.settimeout(20)
+c = s.accept()[0]; open(sys.argv[1], "wb").write(c.recv(2000))
+PY
+_d1=$!
+_pup "$(_rec proxy AsIs | jq -c '.dns.domestic = {address: "https://dns.example:8443/q", pin: "127.0.0.2:8443"}')" '[]' . 'del(.dns.hosts)'
+_ask home.example 2 >/dev/null; wait "$_d1"
+assert_exit 0 "the direct DoH server gets the query" grep -q "dns.example" "$tmp/hello"
+_down
+
 rm -rf "$tmp"
 report
