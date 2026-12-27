@@ -247,6 +247,12 @@ gatygo_transform "$tmp/pa-in.json" "$tmp/pa.json" 12345 5353 255 warning 10808 s
 assert_eq "gatygo-api-2 gatygo-api-2" "$(jq -r '"\(.api.tag) \(.routing.rules[1].outboundTag)"' "$tmp/pa.json")" "gatygo-api taken: the next free name"
 assert_exit 0 "xray run -test accepts it (gatygo-api taken)" xray run -test -c "$tmp/pa.json"
 
+# --- a freedom outbound without a tag is nowhere to send a rule: the next one with a tag
+jq '.outbounds = [.outbounds[0], {protocol: "freedom"}] + .outbounds[1:]' "$tmp/in-0.json" > "$tmp/ntg-in.json"
+_t "$tmp/ntg-in.json" "$tmp/ntg.json"
+assert_eq "direct" "$(jq -r '.routing.rules[] | select(.domain == ["domain:rare.example"]) | .outboundTag' "$tmp/ntg.json")" "a direct rule goes to the first freedom outbound with a tag"
+assert_exit 0 "xray run -test accepts it (a freedom outbound without a tag)" xray run -test -c "$tmp/ntg.json"
+
 # --- the user's own routing (lib/routing.sh): the tunnel and direct rules right after the first rule
 gatygo_transform "$tmp/in-0.json" "$tmp/uf.json" 12345 5353 255 warning 10808 s3cret "$UB" 1
 assert_exit 0 "user first: blocks, the first rule, the other user rule, the rest of the rules" jq -e --slurpfile o "$tmp/in-0.json" \

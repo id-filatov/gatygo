@@ -14,7 +14,7 @@
 
 # in_rule_order: the order of the user's rules, shared with the gatygo app's (apps.sh)
 include "order";
-# has_catch_all, tunnel_target, own_tag: shared with routing.jq
+# has_catch_all, tunnel_target, own_tag, has_tag: shared with routing.jq
 include "profile";
 
 def sniffing_from_socks:
@@ -43,10 +43,10 @@ def block_rules($tag):
 # The user's tunnel and direct rules as xray rules, in_rule_order. The provider's rules take
 # priority: these go after its explicit ones and before its catch-all, and only take traffic
 # from the LAN and the services check (a TestRoute from another inbound tag sees the provider's
-# rules alone: lib/route.sh). "direct" goes to the first freedom outbound; a rule with nowhere to
-# go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would match on
-# xray's first, domain-only pass, ahead of the provider's address rules that only match on the
-# second one: an address condition that takes any address keeps it out of the first pass.
+# rules alone: lib/route.sh). "direct" goes to the first freedom outbound with a tag; a rule with
+# nowhere to go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would
+# match on xray's first, domain-only pass, ahead of the provider's address rules that only match on
+# the second one: an address condition that takes any address keeps it out of the first pass.
 # With user_first they go ahead of the categories (at the end of this file), and "proxy" is where the
 # first tunnel rule of the profile goes: its catch-all may be direct.
 def user_rules($cfg):
@@ -54,7 +54,7 @@ def user_rules($cfg):
   | has_catch_all($rules) as $catch
   | tunnel_target($cfg; if $user_first == 1 then first($rules[] | select(leads_to_tunnel($cfg))) // null
       elif $catch then $rules[-1] else null end) as $proxy
-  | ([($cfg.outbounds // [])[] | select(.protocol == "freedom") | {outboundTag: .tag}] | first) as $direct
+  | ([($cfg.outbounds // [])[] | select(.protocol == "freedom" and has_tag) | {outboundTag: .tag}] | first) as $direct
   | (($catch | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch") as $second
   | [$user_rules[] | select(.to != "block")] | in_rule_order
   | map((if .to == "proxy" then $proxy else $direct end) as $target

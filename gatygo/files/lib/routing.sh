@@ -39,13 +39,14 @@ gatygo_routing_own_json() {
         '{$source, $rest, rules: [inputs | split(" ") | {cat: .[1], to: .[0]}]}'
 }
 
-# gatygo_routing_own IN OUT OWN_JSON DIRECT_DNS — the selected profile IN with its routing replaced by
-# the user's choice (OWN_JSON, as gatygo_routing_own_json prints it), to OUT, for gatygo_transform with
-# USER_FIRST; DIRECT_DNS as gatygo_direct_dns prints it. On any failure (a profile without a tunnel
-# too) exit 1 and leave OUT untouched.
+# gatygo_routing_own IN OUT OWN_JSON DIRECT_DNS [USER_RULES] — the selected profile IN with its
+# routing replaced by the user's choice (OWN_JSON, as gatygo_routing_own_json prints it), to OUT, for
+# gatygo_transform with USER_FIRST; DIRECT_DNS as gatygo_direct_dns prints it. USER_RULES, as
+# gatygo_rules_json prints them, none by default: the names of the user's sites are asked where these
+# go. On any failure (a profile without a tunnel too) exit 1 and leave OUT untouched.
 gatygo_routing_own() {
     # -e: an empty IN gives no output, which is a failure too
-    if jq -e --argjson own "$3" --arg direct_dns "$4" \
+    if jq -e --argjson own "$3" --arg direct_dns "$4" --argjson user_rules "${5:-[]}" \
           -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/routing.jq" "$1" > "$2.tmp.$$" 2>/dev/null; then
         mv "$2.tmp.$$" "$2"
     else

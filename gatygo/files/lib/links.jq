@@ -10,7 +10,7 @@
 # shadowsocks.org, SIP002, and the older form, all of it in base64; hysteria2: v2.hysteria.network,
 # URI Scheme.
 
-# local_ranges
+# local_ranges, own_dns_servers
 include "profile";
 
 # %XX decoded; a text that is no escaped one stays as it is. @urid breaks what is not ASCII, and names
@@ -149,7 +149,7 @@ def hysteria:
 # up through the server too.
 def profile($out):
   {remarks: .name,
-   dns: {servers: ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"], queryStrategy: "UseIPv4"},
+   dns: {servers: own_dns_servers, queryStrategy: "UseIPv4"},
    outbounds: [$out, {tag: "direct", protocol: "freedom"}],
    routing: {domainStrategy: "AsIs", rules: [
      {type: "field", ip: local_ranges, outboundTag: "direct"},

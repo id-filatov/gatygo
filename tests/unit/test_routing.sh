@@ -63,36 +63,71 @@ jq '.[0]' "$tmp/body" > "$tmp/key.json"
 jq '.[0] | .routing.rules |= .[-1:]' "$FIXTURES/subscription.json" > "$tmp/balancer.json"
 jq 'del(.dns, .routing) | .outbounds |= .[:1]' "$tmp/key.json" > "$tmp/bare.json"
 
-# _own NAME OUT OWN — the profile NAME with the choice OWN
-_own() { gatygo_routing_own "$tmp/$1.json" "$tmp/$2.json" "$3" "$DNS"; }
+# _own NAME OUT OWN [RULES] — the profile NAME with the choice OWN and my rules
+_own() { gatygo_routing_own "$tmp/$1.json" "$tmp/$2.json" "$3" "$DNS" ${4:+"$4"}; }
 # _tr NAME OUT RULES — the router's config of it, my rules ahead of the categories
 _tr() { gatygo_transform "$tmp/$1.json" "$tmp/$2.json" 12345 5353 255 none 10808 s3cret "$3" 1; }
 MY='[{"domain":"mine.example","to":"direct"},{"domain":"tube.example","to":"block"},{"ip":"203.0.113.0/24","to":"proxy"}]'
 for p in key balancer bare; do
     for s in ROSCOM ALLOW LOYAL NONE; do
         eval "_set=\$$s"
-        assert_exit 0 "$p, $s: made" _own "$p" own "$_set"
+        assert_exit 0 "$p, $s: made" _own "$p" own "$_set" "$MY"
         assert_exit 0 "$p, $s: transformed" _tr own x "$MY"
         assert_exit 0 "$p, $s: xray run -test accepts it" xray run -test -c "$tmp/x.json"
     done
 done
 
 LAN='{"type":"field","ip":["10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","172.16.0.0/12","192.168.0.0/16","224.0.0.0/3","fc00::/7","fe80::/10"],"outboundTag":"direct"}'
-ASK='{"type":"field","inboundTag":["gatygo-dns"],"ip":["192.0.2.53"],"port":"53","outboundTag":"direct"}'
+ASK='{"type":"field","inboundTag":["gatygo-dns-direct"],"outboundTag":"direct"},{"type":"field","inboundTag":["gatygo-dns"],"outboundTag":"proxy"}'
 _own key k-ros "$ROSCOM"
 assert_eq "[$LAN,$ASK"',{"type":"field","domain":["geosite:win-spy","geosite:category-ads"],"outboundTag":"block"},{"type":"field","domain":["geosite:youtube","geosite:telegram"],"outboundTag":"proxy"},{"type":"field","domain":["geosite:category-ru","geosite:whitelist"],"outboundTag":"direct"},{"type":"field","ip":["geoip:direct"],"outboundTag":"direct"},{"type":"field","network":"tcp,udp","outboundTag":"proxy"}]' \
     "$(jq -c .routing.rules "$tmp/k-ros.json")" "the rules: a rule for each direction and kind"
 assert_eq "IPOnDemand" "$(jq -r .routing.domainStrategy "$tmp/k-ros.json")" "an address category: names are resolved for it"
 assert_eq '["proxy","direct","block"]' "$(jq -c '[.outbounds[].tag]' "$tmp/k-ros.json")" "the missing blackhole is added last"
-assert_eq '{"servers":[{"address":"192.0.2.53","domains":["geosite:category-ru","geosite:whitelist"],"skipFallback":true},"https://1.1.1.1/dns-query","https://8.8.8.8/dns-query"],"queryStrategy":"UseIPv4","tag":"gatygo-dns"}' \
-    "$(jq -c .dns "$tmp/k-ros.json")" "the direct names are asked outside the tunnel, the profile's servers stay"
+assert_eq '{"servers":[{"address":"https://1.1.1.1/dns-query","domains":["geosite:youtube","geosite:telegram"],"skipFallback":true},{"address":"https://8.8.8.8/dns-query","domains":["geosite:youtube","geosite:telegram"],"skipFallback":true,"finalQuery":true},{"address":"192.0.2.53","tag":"gatygo-dns-direct","domains":["geosite:category-ru","geosite:whitelist"],"skipFallback":true},"https://1.1.1.1/dns-query","https://8.8.8.8/dns-query"],"queryStrategy":"UseIPv4","tag":"gatygo-dns"}' \
+    "$(jq -c .dns "$tmp/k-ros.json")" "the direct names are asked outside the tunnel, those of a tunnel category never; the profile's servers stay"
 
 _own key k-none "$NONE"
-assert_exit 0 "no categories: the local network, then the rest; dns and outbounds as they came" jq -e --argjson lan "$LAN" --slurpfile o "$tmp/key.json" \
-    '.routing == {domainStrategy: "AsIs", rules: [$lan, {type: "field", network: "tcp,udp", outboundTag: "proxy"}]}
-        and .dns == $o[0].dns and .outbounds == $o[0].outbounds' "$tmp/k-none.json"
+assert_exit 0 "no categories: the local network, the DNS, the rest; dns gains a tag, the outbounds stay" jq -e --argjson lan "$LAN" --slurpfile o "$tmp/key.json" \
+    '.routing == {domainStrategy: "AsIs", rules: [$lan, {type: "field", inboundTag: ["gatygo-dns"], outboundTag: "proxy"}, {type: "field", network: "tcp,udp", outboundTag: "proxy"}]}
+        and .dns == $o[0].dns + {tag: "gatygo-dns"} and .outbounds == $o[0].outbounds' "$tmp/k-none.json"
 _own key k-block '{"source":"roscomvpn","rest":"proxy","rules":[{"cat":"geosite:win-spy","to":"block"},{"cat":"geosite:youtube","to":"proxy"},{"cat":"geoip:direct","to":"direct"}]}'
-assert_exit 0 "no direct names and the rest to the tunnel: dns as it came" jq -e --slurpfile o "$tmp/key.json" '.dns == $o[0].dns' "$tmp/k-block.json"
+assert_exit 0 "no direct names and the rest to the tunnel: dns only gains a tag" jq -e --slurpfile o "$tmp/key.json" '.dns == $o[0].dns + {tag: "gatygo-dns"}' "$tmp/k-block.json"
+
+# the DNS follows my rules: _asks FILE — the servers in order, "address: names"; the address of ours is "direct"
+_asks() { jq -r '[.dns.servers[] | if type == "string" then {address: .} else . end | (if .tag == "gatygo-dns-direct" then "direct" else .address end) + ": " + (.domains // ["*"] | join(" "))] | join(", ")' "$1"; }
+jq '.dns.servers = ["9.9.9.9"]' "$tmp/key.json" > "$tmp/one.json"
+_own one m1 "$ALLOW" '[{"domain":"mine.example","to":"proxy"},{"domain":"inside.example","to":"direct"},{"domain":"a.mine.example","to":"direct"},{"domain":"bad.example","to":"block"},{"ip":"203.0.113.0/24","to":"proxy"}]'
+assert_eq "direct: domain:a.mine.example domain:inside.example, 9.9.9.9: domain:mine.example geosite:russia-inside, direct: *, 9.9.9.9: *" \
+    "$(_asks "$tmp/m1.json")" "my sites, the more specific first, then the categories, then the rest"
+_own one m2 "$NONE" '[{"domain":"mine.example","to":"proxy"}]'
+assert_eq "9.9.9.9: *" "$(_asks "$tmp/m2.json")" "all names go to the tunnel anyway: no entries"
+_own one m3 "$NONE" '[{"domain":"mine.example","to":"direct"}]'
+assert_eq "direct: domain:mine.example, 9.9.9.9: *" "$(_asks "$tmp/m3.json")" "my direct site alone"
+
+# the profile's servers with names of their own, a tag of their own and a parallel query
+jq '.dns = {tag: "gatygo-dns-direct", enableParallelQuery: true, servers: ["9.9.9.9", {address: "203.0.113.1", tag: "their", domains: ["domain:own.example"]}]}' "$tmp/key.json" > "$tmp/srv.json"
+_own srv s-ros "$ROSCOM"
+assert_eq '[["gatygo-dns-direct-2"],["gatygo-dns-direct","their"]]' "$(jq -c '[.routing.rules[1:3][].inboundTag]' "$tmp/s-ros.json")" \
+    "our tag is one the profile has not; every tag of its servers goes to the tunnel"
+assert_exit 0 "the rest to the tunnel: the profile's servers keep their names" jq -e --slurpfile o "$tmp/srv.json" '.dns.servers[-2:] == $o[0].dns.servers' "$tmp/s-ros.json"
+assert_eq "null" "$(jq -c .dns.enableParallelQuery "$tmp/s-ros.json")" "no parallel query: it would ask them all"
+_own srv s-dir "$ALLOW"
+assert_eq '[]' "$(jq -c '[.dns.servers[] | objects | .domains // empty | select(. != ["geosite:russia-inside"])]' "$tmp/s-dir.json")" \
+    "the rest direct: the profile's servers do not take names of no category"
+jq '.dns.servers = [{address: "9.9.9.9", domains: ["domain:own.example"], skipFallback: true}]' "$tmp/key.json" > "$tmp/skip.json"
+_own skip sk "$LOYAL"
+assert_eq '{"address":"9.9.9.9","domains":["domain:own.example"]}' "$(jq -c '.dns.servers[-1]' "$tmp/sk.json")" "a profile without a fallback: its first server is asked, as xray did"
+_own bare b-dns "$LOYAL"
+assert_eq "https://1.1.1.1/dns-query: *, https://8.8.8.8/dns-query: *" "$(_asks "$tmp/b-dns.json" | sed 's/^direct: [^,]*, //')" \
+    "a profile without DNS servers: those of a key, not the direct one for all names"
+
+# an outbound without a tag
+jq 'del(.outbounds[0].tag) | .routing.rules = [] | .outbounds += [{tag: "proxy", protocol: "blackhole"}]' "$tmp/key.json" > "$tmp/untagged.json"
+assert_exit 0 "a tunnel without a tag: made" _own untagged ut "$ROSCOM"
+assert_eq "proxy-2 proxy-2" "$(jq -r '"\(.outbounds[0].tag) \(.routing.rules[-1].outboundTag)"' "$tmp/ut.json")" "it gets a free one"
+assert_exit 0 "transformed" _tr ut ut-x "$MY"
+assert_exit 0 "xray run -test accepts it (no tag)" xray run -test -c "$tmp/ut-x.json"
 
 _own balancer b-ros "$ROSCOM"
 assert_exit 0 "the balancers and their observatory stay, the tunnel is the balancer" jq -e --slurpfile o "$tmp/balancer.json" \
@@ -106,9 +141,9 @@ jq '.outbounds = [.outbounds[0], (.outbounds[0] | .tag = "direct"), (.outbounds[
     | .dns = {tag: "asks", disableFallback: true, servers: ["1.1.1.1", {address: "9.9.9.9", domains: ["domain:own.example"], skipFallback: true}]}' "$tmp/key.json" > "$tmp/odd.json"
 _own odd o-ros "$ROSCOM"
 assert_eq '["proxy","direct","block","direct-2","block-2"]' "$(jq -c '[.outbounds[].tag]' "$tmp/o-ros.json")" "a taken tag is not used again"
-assert_eq '["direct-2","direct-2","block-2","block","direct-2","direct-2","block"]' "$(jq -c '[.routing.rules[].outboundTag]' "$tmp/o-ros.json")" \
+assert_eq '["direct-2","direct-2","block","block-2","block","direct-2","direct-2","block"]' "$(jq -c '[.routing.rules[].outboundTag]' "$tmp/o-ros.json")" \
     "the tunnel is where the profile's last rule went"
-assert_eq '["asks"]' "$(jq -c '.routing.rules[1].inboundTag' "$tmp/o-ros.json")" "the profile's dns tag is kept"
+assert_eq '["asks"]' "$(jq -c '.routing.rules[2].inboundTag' "$tmp/o-ros.json")" "the profile's dns tag is kept"
 # without its fallback xray asks the first server for a name of none: that would be ours
 assert_eq '["asks",null]' "$(jq -c '[.dns.tag, .dns.disableFallback]' "$tmp/o-ros.json")" "names in no category still get to the profile's servers"
 _own odd o-dir "$ALLOW"
@@ -131,7 +166,7 @@ assert_eq "" "$(ls "$tmp" | grep '\.tmp')" "nothing left behind"
 # --- on a live xray. Every name is in dns.hosts; the profile's server and the direct one are stubs
 # on the loopback that answer with an address of their own.
 cat > "$tmp/dns.py" <<'PY'
-# dns.py serve IP ANSWER | ask PORT NAME
+# dns.py serve IP ANSWER | ask PORT NAME SECONDS
 import socket, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 if sys.argv[1] == "serve":
@@ -142,7 +177,7 @@ if sys.argv[1] == "serve":
         yes = q[end - 4:end - 2] == b"\0\1"
         s.sendto(q[:2] + b"\x81\x80\0\1" + (b"\0\1" if yes else b"\0\0") + b"\0\0\0\0" + q[12:end]
                  + (b"\xc0\x0c\0\1\0\1\0\0\0\x3c\0\4" + socket.inet_aton(sys.argv[3]) if yes else b""), a)
-s.settimeout(5)
+s.settimeout(int(sys.argv[4]))
 s.sendto(b"\0\1\1\0\0\1\0\0\0\0\0\0" + b"".join(bytes([len(p)]) + p.encode() for p in sys.argv[3].split(".")) + b"\0\0\1\0\1",
          ("127.0.0.1", int(sys.argv[2])))
 r = s.recv(1500)
@@ -150,18 +185,22 @@ sys.exit(1) if r[7] == 0 else print(socket.inet_ntoa(r[-4:]))
 PY
 python3 "$tmp/dns.py" serve 127.0.0.2 192.0.2.2 & _d1=$!
 python3 "$tmp/dns.py" serve 127.0.0.3 192.0.2.3 & _d2=$!
-_ask() { python3 "$tmp/dns.py" ask 5353 "$1" 2>/dev/null; }
+_ask() { python3 "$tmp/dns.py" ask 5353 "$1" "${2:-5}" 2>/dev/null; }
 
-# _up OWN — xray with the config of the key's profile and the choice OWN, in $tmp/live.json
+# _up OWN RULES [FILTER [PROFILE FILTER]] — xray with the config of the key's profile, the choice OWN and
+# my RULES, in $tmp/live.json; what runs is that after FILTER, with its connections in $tmp/access
 _up() {
     jq '.dns.servers = ["127.0.0.3"] | .dns.hosts = ({"byaddr.example": "198.51.100.9"}
         + ([("spy", "ads", "tube", "gram", "home", "white", "inside", "mine", "other") | {"domain:\(.).example": "192.0.2.10"}] | add))' \
-        "$tmp/key.json" > "$tmp/hosts.json"
-    DNS=127.0.0.2 _own hosts live-own "$1" || return 1
+        "$tmp/key.json" | jq "${4:-.}" > "$tmp/hosts.json"
+    DNS=${LIVE_DNS:-127.0.0.2}
+    _own hosts live-own "$1" "$2" || return 1
     _tr live-own live "$2" || return 1
-    jq '.inbounds |= map(select(.tag == "api" or .tag == "dns-in")) | '"${3:-.}" "$tmp/live.json" > "$tmp/run.json"
+    jq '.inbounds |= map(select(.tag == "api" or .tag == "dns-in")) | .log = {loglevel: "warning", access: "'"$tmp/access"'"} | '"${3:-.}" "$tmp/live.json" > "$tmp/run.json"
+    : > "$tmp/access"
     /usr/local/bin/xray run -c "$tmp/run.json" > "$tmp/xray.log" 2>&1 & _xray=$!
-    for _ in $(seq 1 50); do gatygo_route_api "$tmp/run.json" && return 0; sleep 0.1; done
+    # not gatygo_route_api: under IPOnDemand an answer waits for the DNS, which some of these have not
+    for _ in $(seq 1 50); do nc -z 127.0.0.1 10085 && nc -z 127.0.0.1 5353 && return 0; sleep 0.1; done 2>/dev/null
     return 1
 }
 _down() { kill "$_xray" 2>/dev/null; wait "$_xray" 2>/dev/null; }
@@ -193,14 +232,35 @@ _down
 _up "$ROSCOM" '[]' 'del(.dns.hosts)'
 assert_eq "192.0.2.2 192.0.2.3 192.0.2.3" "$(_ask home.example) $(_ask tube.example) $(_ask other.example)" \
     "the direct names of the direct DNS, a tunnel name and one in no category of the profile's"
+assert_eq "192.0.2.3" "$(_ask both.example)" "a name of a tunnel and a direct category is asked as it goes, through the tunnel"
 _down
-_up "$ALLOW" '[]' 'del(.dns.hosts)'
+_up "$ALLOW" '[{"domain":"mine.example","to":"proxy"},{"domain":"a.mine.example","to":"direct"},{"domain":"my.inside.example","to":"direct"}]' 'del(.dns.hosts)' \
+    '.dns.enableParallelQuery = true | .dns.servers += [{address: "127.0.0.3", domains: ["domain:own.example"]}]'
+assert_eq "192.0.2.3 192.0.2.2 192.0.2.2" "$(_ask mine.example) $(_ask a.mine.example) $(_ask my.inside.example)" \
+    "the rest is direct: my tunnel site, my direct one under it, my direct one in a tunnel category"
+assert_eq "192.0.2.2 192.0.2.2 192.0.2.2 192.0.2.2" "$(_ask own.example) $(_ask n1.example) $(_ask n2.example) $(_ask n3.example)" \
+    "the rest is direct: neither the names of the profile's server nor a parallel query change it"
 assert_eq "192.0.2.3 192.0.2.2" "$(_ask inside.example) $(_ask other.example)" \
     "the rest is direct: a tunnel name of the profile's DNS, one in no category of the direct one"
 kill "$_d2"; wait "$_d2" 2>/dev/null
 assert_exit 1 "a tunnel name is not asked of the direct DNS when the profile's is silent" _ask www.inside.example
 _down
 kill "$_d1"
+
+# the way of the queries themselves, by xray's access log: the profile asks the same server as the
+# direct DNS, and one with a tag of its own; both are in a direct and a block category. No one answers.
+_ways() { _ask "$1" 2 >/dev/null; sed -n '/\[dns-in /d; s/.*accepted udp:\([0-9.]*\):53 \[\(.*\)\].*/\1 \2/p' "$tmp/access" | sort -u | tr '\n' ',' | sed 's/,$//'; : > "$tmp/access"; }
+LIVE_DNS=198.51.100.53
+for _to in direct block; do
+    for _rest in proxy direct; do
+        assert_exit 0 "xray answers (geoip to $_to, the rest $_rest)" _up \
+            '{"source":"roscomvpn","rest":"'"$_rest"'","rules":[{"cat":"geosite:youtube","to":"proxy"},{"cat":"geosite:category-ru","to":"direct"},{"cat":"geoip:direct","to":"'"$_to"'"}]}' \
+            '[]' 'del(.dns.hosts)' '.dns.servers = [{address: "198.51.100.53", timeoutMs: 300}, {address: "198.51.100.54", tag: "their", timeoutMs: 300}]'
+        assert_eq "198.51.100.53 gatygo-dns -> proxy,198.51.100.54 their -> proxy" "$(_ways tube.example)" "a tunnel name is asked through the tunnel alone (geoip to $_to, the rest $_rest)"
+        assert_exit 0 "a direct name outside it (geoip to $_to, the rest $_rest)" test "$(_ways home.example | grep -c 'gatygo-dns-direct -> direct')" = 1
+        _down
+    done
+done
 
 rm -rf "$tmp"
 report
