@@ -1,8 +1,9 @@
 #!/bin/sh
 # Install gatygo on an OpenWrt 25.12 router: the two packages and, through apk, everything they
-# need (jq, curl, ca-bundle, unzip, ip-full, kmod-nft-tproxy, kmod-nft-connlimit). A stock image
-# has the rest: dnsmasq, firewall4 with nftables, rpcd and LuCI. The xray core is not a package:
-# gatygo downloads the release pinned in it when it first starts, about 35 MB on the overlay.
+# need (jq, curl, ca-bundle, unzip, ip-full, kmod-nft-tproxy, kmod-nft-connlimit, ucode,
+# ucode-mod-fs). A stock image has the rest: dnsmasq, firewall4 with nftables, rpcd and LuCI. The
+# xray core is not a package: gatygo downloads the release pinned in it when it first starts, about
+# 35 MB on the overlay.
 #
 # Everything that can refuse a router is checked before anything is installed. Nothing is
 # switched on and no subscription is written: that is done in LuCI afterwards.
@@ -25,7 +26,7 @@ NEED_KB_WITH_CORE=20480
 CONFLICTS="luci-app-passwall luci-app-passwall2 luci-app-openclash luci-app-homeproxy"
 # what gatygo's Makefile asks apk for. apk resolves the real list when the package is installed;
 # this one is here to find out early whether this router's feeds can serve it at all.
-DEPS="unzip jq curl ca-bundle ip-full kmod-nft-tproxy kmod-nft-connlimit"
+DEPS="unzip jq curl ca-bundle ip-full kmod-nft-tproxy kmod-nft-connlimit ucode ucode-mod-fs"
 
 say() { printf '%s\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
