@@ -209,16 +209,22 @@ assert_exit 1 "restore: a damaged file -> nothing in RAM" test -e "$GATYGO_RUN/g
 assert_eq "$((_u0 + 1)) 1" "$(grep -c "geo: Loyalsoldier's geo files do not fit the config" "$SYSLOG_STUB_FILE") $(grep -c "geo: the downloaded geosite.dat is not a geo file" "$SYSLOG_STUB_FILE")" "the log says what came"
 mv "$tmp/good.dat" "$tmp/geo-src/geosite.dat"
 
-# --- what a download may take: 64 MB, and 32 MB of memory stay free
+# --- what a download may take: 64 MB, and 32 MB of memory stay free, but 2 MB always
 rm -f "$tmp/stage"/*; _reqs() { curl -fs http://127.0.0.1:8788/log | jq --arg p "$1" '[.[] | select(.path | startswith($p))] | length'; }
 truncate -s 65M "$tmp/geo-src/huge.dat"
 gatygo_geo_fetch http://127.0.0.1:8788/geo/huge.dat http://127.0.0.1:8788/geo/geoip.dat "$tmp/stage" 2>/dev/null
 assert_eq "1 0" "$? $(ls "$tmp/stage" | wc -l)" "more than 64 MB: a failed download, nothing is left of it"
 truncate -s 300K "$tmp/geo-src/huge.dat"; mkdir -p "$tmp/sys/proc"; _sys=$GATYGO_SYSROOT; GATYGO_SYSROOT=$tmp/sys
-for _v in "32868 1" "30000 1" "33768 0"; do
+for _v in "32868 0" "30000 0" "34900 0"; do
     echo "MemAvailable:   ${_v% *} kB" > "$tmp/sys/proc/meminfo"
     gatygo_geo_fetch http://127.0.0.1:8788/geo/huge.dat http://127.0.0.1:8788/geo/geoip.dat "$tmp/stage" 2>/dev/null
     assert_eq "${_v#* }" "$?" "300 KB with ${_v% *} KB of memory"
+done
+truncate -s 3M "$tmp/geo-src/huge.dat"
+for _v in "30000 1" "34900 1" "36000 0"; do
+    echo "MemAvailable:   ${_v% *} kB" > "$tmp/sys/proc/meminfo"
+    gatygo_geo_fetch http://127.0.0.1:8788/geo/huge.dat http://127.0.0.1:8788/geo/geoip.dat "$tmp/stage" 2>/dev/null
+    assert_eq "${_v#* }" "$?" "3 MB with ${_v% *} KB of memory"
 done
 GATYGO_SYSROOT=$_sys; rm -f "$tmp/stage"/* "$tmp/stage/.urls" "$tmp/geo-src/huge.dat"
 # --- an address is one address: curl would make a request for each of a range

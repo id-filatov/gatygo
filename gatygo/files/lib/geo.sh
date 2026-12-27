@@ -310,11 +310,11 @@ gatygo_geo_failed_recently() {
 }
 
 # _gatygo_geo_room — how many bytes a geo file may have: 64 MB, and 32 MB of memory stay free (they are
-# downloaded to RAM). exit 1: none
+# downloaded to RAM), but 2 MB always: a small one, or no newer one, needs no more
 _gatygo_geo_room() {
     _gatygo_gk=$(awk '/^MemAvailable:/ { print $2 }' "$GATYGO_SYSROOT/proc/meminfo" 2>/dev/null)
-    [ "${_gatygo_gk:=98304}" -gt 32768 ] || return 1
-    [ "$_gatygo_gk" -lt 98304 ] || _gatygo_gk=98304
+    [ "${_gatygo_gk:=98304}" -lt 98304 ] || _gatygo_gk=98304
+    [ "$_gatygo_gk" -gt 34816 ] || _gatygo_gk=34816
     echo $(((_gatygo_gk - 32768) * 1024))
 }
 
@@ -336,11 +336,7 @@ gatygo_geo_fetch() {
     for _gatygo_pair in "geosite.dat $1" ${2:+"geoip.dat $2"}; do
         _gatygo_n=${_gatygo_pair%% *} _gatygo_u=${_gatygo_pair#* }
         _gatygo_cur=$GATYGO_ASSETS/$_gatygo_n
-        _gatygo_crc=0
-        if ! _gatygo_gr=$(_gatygo_geo_room); then
-            gatygo_log error "geo: $_gatygo_n is not downloaded: the router is short of memory"
-            rm -f "$_gatygo_stage"/*.dat; return 1
-        fi
+        _gatygo_crc=0 _gatygo_gr=$(_gatygo_geo_room)
         if [ "$_gatygo_cond" = 1 ] && [ -f "$_gatygo_cur" ] && { [ ! -L "$_gatygo_cur" ] || [ -f "$_gatygo_stage/.mark" ]; }; then
             _gatygo_code=$(gatygo_curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
                 --retry 2 --retry-delay 5 --proto '=http,https' \

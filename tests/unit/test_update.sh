@@ -964,6 +964,8 @@ touch "$GATYGO_RUN/stopped"; _mine; _n0=$(_logged "apply: once the geo files are
 assert_eq "0 $((_n0 + 1)) $_b0" "$? $(_logged "apply: once the geo files are here$") $(_built)" "Save & Apply with the VPN stopped meanwhile: put off"
 _choose source=allow-domains proxy=geosite:youtube; GATYGO_GITHUB=$M/geo-missing; sh "$CLI" update 2>>"$tmp/stderr.log"
 assert_eq "1 test_failed $_b0" "$? $(_last CODE) $(_built)" "nor can an update fall back to them: an error, nothing changes"
+_nofiles() { case $(_last MESSAGE) in "nothing can be built until the geo files are here"*) echo said ;; *) _last MESSAGE ;; esac; }
+assert_eq "said" "$(_nofiles)" "the result does not speak of a test that never ran"
 _choose source=roscomvpn proxy=geosite:youtube; GATYGO_GITHUB=$M/geo; rm "$GATYGO_RUN/stopped"
 assert_exit 0 "the files are back" gatygo_geo_restore
 sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 domain:mine.example geosite:youtube" "$? $(_names)" "what was saved meanwhile is built"
@@ -1123,6 +1125,7 @@ assert_exit 0 "their arrival builds it" test -e "$GATYGO_RUN/apply-wanted"
 sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 geo_wait $_c0" "$? $(_gatygo_env_get "$GATYGO_RUN/last-select.env" CODE) $(_cfg)" "nor is a switch of the country"
 uci set gatygo.main.profile=''; mv "$SRC/default" "$SRC/default.away"; mkdir "$SRC/default"; echo damaged > "$SRC/default/geosite.dat"; cp "$SRC/default.away/geoip.dat" "$SRC/default/"
 assert_eq "1 test_failed $_c0" "$(_up | cut -d' ' -f1,2) $(_cfg)" "nor by an update that cannot get them"
+assert_eq "said" "$(_nofiles)" "and the result says why"
 rm -r "$SRC/default"; mv "$SRC/default.away" "$SRC/default"; _dats "$SRC/default" "youtube" "direct"
 assert_exit 0 "they come, one category less" gatygo_geo_restore
 assert_eq "geosite:youtube>proxy domain:mine.example>direct" "$(_way_of)" "the config is built again without it"
@@ -1160,7 +1163,7 @@ _fresh; export FREE_KB=5000; assert_eq "0 updated provider ram ram 0 $FLAT_WAY" 
 rm -rf "$GATYGO_RUN"; mkdir "$GATYGO_RUN"; assert_exit 0 "a reboot: gone" gatygo_geo_gone
 assert_exit 0 "and downloaded again" gatygo_geo_restore; assert_eq "ram ram 0" "$(_where)" "to the same place"; unset FREE_KB
 # the flash takes no more in the middle of a file
-printf '#!/bin/sh\nfor _a; do :; done\ncase "$_a" in "$GATYGO_ASSETS"/*) [ -z "$NO_FLASH" ] || case "$_a" in *$NO_FLASH*) echo cut > "$_a"; exit 1 ;; esac ;; *"$GATYGO_STATE"/xray.json*) [ -z "$NO_ROOM" ] || exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/bind/cp"; chmod +x "$tmp/bind/cp"; hash -r
+printf '#!/bin/sh\nfor _a; do :; done\ncase "$1 $_a" in "-dp $GATYGO_ASSETS"/*) [ -z "$NO_BACK" ] || { echo cut > "$_a"; exit 1; } ;; esac\ncase "$_a" in "$GATYGO_ASSETS"/*) [ -z "$NO_FLASH" ] || case "$_a" in *$NO_FLASH*) echo cut > "$_a"; exit 1 ;; esac ;; *"$GATYGO_STATE"/xray.json*) [ -z "$NO_ROOM" ] || exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/bind/cp"; chmod +x "$tmp/bind/cp"; hash -r
 export NO_FLASH=dat; _fresh; assert_eq "0 updated provider ram ram 0 $FLAT_WAY" "$(_up) $(_where) $(_way_of)" "the flash is full after all: in RAM"
 # the files an Xray JSON names stay on the flash: with no room for them they count as not downloaded
 uci set gatygo.main.sub_url=$M/sub; cp "$FIXTURES/geo/"*.dat "$SRC/"
@@ -1180,6 +1183,10 @@ for NO_FLASH in geosite geoip; do
     touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; assert_eq "0 updated $_s0 flash flash 0" "$(_up | cut -d' ' -f1,2) $(_state) $(_where)" "newer files, no room for $NO_FLASH.dat: both of the old ones stay"
 done
 touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; NO_FLASH='' NO_ROOM=1; export NO_ROOM
+# (the file of before cannot be put back either: none is better than half of it, the start brings a new one)
+cp -a "$GATYGO_ASSETS" "$tmp/assets.kept"; export NO_BACK=1 NO_FLASH=geoip; _up >/dev/null
+assert_eq "none flash 0" "$(_where)" "an old file that cannot be put back: no half of it, and nothing beside"; unset NO_BACK; NO_FLASH=''
+rm -rf "$GATYGO_ASSETS"; mv "$tmp/assets.kept" "$GATYGO_ASSETS"
 printf '%s' x >> "$GATYGO_STATE/xray.json"; _s1=$(_state)
 assert_eq "1 write_failed $_s1 0" "$(_up | cut -d' ' -f1,2) $(_state) $(_where | cut -d' ' -f3)" "no room for the config: the files of before stay too"
 unset NO_ROOM NO_FLASH; assert_eq "0 updated flash flash 0" "$(_up | cut -d' ' -f1,2) $(_where)" "the next one is good"

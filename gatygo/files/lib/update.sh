@@ -112,7 +112,9 @@ gatygo_swap() {
             for _gatygo_n in $_gatygo_sn; do
                 rm -f "$GATYGO_ASSETS/$_gatygo_n"
                 if [ -e "$_gatygo_so/$_gatygo_n" ] || [ -L "$_gatygo_so/$_gatygo_n" ]; then
-                    cp -dp "$_gatygo_so/$_gatygo_n" "$GATYGO_ASSETS/$_gatygo_n" || gatygo_log error "geo: $_gatygo_n could not be put back"
+                    # (renamed: half a file under its own name would be taken for a good one)
+                    cp -dp "$_gatygo_so/$_gatygo_n" "$GATYGO_ASSETS/$_gatygo_n.tmp" && mv "$GATYGO_ASSETS/$_gatygo_n.tmp" "$GATYGO_ASSETS/$_gatygo_n" \
+                        || { rm -f "$GATYGO_ASSETS/$_gatygo_n.tmp"; gatygo_log error "geo: $_gatygo_n could not be put back"; }
                 fi
             done
             rm -rf "$_gatygo_so"; _gatygo_swap_undo
@@ -669,6 +671,8 @@ _gatygo_update() {
     case $_gatygo_apply in 1 | 4)
         if [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = failed ]; then
             gatygo_result error write_failed "the new config could not be written; keeping the current config"
+        elif [ "$_gatygo_apply" = 4 ]; then
+            gatygo_result error test_failed "nothing can be built until the geo files are here; keeping the current config"
         else
             gatygo_result error test_failed "new config failed the xray test$_gatygo_why; keeping the current config"
         fi
