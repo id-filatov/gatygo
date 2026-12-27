@@ -900,14 +900,17 @@ expect "routing: a tunnel site is asked of the server, a direct one is not" "you
     for d in youtube.com gosuslugi.ru; do printf "proxy-user = \"gatygo:%s\"\n" "$(cat /etc/gatygo/check.secret)" | curl -K - -s -o /dev/null -m 8 --socks5-hostname 127.0.0.1:10808 http://$d/; done
     grep -oE "youtube\.com|gosuslugi\.ru" /tmp/rt/access.log | sort -u'
 # my rule over a category; the direct resolver is a dnsmasq at home (as in 8d) with an answer of its
-# own for a direct name and for a tunnel one (no test network: the router's dnsmasq drops those)
+# own for a direct name and for a tunnel one (no test network: the router's dnsmasq drops those).
+# rutube.ru is in geosite:whitelist, and nothing before asks for it.
+# The ping: the router still has the MAC of the c2 of before for this address, and would ask past this one
 vm 'ip netns add c2 && ip link add veth-c2 type veth peer name veth-c2p && ip link set veth-c2p netns c2 && ip link set veth-c2 master br-lan up &&
     ip netns exec c2 sh -c "ip link set lo up; ip addr add 192.168.1.51/24 dev veth-c2p; ip link set veth-c2p up; ip route add default via 192.168.1.1"
+    ip netns exec c2 ping -c 1 -W 3 192.168.1.1 >/dev/null 2>&1 || true
     ip netns exec c2 dnsmasq --port=53 --no-resolv --no-hosts --listen-address=192.168.1.51 --bind-interfaces \
-        --address=/gosuslugi.ru/198.18.0.77 --address=/telegram.org/198.18.0.77 -C /dev/null --pid-file=/tmp/c2dns.pid'
+        --address=/rutube.ru/198.18.0.77 --address=/telegram.org/198.18.0.77 -C /dev/null --pid-file=/tmp/c2dns.pid'
 check "routing: my rule and a direct resolver are applied" "uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=ya.ru; uci set gatygo.@rule[-1].to=proxy; uci set gatygo.main.direct_dns=192.168.1.51; $SAVE; $(settled 90)"
 expect "routing: my rule wins over a direct category" "proxy works" 'echo "$(gatygo route ya.ru | jq -r .to) $(gatygo rules | jq -r ".rules[0].status")"'
-expect "routing: a direct name is asked of the direct resolver, a tunnel one is not" "yes no" 'echo $(for d in gosuslugi.ru telegram.org; do nslookup $d 127.0.0.1 2>/dev/null | grep -qF 198.18.0.77 && echo yes || echo no; done)'
+expect "routing: a direct name is asked of the direct resolver, a tunnel one is not" "yes no" 'echo $(for d in rutube.ru telegram.org; do nslookup $d 127.0.0.1 2>/dev/null | grep -qF 198.18.0.77 && echo yes || echo no; done)'
 vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.main.direct_dns; kill $(cat /tmp/c2dns.pid) 2>/dev/null; rm -f /tmp/c2dns.pid; ip netns del c2; ip link del veth-c2 2>/dev/null; true'
 # 28 MB, in RAM; a reboot loses them (here: by hand, the service started again)
 RAM='gatygo routing | jq -r "\"\(.source) \(.files.where) \(.files.size > 10000000) \(.missing | length)\""; ls -l /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat | grep -c " -> /var/run/gatygo/geo/"'
