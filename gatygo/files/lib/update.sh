@@ -170,6 +170,9 @@ _gatygo_reload() {
 #                                      _gatygo_told, its headers in DIR/told.env: the next way
 #     one server, to gatygo's name     the same message may be on a real address: one more way is
 #                                      asked, and its list is taken when its servers are others
+#   200, a list of links               kept (lib/links.jq) and the next way: it has no routing, Xray JSON
+#                                      from any way goes first; done at once when SAVED_WAY brought
+#                                      one the last time too (_gatygo_way_l)
 #   200, anything else                 the next way
 # An address that answered 200 is the last one tried. Only the link's first request retries (the
 # page stays locked while an update runs); gatygo's name is no such request unless it is
@@ -177,9 +180,61 @@ _gatygo_reload() {
 # that answered, as "<kind> <url>"), _gatygo_got (the way), _gatygo_code (the status of
 # the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
 # and _gatygo_refused (1 when SAVED_WAY was refused, or its /json did not answer: the next update
-# starts over). exit 0 done, 1 no address answered 200, 2 the device limit, 3 an address answered,
-# but no way gave a Xray JSON list; with 1 and 3 _gatygo_told may say why.
+# starts over); _gatygo_links is 1 when the subscription is a list of links. exit 0 done, 1 no
+# address answered 200, 2 the device limit, 3 an address answered, but no way gave a subscription;
+# with 1 and 3 _gatygo_told may say why.
 _gatygo_sub_download() {
+    _gatygo_links=0 _gatygo_lkind=''
+    rm -rf "$3/links"
+    _gatygo_sub_ask "$@"
+    _gatygo_sa=$?
+    case $_gatygo_sa:$_gatygo_lkind in [13]:?*) ;; *) return "$_gatygo_sa" ;; esac
+    _gatygo_links_take "$3"
+}
+
+# _gatygo_links_keep DIR — the answer in DIR/body when it is a list of links: kept in DIR/links, one of
+# several servers before one of a single server (that may be a message). exit 1: it is not kept
+_gatygo_links_keep() {
+    [ "$_gatygo_lkind" != many ] || return 1
+    rm -rf "$1/try"; mkdir "$1/try"
+    gatygo_sub_links "$1/body" "$1/try" || return 1
+    _gatygo_lk=$(gatygo_sub_kind "$1/try/body" "$(gatygo_direct_dns)")
+    if [ "$_gatygo_lk" = none ]; then
+        if [ -z "$_gatygo_told" ]; then
+            _gatygo_told=$(gatygo_sub_told "$1/try/body")
+            cp "$1/headers.env" "$1/told.env"
+        fi
+        return 1
+    fi
+    [ -z "$_gatygo_lkind" ] || [ "$_gatygo_lk" = many ] || return 1
+    rm -rf "$1/links"; mv "$1/try" "$1/links"; cp "$1/headers.env" "$1/links/"
+    _gatygo_lkind=$_gatygo_lk _gatygo_lgot=$_gatygo_k _gatygo_lused=$_gatygo_addr _gatygo_lat="$_gatygo_kind $_gatygo_addr"
+}
+
+# _gatygo_links_take DIR — the list kept in DIR/links is the subscription
+_gatygo_links_take() {
+    mv "$1/links/body" "$1/links/headers.env" "$1/"
+    _gatygo_links_note "$1/links/links.json" "$1/headers.env"
+    _gatygo_links=1 _gatygo_got=$_gatygo_lgot _gatygo_used=$_gatygo_lused _gatygo_at=$_gatygo_lat
+    [ "${_gatygo_at%% *}" = link ] || gatygo_log info "subscription downloaded from the ${_gatygo_at%% *} address"
+}
+
+# _gatygo_links_note LINKS_JSON [HEADERS_ENV] — log how many links were left out; the messages among the
+# links go to HEADERS_ENV, after the provider's announcement
+_gatygo_links_note() {
+    _gatygo_ln=$(jq -r 'if .skipped == 0 then empty else "links: \(.skipped) left out, gatygo cannot use them"
+        + (if .insecure > 0 then " (\(.insecure) want a certificate that is not checked: xray has no such option any more)" else "" end) end' "$1")
+    [ -z "$_gatygo_ln" ] || gatygo_log info "$_gatygo_ln"
+    [ -n "${2:-}" ] || return 0
+    _gatygo_ln=$(jq -r '.messages | .[0:10] | join("\n") | .[0:1000]' "$1")
+    [ -n "$_gatygo_ln" ] || return 0
+    _gatygo_la=$(. "$2" 2>/dev/null; printf '%s' "${GATYGO_ANNOUNCE:-}")
+    [ -z "$_gatygo_la" ] || _gatygo_ln=$(printf '%s\n%s' "$_gatygo_la" "$_gatygo_ln")
+    printf 'GATYGO_ANNOUNCE=%s\n' "$(gatygo_shquote "$_gatygo_ln")" >> "$2"
+}
+
+# _gatygo_sub_ask SAVED_WAY HWID DIR [ADDRESS] — the requests of _gatygo_sub_download
+_gatygo_sub_ask() {
     _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
     _gatygo_told='' _gatygo_one=''
     if [ -n "${4:-}" ]; then
@@ -263,6 +318,10 @@ _gatygo_sub_download() {
                 [ "$_gatygo_kind" = link ] || gatygo_log info "subscription downloaded from the $_gatygo_kind address"
                 return 0
             fi
+            if _gatygo_links_keep "$3" && [ "$_gatygo_way_l" = 1 ] && [ "$_gatygo_k" = "$1" ]; then
+                _gatygo_links_take "$3"
+                return 0
+            fi
         done
         [ "$_gatygo_answered" = 0 ] || return 3
     done <<EOF
@@ -307,9 +366,20 @@ _gatygo_update() {
     # 1–2. fetch and validate: the link, then its spare addresses, each asked in the ways of
     # lib/fetch.sh, the one that worked last time first
     _gatygo_way=$(gatygo_way_saved "$GATYGO_SUB_URL")
+    _gatygo_way_l=0
+    ! gatygo_way_links "$GATYGO_SUB_URL" || _gatygo_way_l=1
     _gatygo_asked=$_gatygo_way
-    _gatygo_sub_download "$_gatygo_asked" "$_gatygo_hwid" "$_gatygo_w"
-    _gatygo_dl=$?
+    if gatygo_is_key "$GATYGO_SUB_URL"; then
+        # the key of one server: nothing to download
+        _gatygo_told='' _gatygo_refused=0 _gatygo_links=1 _gatygo_got='' _gatygo_way='' _gatygo_used=$GATYGO_SUB_URL
+        printf '%s' "$GATYGO_SUB_URL" > "$_gatygo_w/key"
+        if gatygo_sub_links "$_gatygo_w/key" "$_gatygo_w"; then _gatygo_dl=0; else _gatygo_dl=4; fi
+        : > "$_gatygo_w/hdr"
+        gatygo_parse_headers "$_gatygo_w/hdr" > "$_gatygo_w/headers.env"
+    else
+        _gatygo_sub_download "$_gatygo_asked" "$_gatygo_hwid" "$_gatygo_w"
+        _gatygo_dl=$?
+    fi
     # the provider wants the device ID on every request and this one went without it: at once again
     # with it (the subscription may be given only to it, the device limit counts it from now on)
     if [ -z "$_gatygo_hwid" ] && { [ "$_gatygo_dl" = 0 ] || [ "$_gatygo_dl" = 3 ]; } \
@@ -317,7 +387,7 @@ _gatygo_update() {
         gatygo_log info "subscription: the provider wants the device ID on every request; asking again with it"
         _gatygo_hwid=$(gatygo_hwid_ensure)
         # the address that answered alone: a dead link before it is not waited for twice
-        _gatygo_asked=${_gatygo_got:-$_gatygo_way}
+        _gatygo_asked=${_gatygo_got:-$_gatygo_way} _gatygo_way_l=$_gatygo_links
         _gatygo_sub_download "$_gatygo_asked" "$_gatygo_hwid" "$_gatygo_w" "$_gatygo_at"
         _gatygo_dl=$?
     fi
@@ -339,12 +409,22 @@ _gatygo_update() {
             gatygo_result error device_limit "panel reports the device limit reached for this subscription; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
         3:*)
-            gatygo_result error not_recognised "the panel answered, but none of the ways gatygo asks gave a Xray JSON list; keeping the current config"
+            gatygo_result error not_recognised "the panel answered, but none of the ways gatygo asks gave a Xray JSON list or links it can use; keeping the current config"
+            rm -rf "$_gatygo_w"; return 1 ;;
+        4:*)
+            _gatygo_why=''
+            [ "$(jq .insecure "$_gatygo_w/links.json" 2>/dev/null)" != 1 ] \
+                || _gatygo_why=': it wants a certificate that is not checked, xray has no such option any more'
+            gatygo_result error key_unsupported "gatygo cannot use this key$_gatygo_why; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
     esac
-    [ "$_gatygo_got" = "$_gatygo_way" ] \
-        || gatygo_log info "subscription: the panel gives a Xray JSON list to the $_gatygo_got request"
-    gatygo_way_save "$_gatygo_got" "$GATYGO_SUB_URL"
+    if [ -n "$_gatygo_got" ]; then
+        _gatygo_form='a Xray JSON list'
+        [ "$_gatygo_links" = 0 ] || _gatygo_form='a list of links'
+        [ "$_gatygo_got" = "$_gatygo_way" ] \
+            || gatygo_log info "subscription: the panel gives $_gatygo_form to the $_gatygo_got request"
+        gatygo_way_save "$_gatygo_got" "$GATYGO_SUB_URL" "$_gatygo_links"
+    fi
     _gatygo_sub_changed=1
     [ -f "$GATYGO_STATE/subscription.json" ] \
         && [ "$(sha256sum < "$_gatygo_w/body")" = "$(sha256sum < "$GATYGO_STATE/subscription.json")" ] && _gatygo_sub_changed=0
@@ -353,7 +433,9 @@ _gatygo_update() {
     # files the config failed the test with are not downloaded again for this subscription for a day.
     _gatygo_geo_ok=0 _gatygo_geo_fail=0 _gatygo_geo_def=0 _gatygo_geo_dl=0
     _gatygo_body_sha=$(sha256sum < "$_gatygo_w/body" | cut -d' ' -f1)
-    if _gatygo_urls=$(gatygo_geo_urls "$_gatygo_w/headers.env" "$_gatygo_w/body") \
+    # Links name no geo data.
+    _gatygo_urls=''
+    if [ "$_gatygo_links" = 0 ] && _gatygo_urls=$(gatygo_geo_urls "$_gatygo_w/headers.env" "$_gatygo_w/body") \
         && { [ "$_gatygo_sub_changed" = 1 ] || gatygo_geo_due \
             || ! gatygo_geo_source_matches "${_gatygo_urls% *}" "${_gatygo_urls#* }"; }; then
         if gatygo_geo_is_default "${_gatygo_urls% *}"; then

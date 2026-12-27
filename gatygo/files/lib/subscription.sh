@@ -19,6 +19,18 @@ gatygo_sub_validate() {
     return 1
 }
 
+# gatygo_sub_links FILE DIR — FILE as share links, a key or a list (lib/links.jq): DIR/body is the Xray
+# JSON list made of them, DIR/links.json the counts of what was left out and the provider's messages.
+# exit 1: no link in it that gatygo can use (DIR/links.json says why). The links are secrets: the log
+# never has them.
+gatygo_sub_links() {
+    jq -Rs -f "${GATYGO_LIB:-/usr/lib/gatygo}/links.jq" "$1" > "$2/links.all" 2>/dev/null \
+        && jq -c .profiles "$2/links.all" > "$2/body" && jq -c 'del(.profiles)' "$2/links.all" > "$2/links.json"
+    _gatygo_slrc=$?
+    rm -f "$2/links.all"
+    [ "$_gatygo_slrc" = 0 ] && gatygo_sub_validate "$2/body" 2>/dev/null
+}
+
 # jq filter: the servers a body names, [{a: address, p: port, id}], whatever the protocol
 _GATYGO_JQ_SERVERS='[.[] | .outbounds[]? | select((.protocol // "") | IN("freedom", "blackhole", "dns", "loopback") | not)
     | (.settings // {}) | (.vnext // .servers // .peers // [.])[]?

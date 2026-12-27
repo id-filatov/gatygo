@@ -93,11 +93,17 @@ gatygo_way_saved() {
     _gatygo_env_get "$_gatygo_wfile" GATYGO_WAY
 }
 
-# gatygo_way_save WAY URL — keep WAY for the link URL (0600, atomic); a file that already says so
+# gatygo_way_links URL — exit 0 when that way brought a list of links, no way having Xray JSON
+gatygo_way_links() {
+    [ -n "$(gatygo_way_saved "$1")" ] && [ "$(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_LINKS)" = 1 ]
+}
+
+# gatygo_way_save WAY URL [1] — keep WAY for the link URL, 1: it brought a list of links (0600, atomic); a file that already says so
 # is left alone: the router's flash is not written on every update
 gatygo_way_save() {
     _gatygo_wfile="$GATYGO_STATE/sub-way.env"
     _gatygo_wnew=$(printf 'GATYGO_WAY=%s\nGATYGO_WAY_FOR=%s' "$(gatygo_shquote "$1")" "$(gatygo_shquote "$(_gatygo_way_for "$2")")")
+    [ "${3:-}" != 1 ] || _gatygo_wnew=$(printf "%s\nGATYGO_WAY_LINKS='1'" "$_gatygo_wnew")
     [ "$(cat "$_gatygo_wfile" 2>/dev/null)" = "$_gatygo_wnew" ] && return 0
     printf '%s\n' "$_gatygo_wnew" > "$_gatygo_wfile.tmp" && chmod 600 "$_gatygo_wfile.tmp" \
         && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"

@@ -803,6 +803,33 @@ vm 'uci set gatygo.main.hwid="$(cat /tmp/hwid.pre)"; uci commit gatygo; rm -f /t
 # put back for section 10 without a reload: its download would still run when section 10 starts
 vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.@device[0]; uci set gatygo.main.loglevel=warning; uci commit gatygo'
 
+echo "== 9d. a list of links, and keys of live servers"
+vm 'gatygo forget; gatygo connect http://10.0.2.2:8787/sub-links'; vm "$UPD"
+expect "a list of links: a profile for every server" "true ok 📍 Alpha,Bravo,Charlie" 'gatygo status | jq -r "\"\(.running) \(.last_update.result) \([.profiles[].remarks] | join(\",\"))\""'
+expect "a hysteria2 server is looked up outside the tunnel" "1" 'gatygo select Charlie >/dev/null 2>&1; uci get dhcp.@dnsmasq[0].server | grep -o "/relay-3.example.com/" | wc -l'
+# a vless and a hysteria2 server on the router itself, the same core; what goes through one is in its access log
+vm 'mkdir -p /tmp/srv && cd /tmp/srv && X=/usr/lib/gatygo/core/xray && $X tls cert --domain=srv.example --name=srv.example > c.json &&
+    jq "{log: {loglevel: \"warning\", access: \"/tmp/srv/access.log\"}, outbounds: [{tag: \"out\", protocol: \"freedom\"}], inbounds: [
+        {tag: \"in-vless\", listen: \"192.168.1.1\", port: 18080, protocol: \"vless\", settings: {decryption: \"none\", clients: [{id: \"11111111-2222-4333-8444-555555555555\"}]}, streamSettings: {network: \"ws\", wsSettings: {path: \"/w\"}}},
+        {tag: \"in-hy2\", listen: \"192.168.1.1\", port: 18443, protocol: \"hysteria\", settings: {version: 2, clients: [{auth: \"p@ss\"}]},
+         streamSettings: {network: \"hysteria\", security: \"tls\", tlsSettings: {alpn: [\"h3\"], certificates: [.]}, hysteriaSettings: {version: 2, auth: \"p@ss\"},
+           finalmask: {udp: [{type: \"salamander\", settings: {password: \"obfs\"}}]}}}]}" c.json > s.json &&
+    jq -r ".certificate | join(\"\n\")" c.json > c.pem && $X tls hash --cert c.pem > hash.txt
+    ($X run -c s.json > s.log 2>&1 &)'
+# through KEY SERVER_TAG — connect with KEY, then ask for a site through the tunnel
+through() {
+    vm "gatygo forget; gatygo connect '$1'"; vm "$UPD; sleep 2; : > /tmp/srv/access.log"
+    check "$2: a site opens" 'printf "proxy-user = \"gatygo:%s\"\n" "$(cat /etc/gatygo/check.secret)" | curl -K - -s -o /dev/null -m 15 --socks5-hostname 127.0.0.1:10808 http://downloads.openwrt.org/'
+    check "$2: through that server" "grep -q 'downloads.openwrt.org.*\[$2' /tmp/srv/access.log"
+}
+through 'vless://11111111-2222-4333-8444-555555555555@192.168.1.1:18080?type=ws&path=%2Fw#My server' in-vless
+expect "a key: its name is the profile" "My server" 'gatygo status | jq -r .profile_used'
+expect "LAN DNS goes through it" "1" 'nslookup openwrt.org 127.0.0.1 >/dev/null 2>&1; grep -c "1.1.1.1:443" /tmp/srv/access.log | sed "s/[1-9][0-9]*/1/"'
+PIN=$(vm 'grep -oE "[0-9a-f]{64}" /tmp/srv/hash.txt | head -n 1')
+through "hysteria2://p%40ss@192.168.1.1:18443/?sni=srv.example&obfs=salamander&obfs-password=obfs&insecure=1&pinSHA256=$PIN#Hy" in-hy2
+check "no key in the log" '! logread | grep -E "gatygo|xray" | grep -qE "p%40ss|p@ss|11111111-2222"'
+vm 'kill $(pgrep -f "[r]un -c s.json") 2>/dev/null; rm -rf /tmp/srv; gatygo forget; gatygo connect http://10.0.2.2:8787/sub'; vm "$UPD"
+
 echo "== 10. start again, reboot"
 # the cached config needs geo files that are gone (as after a sysupgrade): start gets them first
 vm 'rm -f /usr/share/xray/geosite.dat /usr/share/xray/geoip.dat; /etc/init.d/gatygo start; sleep 5'

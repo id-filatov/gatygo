@@ -462,8 +462,9 @@ return view.extend({
 	handleConnect: function(ev) {
 		ev.preventDefault();
 		var url = this.panel.querySelector('.gg-url').value.trim();
-		if (!/^https?:\/\/\S+$/.test(url)) {
-			this.urlError = _('This does not look like a link. It starts with https://');
+		// a subscription link, or the key of one server (its name, after the #, may have spaces)
+		if (!/^(https?:\/\/\S+|(vless|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?)$/.test(url)) {
+			this.urlError = _('This is neither a link nor a key. A link starts with https://, a key with vless:// or hysteria2://');
 			this.repaint();
 			return;
 		}
@@ -526,6 +527,10 @@ return view.extend({
 			p.title = _('Your provider’s server did not recognise this router');
 			p.text = _('It answered, but not with a list of countries. Ask your provider whether routers are supported.') + kept;
 			p.action = retry;
+			break;
+		case 'key_unsupported':
+			p.title = _('gatygo cannot use this key');
+			p.text = _('Check that you copied the whole key, or ask your provider for another one.') + kept;
 			break;
 		case 'provider_message':
 			// what the provider says in place of the servers, as it wrote it
@@ -632,6 +637,7 @@ return view.extend({
 			detail = (lu.code == 'provider_message') ? null : lu.message;
 			error = (lu.code == 'fetch_failed') ? _('This link did not work. Check that you copied the whole link from your provider.')
 				: (lu.code == 'not_recognised') ? _('The server answered, but not with a list of countries. Ask your provider whether routers are supported.')
+				: (lu.code == 'key_unsupported') ? _('gatygo cannot use this key. Check that you copied the whole key, or ask your provider for another one.')
 				: (lu.code == 'provider_message') ? _('Your provider sent a message instead of countries: “%s”.').format(lu.text)
 				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your provider’s account and try again.')
 				: (lu.code == 'core_failed') ? _('gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again.')
@@ -639,9 +645,9 @@ return view.extend({
 		}
 		return [
 			E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' }), _('Not set up yet') ]),
-			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider. gatygo downloads the subscription and connects your whole home network.')),
+			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider, or the key of one server (vless, hysteria2). gatygo connects your whole home network.')),
 			E('form', { 'class': 'gg-field' + (error ? ' is-bad' : ''), 'novalidate': '', 'submit': ui.createHandlerFn(this, 'handleConnect') }, [
-				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': 'https://', 'aria-label': _('Subscription link'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
+				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': 'https://', 'aria-label': _('Subscription link or key'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
 				E('button', { 'class': 'cbi-button cbi-button-action important', 'type': 'submit', 'disabled': dis, 'data-key': 'connect' }, failed ? _('Update') : _('Connect'))
 			]),
 			error ? E('p', { 'class': 'gg-field-error' }, [ error ]) : '',

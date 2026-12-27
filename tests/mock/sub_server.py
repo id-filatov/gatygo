@@ -34,6 +34,10 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-stubreal like /sub-stub, the message on a server that has an address (stub.example.com)
   GET /sub-one      Xray JSON of one server (one.example.com) to every name, 403 to /json
   GET /sub-oneown   no /json (403); the same one server to "gatygo/...", base64 to the rest
+  GET /sub-links    no /json (400); a base64 list of share links (LINKS) to every name, a list that is
+                    a message to "v2rayNG/..."
+  GET /sub-linksjson  the same list, the Xray JSON subscription only to "Streisand/..."
+  GET /sub-linksmsg  a base64 list that is a message, to everyone
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
@@ -119,7 +123,20 @@ MESSAGE_ZERO = body(profile("Your plan has ended", "0.0.0.0", 1, "vless"))
 MESSAGE_REAL = body(profile("App not supported", "stub.example.com", 443), profile("Install another app", "stub.example.com", 443))
 ONE = body(profile("The only one", "one.example.com", 8443))
 
-SUBS = ("/sub-stub", "/sub-stuball", "/sub-stubexact", "/sub-stubrefuse", "/sub-stubreal", "/sub-one", "/sub-oneown",
+U = "00000000-0000-4000-8000-000000000000"
+STUB = "vless://%s@192.0.2.0:1?type=tcp&security=none#" % U
+REALITY = "security=reality&sni=node.example.net&fp=chrome&pbk=TaZ1t7htFxYjbxXzkFQz_vdueb-SBrgL_-SEcvgMdEw&sid=0123456789abcdef"
+LINKS = "\n".join([
+    STUB + "Until%2031.12.2099",
+    "vless://%s@relay-1.example.com:443?encryption=none&flow=xtls-rprx-vision&type=tcp&%s#%%F0%%9F%%93%%8D%%20Alpha" % (U, REALITY),
+    "vless://%s@relay-2.example.com:8443?type=xhttp&path=%%2Fx&%s#Bravo" % (U, REALITY),
+    "hysteria2://pass@relay-3.example.com:443?sni=node.example.net#Charlie",
+    "hysteria2://pass@relay-4.example.com:443?insecure=1#No check",
+    "trojan://secret@relay-5.example.com:443#Another protocol",
+])
+LINKS_MESSAGE = STUB + "The%20app%20is%20too%20old\n" + STUB + "Update%20it\n"
+
+SUBS = ("/sub-links", "/sub-linksjson", "/sub-linksmsg", "/sub-stub", "/sub-stuball", "/sub-stubexact", "/sub-stubrefuse", "/sub-stubreal", "/sub-one", "/sub-oneown",
         "/sub", "/sub-maxdev", "/sub-norouting", "/sub-nogeo", "/sub-nohwid", "/sub-closed", "/sub-own", "/sub-refuse", "/sub-never",
         "/sub-picky", "/sub-jsondrop", "/sub-gone", "/sub-expired", "/sub-dropown", "/sub-probeok", "/sub-refuseown",
         "/sub-alwayshwid", "/sub-alwayshwid-strict", "/sub-alwayshwid-refuse")
@@ -129,6 +146,10 @@ def answer(path, ua, json_path):
     HTTP status; "drop": no answer"""
     if path.startswith(("/sub-stub", "/sub-one")) and json_path:
         return 403
+    if path.startswith("/sub-links"):
+        if path == "/sub-linksjson" and ua.startswith("Streisand/"):
+            return True
+        return 400 if json_path else LINKS_MESSAGE if path == "/sub-linksmsg" or ua.startswith("v2rayNG/") else LINKS
     if path == "/sub-stub":
         return True if ua.startswith("Happ/") else MESSAGE
     if path == "/sub-stubexact":
@@ -193,6 +214,10 @@ class H(BaseHTTPRequestHandler):
             if a == "drop":
                 self.close_connection = True
                 return
+            if isinstance(a, str):
+                self._send(200, base64.b64encode(a.encode()), [("Content-Type", "text/plain"), ("profile-title", b64("Example VPN")),
+                           ("announce", b64("From the header"))])
+                return
             if isinstance(a, bytes):
                 self._send(200, a, [("Content-Type", "application/json"), ("profile-title", b64("Example VPN")),
                                     ("subscription-userinfo", "upload=0; download=5; total=5; expire=0")])
@@ -202,7 +227,7 @@ class H(BaseHTTPRequestHandler):
                 return
             always = [("subscription-always-hwid-enable", "1")] if path.startswith("/sub-alwayshwid") else []
             if not a or (path not in ("/sub-nohwid", "/sub-alwayshwid", "/sub-alwayshwid-refuse") and not self.headers.get("x-hwid")):
-                self._send(200, base64.b64encode(b"vless://00000000-0000-4000-8000-000000000000@relay-1.example.com:443#tile\n"),
+                self._send(200, base64.b64encode(b"trojan://secret@relay-1.example.com:443#tile\n"),
                            [("Content-Type", "text/plain; charset=utf-8")] + always)
                 return
             hdrs = [("Content-Type", "application/json"),

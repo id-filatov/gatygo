@@ -8,8 +8,9 @@
 . "${GATYGO_LIB:-/usr/lib/gatygo}/subscription.sh"
 
 # jq: "ADDRESS PORT" of an outbound's server (vless/vmess vnext, trojan/shadowsocks servers, or
-# the flat form), nothing for direct and block
-_GATYGO_JQ_ENDPOINT='def endpoint: (.settings.vnext[0]? // .settings.servers[0]? // .settings // {})
+# the flat form), nothing for direct and block, nor for hysteria: it answers over UDP alone, and no
+# time is better than "no reply" from a server that works
+_GATYGO_JQ_ENDPOINT='def endpoint: select(.protocol != "hysteria") | (.settings.vnext[0]? // .settings.servers[0]? // .settings // {})
     | select((.address | type) == "string" and (.port | type) != "null") | "\(.address) \(.port)";'
 
 # gatygo_ping_endpoints SUB_JSON — print every server of the subscription once, "ADDRESS PORT"
@@ -42,7 +43,7 @@ gatygo_ping_probe() {
 }
 
 # gatygo_ping_run SUB_JSON — probe every server, 8 at a time; print [{remarks, ms|null}] in the
-# page's order, ms = the profile's fastest server
+# page's order, ms = the profile's fastest server; a profile of hysteria servers alone is left out
 gatygo_ping_run() {
     _gatygo_w=$(mktemp -d) _gatygo_i=0 _gatygo_pids=''
     gatygo_ping_endpoints "$1" > "$_gatygo_w/list"
@@ -61,7 +62,7 @@ gatygo_ping_run() {
     cat "$_gatygo_w"/r* 2>/dev/null \
         | jq -Rn '[inputs | split("\t") | select((.[1] // "") != "") | {(.[0]): (.[1] | tonumber)}] | add // {}' > "$_gatygo_w/ms.json"
     jq -c --slurpfile ms "$_gatygo_w/ms.json" \
-        "$_GATYGO_JQ_ENDPOINT $_GATYGO_JQ_PROFILES | map({remarks, ms: ([.outbounds[] | endpoint | \$ms[0][.] // empty] | min)})" "$1"
+        "$_GATYGO_JQ_ENDPOINT $_GATYGO_JQ_PROFILES | map(select(any(.outbounds[]; .protocol == \"hysteria\") and ([.outbounds[] | endpoint] == []) | not)) | map({remarks, ms: ([.outbounds[] | endpoint | \$ms[0][.] // empty] | min)})" "$1"
     rm -rf "$_gatygo_w"
 }
 

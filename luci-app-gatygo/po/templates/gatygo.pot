@@ -364,20 +364,20 @@ msgstr ""
 msgid "Start the VPN at boot and keep it running."
 msgstr ""
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Subscription URL"
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Subscription link or key"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Stored on the router only. The log never shows it."
+msgid "The link from your VPN provider, or the key of one server (vless, hysteria2). Stored on the router only. The log never shows it."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Expecting an http:// or https:// URL"
+msgid "Expecting a link (https://) or a key (vless://, hysteria2://)"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Subscription URL, masked"
+msgid "Subscription link or key, masked"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
@@ -673,7 +673,7 @@ msgid "An update is already running."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "This does not look like a link. It starts with https://"
+msgid "This is neither a link nor a key. A link starts with https://, a key with vless:// or hysteria2://"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -766,6 +766,14 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "It answered, but not with a list of countries. Ask your provider whether routers are supported."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "gatygo cannot use this key"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Check that you copied the whole key, or ask your provider for another one."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -881,6 +889,10 @@ msgid "The server answered, but not with a list of countries. Ask your provider 
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "gatygo cannot use this key. Check that you copied the whole key, or ask your provider for another one."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Your provider sent a message instead of countries: “%s”."
 msgstr ""
 
@@ -901,11 +913,7 @@ msgid "Not set up yet"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Paste the subscription link from your VPN provider. gatygo downloads the subscription and connects your whole home network."
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Subscription link"
+msgid "Paste the subscription link from your VPN provider, or the key of one server (vless, hysteria2). gatygo connects your whole home network."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js

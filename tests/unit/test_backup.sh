@@ -102,5 +102,14 @@ assert_eq "1.1.1.1 192.168.1.5 1" "$(uci get 'gatygo.@rule[2].ip') $(uci get 'ga
 _populate; assert_exit 1 "a full flash" env UCI_STUB_COMMIT_RC=1 sh "$CLI" restore "$tmp/b.json"
 assert_eq "" "$(_log)" "nothing is applied"
 
+# --- a server's key in the link's place, its name with a space; half a key is no link
+SRV="vless://11111111-2222-4333-8444-555555555555@h.example:443?type=tcp#📍 It's here"
+_populate; uci set "gatygo.main.sub_url=$SRV"; sh "$CLI" backup > "$tmp/key.json"
+_populate; assert_exit 0 "a backup with a key" sh "$CLI" restore "$tmp/key.json"
+assert_eq "$SRV" "$(uci get gatygo.main.sub_url)" "the key comes back as it was"
+_populate; jq '.main.sub_url = "vless://no-server"' "$tmp/key.json" > "$tmp/nokey.json"
+sh "$CLI" restore "$tmp/nokey.json" 2>/dev/null
+assert_eq "" "$(uci -q get gatygo.main.sub_url)" "half a key is left out"
+
 rm -rf "${tmp:?}"
 report

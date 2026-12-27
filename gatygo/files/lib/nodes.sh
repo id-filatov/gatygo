@@ -31,7 +31,7 @@ gatygo_nodes() {
            balancer: (if $bal == "" then null else $bal end),
            nodes: [.outbounds[] | select(.protocol != "dns" and .protocol != "blackhole")
                    | .tag as $t
-                   | {tag: $t, address: (.settings.vnext[0].address // ""),
+                   | {tag: $t, address: (.settings.vnext[0].address // .settings.address // ""),
                       in_use: ($sel | any(. == $t)),
                       up: ($traffic[$t].up // 0), down: ($traffic[$t].down // 0)}]}' "$1"
 }

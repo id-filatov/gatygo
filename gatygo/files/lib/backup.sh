@@ -67,7 +67,8 @@ _gatygo_backup_plan() {
         if type == "object" and .gatygo_backup == 1 and (.main | type) == "object" then . else error("not a backup") end
         | (.main
             | opt("enabled"; bool), opt("send_hwid"; bool), opt("ipv6_block"; bool),
-              opt("sub_url"; plain(4096) and (startswith("http://") or startswith("https://")) and (contains(" ") | not)),
+              opt("sub_url"; plain(4096) and (((startswith("http://") or startswith("https://")) and (contains(" ") | not))
+                or ((startswith("vless://") or startswith("hysteria2://") or startswith("hy2://")) and (split("#")[0] | contains("@") and (contains(" ") | not))))),
               opt("profile"; plain(512)),
               opt("update_interval"; . == "off" or within(1; 999)),
               opt("tproxy_port"; within(1; 65535)), opt("dns_port"; within(1; 65535)), opt("check_port"; within(1; 65535)),

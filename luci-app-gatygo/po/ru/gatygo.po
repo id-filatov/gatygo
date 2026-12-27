@@ -369,21 +369,21 @@ msgstr "Включить"
 msgid "Start the VPN at boot and keep it running."
 msgstr "Запускать VPN при загрузке роутера и держать его включённым."
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Subscription URL"
-msgstr "Ссылка на подписку"
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Subscription link or key"
+msgstr "Ссылка на подписку или ключ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Stored on the router only. The log never shows it."
-msgstr "Хранится только на роутере. В журнал не попадает."
+msgid "The link from your VPN provider, or the key of one server (vless, hysteria2). Stored on the router only. The log never shows it."
+msgstr "Ссылка от VPN-провайдера или ключ одного сервера (vless, hysteria2). Хранится только на роутере. В журнал не попадает."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Expecting an http:// or https:// URL"
-msgstr "Нужна ссылка вида http:// или https://"
+msgid "Expecting a link (https://) or a key (vless://, hysteria2://)"
+msgstr "Нужна ссылка (https://) или ключ (vless://, hysteria2://)"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Subscription URL, masked"
-msgstr "Ссылка на подписку, скрытая"
+msgid "Subscription link or key, masked"
+msgstr "Ссылка на подписку или ключ, скрыто"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Change"
@@ -680,8 +680,8 @@ msgid "An update is already running."
 msgstr "Обновление уже идёт."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "This does not look like a link. It starts with https://"
-msgstr "Это не похоже на ссылку. Она начинается с https://"
+msgid "This is neither a link nor a key. A link starts with https://, a key with vless:// or hysteria2://"
+msgstr "Это не ссылка и не ключ. Ссылка начинается с https://, ключ — с vless:// или hysteria2://"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "You stay connected with the previous settings."
@@ -774,6 +774,14 @@ msgstr "Сервер провайдера не распознал этот ро�
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "It answered, but not with a list of countries. Ask your provider whether routers are supported."
 msgstr "Он ответил, но не списком стран. Спросите провайдера, поддерживаются ли роутеры."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "gatygo cannot use this key"
+msgstr "gatygo не может использовать этот ключ"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Check that you copied the whole key, or ask your provider for another one."
+msgstr "Проверьте, что скопировали ключ целиком, или попросите у провайдера другой."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Your provider sent a message instead of countries"
@@ -888,6 +896,10 @@ msgid "The server answered, but not with a list of countries. Ask your provider 
 msgstr "Сервер ответил, но не списком стран. Спросите провайдера, поддерживаются ли роутеры."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "gatygo cannot use this key. Check that you copied the whole key, or ask your provider for another one."
+msgstr "gatygo не может использовать этот ключ. Проверьте, что скопировали его целиком, или попросите у провайдера другой."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Your provider sent a message instead of countries: “%s”."
 msgstr "Провайдер прислал сообщение вместо списка стран: «%s»."
 
@@ -908,12 +920,8 @@ msgid "Not set up yet"
 msgstr "Ещё не настроено"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Paste the subscription link from your VPN provider. gatygo downloads the subscription and connects your whole home network."
-msgstr "Вставьте ссылку на подписку от VPN-провайдера. gatygo загрузит подписку и подключит всю домашнюю сеть."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Subscription link"
-msgstr "Ссылка на подписку"
+msgid "Paste the subscription link from your VPN provider, or the key of one server (vless, hysteria2). gatygo connects your whole home network."
+msgstr "Вставьте ссылку на подписку от VPN-провайдера или ключ одного сервера (vless, hysteria2). gatygo подключит всю домашнюю сеть."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Connect"

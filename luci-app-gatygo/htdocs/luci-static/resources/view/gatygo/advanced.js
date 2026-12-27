@@ -377,6 +377,13 @@ function fmtIn(epoch) {
 // https://panel.example.com/sub/AbCdEfGhIjKl -> https://panel.example.com/sub/AbCd***IjKl:
 // the server is readable, the secret part of the link is not
 function maskUrl(u) {
+	// a key: the server and its name are readable, the user's ID or password and the rest are not
+	var k = /^(vless|hysteria2|hy2):\/\/[^?#]*@([^?#\/]+)[^#]*(#.*)?$/.exec(u);
+	if (k) {
+		var name = (k[3] || '').slice(1);
+		try { name = decodeURIComponent(name); } catch (e) { }
+		return k[1] + '://***@' + k[2] + (name ? ' ' + name : '');
+	}
 	var m = /^(https?:\/\/[^\/]+\/(?:.*\/)?)([^\/]*)$/.exec(u);
 	if (!m) return u.slice(0, 8) + '***';
 	return m[1] + (m[2].length > 10 ? m[2].slice(0, 4) + '***' + m[2].slice(-4) : '***');
@@ -1098,11 +1105,11 @@ return view.extend({
 		o = named(s.option(form.Flag, 'enabled', _('Enable'), _('Start the VPN at boot and keep it running.')));
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'sub_url', _('Subscription URL'), _('Stored on the router only. The log never shows it.'));
+		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('The link from your VPN provider, or the key of one server (vless, hysteria2). Stored on the router only. The log never shows it.'));
 		o.rmempty = false;
 		o.placeholder = 'https://';
 		o.validate = function(section_id, value) {
-			return (!value || /^https?:\/\/\S+$/.test(value)) ? true : _('Expecting an http:// or https:// URL');
+			return (!value || /^(https?:\/\/\S+|(vless|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?)$/.test(value)) ? true : _('Expecting a link (https://) or a key (vless://, hysteria2://)');
 		};
 		// A stored link is shown masked, in a field of its own; Change swaps in the real, empty field.
 		o.renderWidget = function(section_id, option_index, cfgvalue) {
@@ -1118,7 +1125,7 @@ return view.extend({
 				else [ 'keyup', 'blur', 'change' ].forEach(function(t) { input.dispatchEvent(new Event(t, { bubbles: true })); });
 			};
 			var shown = E('div', { 'class': 'gg-url-row' }, [
-				E('input', { 'class': 'cbi-input-text', 'type': 'text', 'readonly': '', 'value': maskUrl(cfgvalue), 'aria-label': _('Subscription URL, masked') }),
+				E('input', { 'class': 'cbi-input-text', 'type': 'text', 'readonly': '', 'value': maskUrl(cfgvalue), 'aria-label': _('Subscription link or key, masked') }),
 				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': function(ev) { ev.preventDefault(); swap(true); } }, _('Change')),
 				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function(ev) { ev.preventDefault(); confirmForget(); } }, _('Delete'))
 			]);

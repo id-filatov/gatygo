@@ -60,7 +60,7 @@ case $1 in
 			connect)
 				_u=$(jq -r '.url // empty' 2>/dev/null)
 				case $_u in
-					http://?* | https://?*)
+					http://?* | https://?* | vless://?* | hysteria2://?* | hy2://?*)
 						# detach fully: the first start downloads the subscription
 						("$GATYGO" connect "$_u" </dev/null >/dev/null 2>&1 &)
 						echo '{"started":true}'

@@ -534,7 +534,7 @@ uci set gatygo.main.sub_url=$M/sub-refuse
 _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "a server that refuses gatygo's name"
 assert_eq "/sub-refuse gatygo/dev;/sub-refuse $MX;/sub-refuse/json $MX;/sub-refuse Happ/3.0.0;/sub-refuse v2rayNG/1.10.5;/sub-refuse v2rayN/7.13.2;/sub-refuse Streisand/1.6.40" "$(_asked)" "a refusal of gatygo's name: the other names follow"
 assert_eq "not_recognised" "$(_last CODE)" "CODE=not_recognised"
-assert_eq "the panel answered, but none of the ways gatygo asks gave a Xray JSON list; keeping the current config" "$(_last MESSAGE)" "the message says so"
+assert_eq "the panel answered, but none of the ways gatygo asks gave a Xray JSON list or links it can use; keeping the current config" "$(_last MESSAGE)" "the message says so"
 assert_eq "$_xr" "$(sha256sum < "$GATYGO_STATE/xray.json")" "the config is untouched"
 
 uci set gatygo.main.sub_url=$M/sub-never
@@ -782,6 +782,43 @@ case $(_dnsmasq) in "127.0.0.1#"*"|1") _t_ok ;; *) _t_bad "the reload's own rebu
 assert_eq "1" "$((_t1 - _t0 < 5))" "and does not wait for the lock its init script holds"
 gatygo_dns_restore; rm -f "$tmp/xray-runs"; uci delete 'gatygo.@rule[0]'
 unset GATYGO_PROCD_LOCK UBUS_STUB_RUNNING_FILE
+
+# --- a subscription that is a list of links (lib/links.jq): taken when no way gives Xray JSON; the
+#     provider's messages in it join its announcement, what gatygo cannot use is counted
+GATYGO_STATE="$tmp/state-links" GATYGO_ASSETS="$tmp/assets-links"; mkdir -p "$GATYGO_ASSETS"
+uci set gatygo.main.sub_url=$M/sub-links; uci set gatygo.main.profile=''; uci set gatygo.main.send_hwid=1
+_mark; _g0=$(_geo_requests)
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a list of links is a subscription"
+assert_eq "7" "$(_asked | tr ';' '\n' | grep -c .)" "every way is asked for Xray JSON first"
+assert_eq "📍 Alpha|Bravo|Charlie" "$(gatygo_sub_profiles "$GATYGO_STATE/subscription.json" | jq -r 'map(.remarks) | join("|")')" "a profile for every server"
+assert_eq "ok 📍 Alpha" "$(_last RESULT) $(cat "$GATYGO_STATE/profile")" "the first one is used"
+assert_eq "$_g0" "$(_geo_requests)" "links need no geo files"
+assert_eq "gatygo 1" "$(_way) $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_LINKS)" "the way is kept, and what it brings"
+assert_eq "From the header
+Until 31.12.2099" "$(sh "$CLI" status | jq -r .provider.announce)" "the messages: the header's, then the list's"
+assert_eq "1" "$(grep -c "links: 2 left out, gatygo cannot use them (1 want a certificate" "$SYSLOG_STUB_FILE")" "the log counts the links left out"
+_mark; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 /sub-links gatygo/dev" "$(_last RESTARTED) $(_asked)" "the next update: one request, nothing changed"
+uci set gatygo.main.profile=Charlie; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "Charlie hysteria" "$(cat "$GATYGO_STATE/profile") $(jq -r '.outbounds[0].protocol' "$GATYGO_STATE/xray.json")" "a hysteria2 server is used"
+uci set gatygo.main.profile=''; uci set gatygo.main.sub_url=$M/sub-linksjson; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "streisand  22" "$(_way) $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_LINKS) $(jq length "$GATYGO_STATE/subscription.json")" "Xray JSON from the last way goes before the links of the first"
+uci set gatygo.main.sub_url=$M/sub-linksmsg
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "a list that is a message is no subscription"
+assert_eq "provider_message The app is too old / Update it" "$(_last CODE) $(_last TEXT)" "the message is told"
+
+# --- a server's key in the link's place: nothing is downloaded
+uci set "gatygo.main.sub_url=hysteria2://k3ysecret@relay-9.example.com:443?sni=n.example#My server"
+_mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a key works"
+assert_eq "ok My server " "$(_last RESULT) $(cat "$GATYGO_STATE/profile") $(_asked)" "its name is the profile's, no request is made"
+assert_eq "null" "$(sh "$CLI" status | jq -c .provider.announce)" "nothing of the last provider is shown"
+_sha=$(sha256sum < "$GATYGO_STATE/xray.json")
+uci set "gatygo.main.sub_url=hysteria2://k3ysecret@relay-9.example.com:443?insecure=1#x"
+gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "a key with no check of the certificate"
+assert_eq "key_unsupported" "$(_last CODE)" "is refused"
+case $(_last MESSAGE) in *certificate*) _t_ok ;; *) _t_bad "and the message says why: $(_last MESSAGE)" ;; esac
+assert_eq "$_sha" "$(sha256sum < "$GATYGO_STATE/xray.json")" "the config stays"
+assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -c "k3ysecret")" "a key is never logged"
 
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -cE '127\.0\.0\.1|localhost')" "system log and stderr never contain the subscription host"
 
