@@ -45,6 +45,8 @@ start_service() {
 	mkdir -p "$GATYGO_STATE" "$GATYGO_RUN" "$GATYGO_ASSETS"
 	chmod 700 "$GATYGO_STATE"
 	rm -f "$GATYGO_RUN/stopped"
+	# a config and its geo files the power cut kept from their places
+	gatygo_geo_settle
 	# the old core an upgrade kept for its rollback, left behind when the power went mid-way
 	gatygo_locked upgrade || rm -rf "$GATYGO_CORE_DIR.prev"
 	gatygo_crash_clear
@@ -202,8 +204,9 @@ reload_service() {
 		gatygo_cron_sync "$(gatygo_update_schedule)"
 		# an update held the lock and read the old settings: apply once it is over
 		( [ "$_gatygo_applied" != 2 ] || /usr/bin/gatygo apply wait; /usr/bin/gatygo update settings ) 1000>&- >/dev/null 2>&1 &
-	# the VPN waits for the geo files of one author, and the user chose another
-	elif gatygo_geo_waiting && gatygo_routing_geo_other "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env"; then
+	# the user chose the geo files of another author: only an update brings them (while the VPN was off
+	# or waits for the ones of before, too)
+	elif gatygo_routing_geo_other "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env"; then
 		/usr/bin/gatygo update settings 1000>&- >/dev/null 2>&1 &
 	fi
 }

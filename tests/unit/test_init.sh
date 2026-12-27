@@ -6,7 +6,7 @@
 tmp=$(mktemp -d)
 export GATYGO_STATE="$tmp/state" GATYGO_RUN="$tmp/run" GATYGO_ASSETS="$tmp/assets" GATYGO_CORE_DIR="$tmp/core" \
        GATYGO_XRAY="$tmp/core/xray" GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log" \
-       GATYGO_GEO_DEFAULT_BASE=http://127.0.0.1:8790/geo/default GATYGO_GEO_RETRY_DELAY=1 NSLOOKUP_STUB_FILE="$tmp/dns"
+       GATYGO_GEO_DEFAULT_BASE=http://127.0.0.1:8790/geo/default GATYGO_GEO_RETRY_DELAY=1 GATYGO_BIN="$tmp/cli" NSLOOKUP_STUB_FILE="$tmp/dns"
 mkdir -p "$GATYGO_STATE" "$GATYGO_RUN" "$GATYGO_ASSETS" "$GATYGO_CORE_DIR" "$tmp/geo-src" "$tmp/geo-away"
 printf '#!/bin/sh\n' > "$GATYGO_XRAY"; chmod +x "$GATYGO_XRAY"
 cp "$FIXTURES/geo/"*.dat "$tmp/geo-away/"
@@ -181,6 +181,13 @@ uci set gatygo.routing.source=allow-domains; : > "$tmp/cli.log"; reload_service;
 assert_eq "apply update settings" "$(tr '\n' ' ' < "$tmp/cli.log" | sed 's/ $//')" "another author while the VPN waits: an update"
 uci set gatygo.routing.source=roscomvpn; sleep 3; : > "$tmp/cli.log"; reload_service; sleep 1
 assert_eq "apply" "$(tr '\n' ' ' < "$tmp/cli.log" | sed 's/ $//')" "the same author: the download that runs is enough"
+# an author chosen while the VPN was off (or after procd gave up on xray): the start runs the config
+# there is, and nothing but an update brings his files
+stop_service; _gone "$(_worker)"; rm -f "$GATYGO_RUN/stopped"; cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
+uci set gatygo.routing.source=allow-domains; sleep 3; : > "$tmp/cli.log"
+reload_service; sleep 1
+assert_eq "apply update settings" "$(tr '\n' ' ' < "$tmp/cli.log" | sed 's/ $//')" "another author while xray does not run: an update"
+sleep 3; uci set gatygo.routing.source=roscomvpn; _author; start_service >/dev/null
 # and without lists: the VPN does not have to wait any more
 uci delete gatygo.routing; printf '#!/bin/sh\nexit 0\n' > "$GATYGO_XRAY"
 assert_exit 0 "no lists while the VPN waits: apply" sh "$CLI" apply
@@ -199,8 +206,24 @@ assert_eq "start" "$(cat "$GATYGO_INIT_LOG")" "files without a category of the c
 assert_eq "geosite:streaming" "$(jq -r '[.. | strings | select(startswith("geosite:"))] | unique | join(" ")' "$GATYGO_STATE/xray.json")" "without that category"
 assert_exit 0 "the files are in place" test -s "$GATYGO_ASSETS/geosite.dat" -a -s "$GATYGO_ASSETS/geoip.dat"
 assert_exit 1 "nothing waits" test -e "$GATYGO_RUN/geo-wait"
+# the choice in force names no category: the VPN runs without the files. What is saved before they are
+# back is built with it, but for the new category; that one follows with the files
+_author; uci delete gatygo.routing.direct; uci delete gatygo.routing.proxy; rm -f "$tmp/geo-src/"*.dat "$GATYGO_STATE/routing.json"
+mkdir -p "$GATYGO_RUN/geo"; cp "$tmp/geo-away/"*.dat "$GATYGO_RUN/geo/"
+assert_exit 0 "an author and no category" sh "$CLI" apply
+rm -rf "$GATYGO_RUN/geo"; : > "$tmp/cli.log"
+start_service; assert_eq "0" "$?" "after a reboot the VPN starts at once"
+uci set gatygo.routing.direct=geosite:streaming
+uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=mine.example'; uci set 'gatygo.@rule[0].to=direct'
+assert_exit 0 "a category and a site of mine while the files are away: apply" sh "$CLI" apply
+_names() { jq -r '[.routing.rules[].domain[]?] | join(" ")' "$GATYGO_STATE/xray.json"; }
+assert_eq "domain:mine.example" "$(_names)" "my site works at once"
+cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"; _gone "$(_worker)"
+assert_eq "apply wait" "$(cat "$tmp/cli.log")" "the files are back: the config is built again with the settings of now"
+sh "$CLI" apply; assert_eq "domain:mine.example geosite:streaming" "$(_names)" "with the category"
+uci delete 'gatygo.@rule[0]'
 # back to the router of before
-uci delete gatygo.routing; uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/subscription.json" "$GATYGO_ASSETS"/*.dat
+uci delete gatygo.routing; uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/routing.json" "$GATYGO_ASSETS"/*.dat
 printf '#!/bin/sh\n' > "$GATYGO_XRAY"
 printf "GATYGO_GEOSITE_URL='%s'\nGATYGO_GEOIP_URL='%s'\nGATYGO_GEO_DEFAULT='1'\n" \
     "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat" > "$GATYGO_STATE/geo-source.env"

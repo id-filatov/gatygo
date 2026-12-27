@@ -54,8 +54,21 @@ def with_dns($names; $ours):
          then [{address: $direct_dns, tag: $ours}] + ($servers | map(if type == "object" then del(.domains) else . end))
          else $servers end);
 
+# The files of the user's author may not have the categories geosite:private and geoip:private, which
+# the profile may name outside its rules (its dns): the local ranges stand for the addresses, the
+# names go. A DNS server that was only for those names goes too, or it would be asked for every one.
+def without_private:
+  (.dns.servers // []) as $servers
+  | del(.dns.servers[]? | objects | select((.domains // [] | if type == "string" then [.] else . end) | . != [] and all(.[]; . == "geosite:private")))
+  | if $servers != [] and .dns.servers == [] then .dns.servers = own_dns_servers else . end
+  | walk(if type == "array" then map(if . == "geoip:private" then local_ranges[] elif . == "geosite:private" then empty else . end)
+         elif type == "object" then del(."geosite:private")
+           | map_values(if . == "geoip:private" then local_ranges elif . == "geosite:private" then [] else . end)
+         else . end);
+
+without_private
 # a tunnel without a tag: no rule could name it
-(if tunnel | . != null and (.balancerTag // .outboundTag // "") == "" then
+| (if tunnel | . != null and (.balancerTag // .outboundTag // "") == "" then
    own_tag(.; "proxy") as $tag | (first(.outbounds[] | select(is_server)) | .tag) = $tag
  else . end)
 | tunnel as $tunnel

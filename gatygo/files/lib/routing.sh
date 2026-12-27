@@ -3,11 +3,14 @@
 # and geoip.dat of one author, and where each goes. The section `config routing 'routing'` of
 # /etc/config/gatygo: option source (the author), option rest (everything else: proxy or direct),
 # list block, proxy and direct (geosite:NAME or geoip:NAME). The page checks what it saves; this
-# checks again: the file can be edited by hand.
+# checks again: the file can be edited by hand. The choice the installed config was made with is kept
+# beside it, in $GATYGO_STATE/routing.json: while the files of a new one are not here, the other settings
+# are applied with that one.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/addr.sh"
 . "${GATYGO_LIB:-/usr/lib/gatygo}/geo.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/fetch.sh"
 
 # gatygo_routing_in_json SUB_BODY — exit 0 when a profile of the subscription has routing of its own: a
 # rule besides the last catch-all and the local network going direct, or a geo category other than
@@ -82,6 +85,48 @@ gatygo_routing_mark() {
     printf '%s' "$1" | jq -r '.source | if . == "loyalsoldier" then "default" else . end'
 }
 
+# _gatygo_routing_whose STAGE — the mark of the geo files at hand: those staged in STAGE when their
+# download went through (the installed ones confirmed by it too), else the installed ones
+_gatygo_routing_whose() { if [ -f "$1/.urls" ]; then cat "$1/.mark" 2>/dev/null; else gatygo_geo_mark; fi; }
+
+# _gatygo_routing_at_hand OWN_JSON STAGE — exit 0 when the choice OWN_JSON can be built now: the files at
+# hand are its author's, or it names no category and needs none
+_gatygo_routing_at_hand() {
+    [ "$(printf '%s' "$1" | jq '.rules | length')" != 0 ] || return 0
+    _gatygo_rk=$(gatygo_routing_mark "$1")
+    [ "$(_gatygo_routing_whose "$2")" = "$_gatygo_rk" ] || return 1
+    for _gatygo_n in $(_gatygo_geo_files "$_gatygo_rk"); do
+        [ -s "$2/$_gatygo_n" ] || [ -s "$GATYGO_ASSETS/$_gatygo_n" ] || return 1
+    done
+}
+
+# gatygo_routing_in_force SUB_BODY HEADERS_ENV STAGE — print the choice to build a config with from the
+# files at hand: that of the settings; while its files are not here (or, with none in the settings any
+# more, those the subscription needs) the one of the installed config. Exit 1 and nothing printed: none.
+gatygo_routing_in_force() {
+    if _gatygo_rw=$(gatygo_routing_choice "$1" "$2" quiet); then
+        if _gatygo_routing_at_hand "$_gatygo_rw" "$3"; then gatygo_routing_choice "$1" "$2"; return; fi
+        gatygo_log info "routing: the choice waits for its geo files; the config keeps the routing of before"
+    elif [ "$(gatygo_routing_mode "$1" "$2")" != own ] || ! gatygo_routing_geo_other "$1" "$2"; then
+        return 1
+    fi
+    _gatygo_rw=$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)
+    [ -n "$_gatygo_rw" ] && _gatygo_routing_at_hand "$_gatygo_rw" "$3" || return 1
+    printf '%s\n' "$_gatygo_rw"
+}
+
+# gatygo_routing_pending SUB_BODY HEADERS_ENV — exit 0 when the settings have a choice the installed
+# config was not made with
+gatygo_routing_pending() {
+    _gatygo_rw=$(gatygo_routing_choice "$1" "$2" quiet) && [ "$_gatygo_rw" != "$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)" ]
+}
+
+# _gatygo_routing_theirs SUB_BODY HEADERS_ENV — exit 0 when an update without a choice of the user's
+# would have geo files for this subscription (links name no geo data)
+_gatygo_routing_theirs() {
+    ! gatygo_is_key "$GATYGO_SUB_URL" && ! gatygo_way_links "$GATYGO_SUB_URL" && gatygo_geo_urls "$2" "$1" >/dev/null
+}
+
 # gatygo_routing_geo_other SUB_BODY HEADERS_ENV — exit 0 when the settings and this subscription need geo
 # files of another source than the installed ones: only an update brings them
 gatygo_routing_geo_other() {
@@ -90,21 +135,21 @@ gatygo_routing_geo_other() {
         [ "$(gatygo_routing_mark "$_gatygo_ro")" != "$(gatygo_geo_mark)" ]
     else
         case $(gatygo_geo_mark) in '' | default) return 1 ;; esac
-        gatygo_geo_named "$1"
+        _gatygo_routing_theirs "$1" "$2"
     fi
 }
 
 # gatygo_routing_geo_none SUB_BODY HEADERS_ENV — exit 0 when they need none
 gatygo_routing_geo_none() {
-    [ -s "$1" ] && ! gatygo_geo_named "$1" && ! gatygo_routing_choice "$1" "$2" quiet >/dev/null
+    [ -s "$1" ] && ! gatygo_routing_choice "$1" "$2" quiet >/dev/null && ! _gatygo_routing_theirs "$1" "$2"
 }
 
 # gatygo_routing_known OWN_JSON STAGE ASSET_DIR — print OWN_JSON without the categories that the geo files
 # in ASSET_DIR (made by gatygo_stage_assets of STAGE) do not have, one warning in the log names them.
 # Exit 1: those are not the files of the chosen author, or not geo files at all.
 gatygo_routing_known() {
-    _gatygo_rk=$(gatygo_routing_mark "$1")
-    if [ -f "$2/geosite.dat" ] || [ -f "$2/geoip.dat" ]; then _gatygo_rh=$(cat "$2/.mark" 2>/dev/null); else _gatygo_rh=$(gatygo_geo_mark); fi
+    if [ "$(printf '%s' "$1" | jq '.rules | length')" = 0 ]; then printf '%s\n' "$1"; return 0; fi
+    _gatygo_rk=$(gatygo_routing_mark "$1") _gatygo_rh=$(_gatygo_routing_whose "$2")
     : > "$3.cats"
     for _gatygo_n in $(_gatygo_geo_files "$_gatygo_rk"); do
         if [ "$_gatygo_rh" != "$_gatygo_rk" ] || [ ! -s "$3/$_gatygo_n" ]; then

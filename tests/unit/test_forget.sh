@@ -112,6 +112,11 @@ assert_exit 0 "forget with the files of an author" sh "$CLI" forget
 assert_eq "other.dat" "$(ls "$GATYGO_ASSETS")" "the author's files go"
 assert_eq "allow-domains geosite:russia-inside" "$(uci get gatygo.routing.source) $(uci get gatygo.routing.proxy)" "the choice stays"
 uci delete gatygo.routing
+# allow-domains has no geoip.dat: the one there is not gatygo's
+_populate
+printf "GATYGO_GEOSITE_URL='https://example.com/geosite.dat'\nGATYGO_GEOIP_URL=''\nGATYGO_GEO_AUTHOR='allow-domains'\n" > "$GATYGO_STATE/geo-source.env"
+assert_exit 0 "forget with a geoip.dat from elsewhere" sh "$CLI" forget
+assert_eq "geoip.dat other.dat" "$(ls "$GATYGO_ASSETS" | tr '\n' ' ' | sed 's/ $//')" "it stays"
 
 # --- the VPN could not be stopped: nothing is erased under a running xray
 _populate

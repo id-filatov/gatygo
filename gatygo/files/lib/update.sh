@@ -83,13 +83,16 @@ _gatygo_install() {
     cp -p "$1" "$2.tmp" && chmod "$3" "$2.tmp" && mv "$2.tmp" "$2"
 }
 
-# gatygo_swap NEW_XRAY STAGE — install the config and any staged dat that differs; prints
+# gatygo_swap NEW_XRAY STAGE [OWN_JSON] — install the config and any staged dat that differs; prints
 # changed|unchanged. STAGE/.mark: the staged dats are not the provider's (lib/geo.sh); a dat of the
-# provider's replaces a link to one in RAM, and that one goes.
+# provider's replaces a link to one in RAM, and that one goes. OWN_JSON: the user's routing the config
+# is made with. exit 1: the config could not be written, nothing is installed.
 gatygo_swap() {
+    if [ -n "${3:-}" ] || [ -s "$GATYGO_STATE/routing.json" ]; then _gatygo_swap_own "$1" "$2" "${3:-}"; return; fi
     _gatygo_changed=0
     if [ ! -f "$GATYGO_STATE/xray.json" ] || [ "$(sha256sum < "$1")" != "$(sha256sum < "$GATYGO_STATE/xray.json")" ]; then
-        _gatygo_install "$1" "$GATYGO_STATE/xray.json" 600 && _gatygo_changed=1
+        _gatygo_install "$1" "$GATYGO_STATE/xray.json" 600 || { rm -f "$GATYGO_STATE/xray.json.tmp"; return 1; }
+        _gatygo_changed=1
     fi
     mkdir -p "$GATYGO_ASSETS"
     if [ -f "$2/.mark" ]; then
@@ -109,14 +112,63 @@ gatygo_swap() {
     [ "$_gatygo_changed" = 1 ] && echo changed || echo unchanged
 }
 
+# _gatygo_swap_own NEW_XRAY STAGE OWN_JSON — gatygo_swap for a config with the user's routing, or the first
+# one after it (OWN_JSON empty). Its categories and its geo files change together, and a config that
+# names what its files lack would leave the home network without internet after a power cut: every new
+# file is first put beside the one in use, and the record of the new files, geo-source.env.new, comes
+# last; from then on the start finishes what was cut short (gatygo_geo_settle), before it nothing has
+# changed. (Dats in RAM are lost with the power, and are downloaded again: by the record, for the new
+# config.)
+_gatygo_swap_own() {
+    _gatygo_changed=0 _gatygo_dch=0 _gatygo_srec=''
+    if [ ! -f "$GATYGO_STATE/xray.json" ] || [ "$(sha256sum < "$1")" != "$(sha256sum < "$GATYGO_STATE/xray.json")" ]; then
+        cp -p "$1" "$GATYGO_STATE/xray.json.new" && chmod 600 "$GATYGO_STATE/xray.json.new" || { _gatygo_swap_undo; return 1; }
+        _gatygo_changed=1
+    fi
+    if [ "$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)" != "$3" ]; then
+        # (empty: the choice goes)
+        printf '%s' "$3" > "$GATYGO_STATE/routing.json.new" && chmod 600 "$GATYGO_STATE/routing.json.new" || { _gatygo_swap_undo; return 1; }
+    fi
+    if [ -f "$2/.urls" ]; then
+        _gatygo_geo_prepare "$2" || { _gatygo_swap_undo; return 1; }
+        _gatygo_su=$(cat "$2/.urls")
+        _gatygo_srec=$(_gatygo_geo_record_text "${_gatygo_su% *}" "${_gatygo_su#* }" "$(cat "$2/.mark" 2>/dev/null)")
+        [ "$_gatygo_dch" = 0 ] || _gatygo_changed=1
+    fi
+    if [ -n "$_gatygo_srec" ] && { [ "$_gatygo_dch" = 1 ] || [ "$_gatygo_srec" != "$(cat "$GATYGO_STATE/geo-source.env" 2>/dev/null)" ]; }; then
+        # on the flash, all of them, before the one that says so
+        printf '%s\n' "$_gatygo_srec" > "$GATYGO_STATE/geo-source.env.tmp" && sync \
+            && mv "$GATYGO_STATE/geo-source.env.tmp" "$GATYGO_STATE/geo-source.env.new" || { _gatygo_swap_undo; return 1; }
+        gatygo_geo_settle || return 1
+    else
+        _gatygo_put "$GATYGO_STATE/xray.json" && _gatygo_put "$GATYGO_STATE/routing.json" || return 1
+    fi
+    [ "$_gatygo_changed" = 1 ] && echo changed || echo unchanged
+}
+
+# _gatygo_swap_undo — drop the files of an installation that did not come to its record
+_gatygo_swap_undo() {
+    for _gatygo_n in "$GATYGO_STATE/xray.json" "$GATYGO_STATE/routing.json" "$GATYGO_ASSETS/geosite.dat" "$GATYGO_ASSETS/geoip.dat" \
+        "$GATYGO_GEO_TMP/geosite.dat" "$GATYGO_GEO_TMP/geoip.dat"; do
+        if [ -e "$_gatygo_n.new" ] || [ -L "$_gatygo_n.new" ]; then rm -f "$_gatygo_n.new"; fi
+    done
+    rm -f "$GATYGO_STATE/geo-source.env.tmp"
+}
+
 # gatygo_apply_profile SUB_JSON STAGE [HEADERS_ENV] — select the UCI profile, put the user's own
 # routing in when the provider gives none (lib/routing.sh), transform, test with the dats that would
-# be installed, swap. HEADERS_ENV: the headers SUB_JSON came with, the cached ones by default.
+# be installed, swap. HEADERS_ENV: the headers SUB_JSON came with (an update: the choice of the
+# settings, or a failure); by default the cached ones, and the choice the files at hand allow
+# (gatygo_routing_in_force).
 # Prints the profile used. exit 0, 3 = fallback profile used, 1 = failed.
 # The swap outcome (changed|unchanged) goes to GATYGO_SWAP_RESULT and to $GATYGO_RUN/swap-result,
-# because callers usually run this inside a command substitution.
+# because callers usually run this inside a command substitution; `failed` when the tested config could
+# not be written.
 gatygo_apply_profile() {
-    rm -f "$GATYGO_RUN/xray-test.log"
+    rm -f "$GATYGO_RUN/xray-test.log" "$GATYGO_RUN/swap-result"
+    # what a power cut left of the last one: finished, or dropped
+    gatygo_geo_settle || return 1
+    _gatygo_swap_undo
     _gatygo_t=$(mktemp -d)
     _gatygo_prof=$(gatygo_sub_select "$1" "$GATYGO_PROFILE" "$_gatygo_t/selected.json")
     _gatygo_sel=$?
@@ -125,10 +177,13 @@ gatygo_apply_profile() {
     mkdir -p "$_gatygo_t/assets"
     gatygo_stage_assets "$2" "$_gatygo_t/assets"
     _gatygo_uf=0
-    if _gatygo_own=$(gatygo_routing_choice "$1" "${3:-$GATYGO_STATE/headers.env}"); then
+    if [ -n "${3:-}" ]; then _gatygo_ch=$(gatygo_routing_choice "$1" "$3")
+    else _gatygo_ch=$(gatygo_routing_in_force "$1" "$GATYGO_STATE/headers.env" "$2")
+    fi
+    if [ -n "$_gatygo_ch" ]; then
         _gatygo_uf=1
-        if ! _gatygo_own=$(gatygo_routing_known "$_gatygo_own" "$2" "$_gatygo_t/assets") \
-            || ! gatygo_routing_own "$_gatygo_t/selected.json" "$_gatygo_t/selected.json" "$_gatygo_own" "$(gatygo_direct_dns)" "$_gatygo_ur"; then
+        if ! _gatygo_ok=$(gatygo_routing_known "$_gatygo_ch" "$2" "$_gatygo_t/assets") \
+            || ! gatygo_routing_own "$_gatygo_t/selected.json" "$_gatygo_t/selected.json" "$_gatygo_ok" "$(gatygo_direct_dns)" "$_gatygo_ur"; then
             rm -rf "$_gatygo_t"; return 1
         fi
     fi
@@ -137,8 +192,13 @@ gatygo_apply_profile() {
         rm -rf "$_gatygo_t"; return 1
     fi
     if ! gatygo_xray_test "$_gatygo_t/xray.json" "$_gatygo_t/assets"; then rm -rf "$_gatygo_t"; return 1; fi
-    GATYGO_SWAP_RESULT=$(gatygo_swap "$_gatygo_t/xray.json" "$2")
-    mkdir -p "$GATYGO_RUN" && printf '%s\n' "$GATYGO_SWAP_RESULT" > "$GATYGO_RUN/swap-result"
+    mkdir -p "$GATYGO_RUN"
+    if ! GATYGO_SWAP_RESULT=$(gatygo_swap "$_gatygo_t/xray.json" "$2" "$_gatygo_ch"); then
+        echo failed > "$GATYGO_RUN/swap-result"
+        gatygo_log error "the new config could not be written: is the router's flash full?"
+        rm -rf "$_gatygo_t"; return 1
+    fi
+    printf '%s\n' "$GATYGO_SWAP_RESULT" > "$GATYGO_RUN/swap-result"
     # xray.json carries no profile name: keep it next to the config, so status knows the profile
     # in use whatever the later updates end with. Rewritten only when it changes (flash wear).
     if [ "$(cat "$GATYGO_STATE/profile" 2>/dev/null)" != "$_gatygo_prof" ]; then
@@ -365,6 +425,7 @@ _gatygo_update() {
     # updated, so start_service still refuses to start without a config.
     if [ -z "$GATYGO_SUB_URL" ]; then gatygo_log info "update skipped: no subscription link"; return 1; fi
     mkdir -p "$GATYGO_STATE" && chmod 700 "$GATYGO_STATE"
+    gatygo_geo_settle
     # 0. the xray core: the pinned one, or at least the one in place (the config test needs it)
     _gatygo_core=$(gatygo_core_ensure) || {
         gatygo_result error core_failed "the xray core is not installed and could not be downloaded (see the lines above)"
@@ -443,7 +504,8 @@ _gatygo_update() {
     # 3. geo (at most daily while the subscription and the URLs are unchanged): the files of the author
     # the user chose, when the provider gives no routing (lib/routing.sh), else the subscription's
     # files, or the default ones when it names geo rules but gives no files (lib/geo.sh). Default
-    # files the config failed the test with are not downloaded again for this subscription for a day.
+    # files the config failed the test with are not downloaded again for this subscription for a day,
+    # unless they are the user's choice.
     _gatygo_geo_ok=0 _gatygo_geo_fail=0 _gatygo_geo_dl=0 _gatygo_mark='' _gatygo_had=$(gatygo_geo_mark)
     _gatygo_body_sha=$(sha256sum < "$_gatygo_w/body" | cut -d' ' -f1)
     _gatygo_urls=''
@@ -465,7 +527,7 @@ _gatygo_update() {
         if [ -n "$_gatygo_mark" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_restoring; then
             # the download after a reboot runs: not a second 28 MB at the same time
             _gatygo_geo_fail=3
-        elif [ "$_gatygo_mark" = default ] && gatygo_geo_failed_recently "$_gatygo_body_sha" "${_gatygo_urls% *}"; then
+        elif [ -z "$_gatygo_own" ] && [ "$_gatygo_mark" = default ] && gatygo_geo_failed_recently "$_gatygo_body_sha" "${_gatygo_urls% *}"; then
             _gatygo_geo_fail=2
         else
             gatygo_geo_fetch "${_gatygo_urls% *}" "${_gatygo_urls#* }" "$_gatygo_w/geo"
@@ -484,6 +546,10 @@ _gatygo_update() {
     _gatygo_prof=$(gatygo_apply_profile "$_gatygo_w/body" "$_gatygo_w/geo" "$_gatygo_w/headers.env")
     _gatygo_apply=$?
     if [ "$_gatygo_apply" -eq 1 ]; then
+        if [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = failed ]; then
+            gatygo_result error write_failed "the new config could not be written; keeping the current config"
+            rm -rf "$_gatygo_w"; return 1
+        fi
         _gatygo_why=''
         if [ "$_gatygo_geo_fail" = 1 ]; then
             _gatygo_why=' (the geo files could not be downloaded)'
@@ -492,9 +558,9 @@ _gatygo_update() {
         elif [ "$_gatygo_geo_fail" = 2 ] || { [ "$_gatygo_geo_dl" = 1 ] && [ -n "$_gatygo_mark" ] \
             && grep -qiE 'geosite|geoip' "$GATYGO_RUN/xray-test.log" 2>/dev/null; }; then
             _gatygo_why=" (with $(_gatygo_geo_whose "$_gatygo_mark") geo files)"
-            [ "$_gatygo_mark" != default ] \
+            [ "$_gatygo_mark$_gatygo_own" != default ] \
                 || _gatygo_why=" (with Loyalsoldier's geo files; they are downloaded again tomorrow or when the subscription changes)"
-            [ "$_gatygo_mark$_gatygo_geo_fail" != default0 ] || { mkdir -p "$GATYGO_RUN" && printf '%s %s\n' "$_gatygo_body_sha" "${_gatygo_urls% *}" > "$GATYGO_RUN/geo-failed"; }
+            [ "$_gatygo_mark$_gatygo_own$_gatygo_geo_fail" != default0 ] || { mkdir -p "$GATYGO_RUN" && printf '%s %s\n' "$_gatygo_body_sha" "${_gatygo_urls% *}" > "$GATYGO_RUN/geo-failed"; }
         fi
         gatygo_result error test_failed "new config failed the xray test$_gatygo_why; keeping the current config"
         rm -rf "$_gatygo_w"; return 1

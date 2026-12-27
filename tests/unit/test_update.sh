@@ -866,6 +866,12 @@ assert_eq "0 $_g0 $_plain" "$? $(_geo_requests) $(sha256sum < "$GATYGO_STATE/xra
 _choose source=roscomvpn block=geosite:win-spy proxy=geosite:youtube direct=geosite:category-ru direct=geoip:direct
 sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 $_plain" "$? $(sha256sum < "$GATYGO_STATE/xray.json")" "apply does not build a config without the author's files"
 assert_exit 1 "and is no failure" test "$(_last CODE)" = settings_failed
+_mine() { uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=mine.example'; uci set 'gatygo.@rule[0].to=direct'; }
+_names() { jq -r '[.routing.rules[].domain[0]? // empty] | join(" ")' "$GATYGO_STATE/xray.json"; }
+_mine; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 domain:mine.example" "$? $(_names)" "no choice in force yet: my rules work as without lists"
+uci delete 'gatygo.@rule[0]'; sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 $_plain" "$? $(sha256sum < "$GATYGO_STATE/xray.json")" "so does a switch of the country"
+uci set gatygo.main.profile=''
 _save; assert_eq "0 ok" "$? $(_last RESULT)" "updates only by hand: a chosen author is reason enough for one"
 assert_eq "geosite:win-spy>block geosite:youtube>proxy geosite:category-ru>direct geoip:direct>direct" "$(_rules)" "the categories are in the config"
 assert_eq "geoip.dat geosite.dat roscomvpn" "$(_files)" "the files are there, small ones"
@@ -903,12 +909,27 @@ for _way_bad in "geo-cut:could not be downloaded" "geo-missing:could not be down
     GATYGO_GITHUB=$M/${_way_bad%%:*}; _save; assert_eq "1 $_s0" "$? $(_state)" "${_way_bad%%:*}: the config, the files and their record stay"
     case $(_last MESSAGE) in *"${_way_bad#*:}"*) _t_ok ;; *) _t_bad "${_way_bad%%:*}: the result says why: $(_last MESSAGE)" ;; esac
 done
-GATYGO_GITHUB=$M/geo
+# the other settings do not wait for his files: they are built with the choice in force
+GATYGO_GITHUB=$M/geo-missing; _mine; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 domain:mine.example geosite:youtube proxy" "$? $(_names) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "GitHub is down: my rules work, the author in force stays"
+uci delete 'gatygo.@rule[0]'; sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
+assert_eq "0 geosite:youtube ok" "$? $(_names) $(_gatygo_env_get "$GATYGO_RUN/last-select.env" RESULT)" "GitHub is down: the country is switched"
+uci set gatygo.main.profile=''
+# the new config cannot be written: nothing is installed at all
+_choose source=allow-domains rest=direct proxy=geosite:russia-inside; GATYGO_GITHUB=$M/geo; _s0=$(_state)
+printf '#!/bin/sh\ncase "$*" in *"$GATYGO_STATE/xray.json"*) [ -z "$NO_ROOM" ] || exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/bind/cp"; chmod +x "$tmp/bind/cp"
+NO_ROOM=1 sh "$CLI" update settings 2>>"$tmp/stderr.log"
+assert_eq "1 error write_failed $_s0" "$? $(_last RESULT) $(_last CODE) $(_state)" "a config that cannot be written: the files, their record and the config stay"
 _choose source=allow-domains rest=direct proxy=geosite:russia-inside direct=geoip:direct
 _save; assert_eq "0 geosite.dat allow-domains geosite:russia-inside>proxy" "$? $(_files) $(_rules)" "allow-domains after RoscomVPN: no geoip.dat is left, its categories are left out"
 touch "$GATYGO_ASSETS/geosite.dat"; _g0=$(_geo_requests); gatygo_update 2>>"$tmp/stderr.log"
 assert_eq "$_g0" "$(_geo_requests)" "and it is not asked for again and again"
+# the files are there as the provider's, from the same URLs: the server has nothing newer, and they are the author's
+_choose source=roscomvpn proxy=geosite:youtube; _save
+set -- $(gatygo_geo_author_urls roscomvpn); gatygo_geo_record "$1" "$2"; rm -f "$GATYGO_STATE/routing.json"
+_save; assert_eq "0 geosite:youtube>proxy roscomvpn" "$? $(_rules) $(gatygo_geo_mark)" "the provider's files of the same URLs become the author's"
 # too little space: RAM
+_choose source=allow-domains proxy=geosite:youtube; _save
 _choose source=roscomvpn proxy=geosite:youtube; export FREE_KB=5000
 _save; assert_eq "0 $GATYGO_RUN/geo/geosite.dat $GATYGO_RUN/geo/geoip.dat roscomvpn" "$? $(readlink "$GATYGO_ASSETS/geosite.dat") $(readlink "$GATYGO_ASSETS/geoip.dat") $(gatygo_geo_mark)" "less than 5 MB would be left: the files are in RAM"
 unset FREE_KB
@@ -938,7 +959,29 @@ assert_eq "default $GATYGO_RUN/geo/geosite.dat" "$(gatygo_geo_mark) $(readlink "
 _choose; sh "$CLI" apply 2>>"$tmp/stderr.log"
 assert_eq "0 $_plain " "$? $(sha256sum < "$GATYGO_STATE/xray.json") $(_files)$(ls "$GATYGO_RUN/geo")" "no lists: the plain config, the files and their record go"
 assert_eq "1" "$(_logged "geo: Loyalsoldier's geo files are not needed any more; removed$")" "the log does not blame the subscription"
+# one damaged download of them does not keep the user's choice waiting for a day
+_choose source=loyalsoldier direct=geosite:local; mkdir "$tmp/geo-src/default"; echo damaged > "$tmp/geo-src/default/geosite.dat"
+_save; assert_eq "1 $_plain" "$? $(sha256sum < "$GATYGO_STATE/xray.json")" "a damaged file: nothing changes"
+case $(_last MESSAGE) in *tomorrow*) _t_bad "the result does not speak of tomorrow: $(_last MESSAGE)" ;; *) _t_ok ;; esac
+rm -r "$tmp/geo-src/default"; _save
+assert_eq "0 geosite:local>direct" "$? $(_rules)" "the next update downloads them again"
+# the provider names the same files in its header, its rules name no geo data: they are not the user's to drop
+_choose; jq '[.[0] | .routing.rules = [{type: "field", domain: ["domain:own.example"], outboundTag: "direct"}] + .routing.rules[-1:] | del(.dns)]' "$FIXTURES/subscription.json" > "$tmp/own-rules.json"
+_drop_state() {
+    cp "$tmp/own-rules.json" "$GATYGO_STATE/subscription.json"; : > "$GATYGO_STATE/headers.env"; rm -f "$GATYGO_STATE/geo-urls.env" "$GATYGO_STATE/routing.json"
+    uci set gatygo.main.sub_url=$M/sub-nogeo
+}
+_named() { printf "GATYGO_GEOSITE_URL='%s'\nGATYGO_GEOIP_URL='%s'\n" "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat"; }
+_drop_state; _named > "$GATYGO_STATE/headers.env"; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 geoip.dat geosite.dat default" "$? $(_files)" "apply: files the provider's header names stay"
+_drop_state; _named > "$GATYGO_STATE/geo-urls.env"; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 geoip.dat geosite.dat default" "$? $(_files)" "apply: files an earlier header named stay"
+_drop_state; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 " "$? $(_files)" "apply: nobody names them: they go"
+uci set "gatygo.main.sub_url=$KEY"; gatygo_update 2>>"$tmp/stderr.log"
+# (the update's own path, a config that cannot be written: the provider's files stay too)
 _n0=$(_skipped); sh "$CLI" update settings 2>>"$tmp/stderr.log"; assert_eq "$((_n0 + 1))" "$(_skipped)" "and no update is needed"
+uci set gatygo.main.sub_url=$M/sub; _s0=$(cat "$GATYGO_STATE/xray.json" | sha256sum); NO_ROOM=1 sh "$CLI" update 2>>"$tmp/stderr.log"
+assert_eq "1 write_failed $_s0 " "$? $(_last CODE) $(sha256sum < "$GATYGO_STATE/xray.json") $(_files)" "the provider's config cannot be written: its files are not installed either"
 uci delete gatygo.routing; uci set gatygo.main.update_interval=''; PATH=$_path
 
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -cE '127\.0\.0\.1|localhost')" "system log and stderr never contain the subscription host"

@@ -6,6 +6,8 @@
 # (their own config), the xray core (not tied to a subscription) and the device ID (derived from the hardware: a new one would come out the same).
 # Requires config.sh and service.sh (the update lock).
 
+. "${GATYGO_LIB:-/usr/lib/gatygo}/geo.sh"
+
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
 
 # gatygo_forget — exit 0 done, 2 an update is running (nothing touched), 1 the VPN could not be
@@ -22,8 +24,8 @@ gatygo_forget() {
     _gatygo_had=0
     [ -n "$GATYGO_SUB_URL" ] || [ -n "$(ls -A "$GATYGO_STATE" 2>/dev/null)" ] && _gatygo_had=1
     # the geo files are gatygo's when it recorded where it downloaded them from: read before the wipe
-    _gatygo_geo=0
-    [ -f "$GATYGO_STATE/geo-source.env" ] && _gatygo_geo=1
+    _gatygo_geo=''
+    for _gatygo_f in geosite.dat geoip.dat; do ! gatygo_geo_ours "$_gatygo_f" || _gatygo_geo="$_gatygo_geo $_gatygo_f"; done
     # the usual stop, running or not: dnsmasq gets its DNS back (from dnsmasq.backup, hence before
     # the wipe), the nft table goes (with an on_crash=block block), the cron line goes. The boot
     # link stays, as after an install: enabled=0 keeps the service off, and Enable brings it back.
@@ -35,7 +37,7 @@ gatygo_forget() {
     # everything the subscription brought; the directories stay (/etc/gatygo is in the keep list).
     # The state goes before the run dir: see gatygo_check_store.
     rm -rf "$GATYGO_STATE"/* "$GATYGO_STATE"/.[!.]*
-    [ "$_gatygo_geo" = 1 ] && rm -f "$GATYGO_ASSETS/geosite.dat" "$GATYGO_ASSETS/geoip.dat"
+    for _gatygo_f in $_gatygo_geo; do rm -f "$GATYGO_ASSETS/$_gatygo_f"; done
     for _gatygo_f in "$GATYGO_RUN"/* "$GATYGO_RUN"/.[!.]*; do
         [ -e "$_gatygo_f" ] || continue
         # the update lock is ours to release; an upgrade's lock and its outcome are the upgrade's

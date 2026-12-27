@@ -357,6 +357,16 @@ assert_eq "changed flash none 0" "$(gatygo_geo_install "$tmp/st") $(_places)" "a
 _clean; echo theirs > "$GATYGO_ASSETS/geoip.dat"
 gatygo_geo_install "$tmp/st" >/dev/null
 assert_eq "theirs" "$(cat "$GATYGO_ASSETS/geoip.dat")" "one gatygo did not download is not its to delete"
+gatygo_geo_record "$AS" '' allow-domains; _stage allow-domains 2000; gatygo_geo_install "$tmp/st" >/dev/null
+assert_eq "theirs" "$(cat "$GATYGO_ASSETS/geoip.dat" 2>&1)" "nor is it with the next files of the author"
+gatygo_geo_drop >/dev/null
+assert_eq "geoip.dat" "$(ls "$GATYGO_ASSETS")" "nor when his go"
+# the flash does not take a file although df says there is room for it: RAM
+_clean; _stage roscomvpn 1000 1000
+printf '#!/bin/sh\ncase "$*" in */assets/geoip.dat*) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/bin/cp"; chmod +x "$tmp/bin/cp"; hash -r
+assert_eq "changed flash ram 1" "$(gatygo_geo_install "$tmp/st" 2>/dev/null) $(_places)" "no room for geoip.dat after all: it goes to RAM"
+assert_eq "geoip.dat geosite.dat" "$(ls -A "$GATYGO_ASSETS" | tr '\n' ' ' | sed 's/ $//')" "nothing half written is left"
+rm "$tmp/bin/cp"; hash -r
 _clean; _stage allow-domains 1000; gatygo_geo_install "$tmp/st" >/dev/null; gatygo_geo_record "$AS" '' allow-domains
 assert_exit 1 "no geoip.dat to wait for: not due" gatygo_geo_due
 assert_exit 1 "nor missing" gatygo_geo_missing "$tmp/geosite.json"

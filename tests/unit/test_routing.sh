@@ -27,6 +27,15 @@ g.GEOIP |= {"DIRECT": ["198.51.100.0/24"], "RU": ["198.51.100.0/24"]}
 g.main()
 PY
 
+# the files of allow-domains alone: no geoip.dat, no private category
+mkdir "$tmp/allow" && python3 - "$tmp/allow" <<'PY' && rm "$tmp/allow/geoip.dat"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("g", "/src/tools/gen-geodat.py")
+g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+g.GEOSITE = {"RUSSIA-INSIDE": [(2, "inside.example")]}
+g.main()
+PY
+
 # --- the section of the settings
 _uci() { : > "$UCI_STUB_FILE"; for _l; do uci add_list "gatygo.routing$_l"; done; }
 _uci
@@ -155,6 +164,26 @@ assert_eq '{"address":"9.9.9.9","domains":["domain:own.example"]}' "$(jq -c '.dn
 _own bare b-dns "$LOYAL"
 assert_eq "https://1.1.1.1/dns-query: *, https://8.8.8.8/dns-query: *" "$(_asks "$tmp/b-dns.json" | sed 's/^direct: [^,]*, //')" \
     "a profile without DNS servers: those of a key, not the direct one for all names"
+
+# the private categories in the profile, outside its rules: the author's files may not have them
+jq '.dns = {hosts: {"geosite:private": "127.0.0.1", "domain:keep.example": "192.0.2.9"}, servers: ["9.9.9.9",
+        {address: "203.0.113.1", domains: ["geosite:private"]}, {address: "203.0.113.2", domains: ["geosite:private"], expectIPs: ["geoip:private"]},
+        {address: "203.0.113.3", domains: ["geosite:private", "domain:own.example"], expectIPs: ["geoip:private", "192.0.2.0/24"]}]}
+    | .routing.rules = [{type: "field", ip: ["geoip:private"], domain: ["geosite:private"], outboundTag: "direct"}] + .routing.rules
+    | (.outbounds[] | select(.protocol == "freedom") | .settings) = {finalRules: [{action: "allow", ip: ["geoip:private"]}]}' "$tmp/key.json" > "$tmp/priv.json"
+_own priv pr "$ALLOW"; _own priv pn "$NONE"
+assert_eq "0 0" "$(grep -c ':private"' "$tmp/pr.json") $(grep -c ':private"' "$tmp/pn.json")" "no private category is left for the files to have"
+_lan=$(printf '%s' "$LAN" | jq -r '.ip | join(" ")')
+assert_eq '["9.9.9.9","203.0.113.3 domain:own.example '"$_lan"' 192.0.2.0/24"]' "$(jq -c '[.dns.servers[] | if type == "string" then . else "\(.address) \(.domains | join(" ")) \(.expectIPs | join(" "))" end]' "$tmp/pn.json")" \
+    "names: the entry goes, a server asked for nothing else too; addresses: the local ranges"
+assert_eq '{"domain:keep.example":"192.0.2.9"}' "$(jq -c .dns.hosts "$tmp/pn.json")" "the hosts: the entry goes"
+assert_eq "true" "$(jq --argjson lan "$LAN" 'any(.outbounds[]; .settings.finalRules[0].ip? == $lan.ip)' "$tmp/pn.json")" "an outbound: the local ranges"
+jq '.dns = {servers: [{address: "203.0.113.1", domains: ["geosite:private"]}]}' "$tmp/key.json" > "$tmp/priv1.json"; _own priv1 p1 "$NONE"
+assert_eq '["https://1.1.1.1/dns-query","https://8.8.8.8/dns-query"]' "$(jq -c .dns.servers "$tmp/p1.json")" "no server is left: those of a key"
+for p in pr pn p1; do
+    _tr "$p" "$p-x" '[]'
+    assert_exit 0 "$p: xray accepts it without a private category in the files" env XRAY_LOCATION_ASSET="$tmp/allow" xray run -test -c "$tmp/$p-x.json"
+done
 
 # an outbound without a tag
 jq 'del(.outbounds[0].tag) | .routing.rules = [] | .outbounds += [{tag: "proxy", protocol: "blackhole"}]' "$tmp/key.json" > "$tmp/untagged.json"
