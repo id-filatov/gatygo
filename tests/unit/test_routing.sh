@@ -115,6 +115,9 @@ assert_eq "null" "$(jq -c .dns.enableParallelQuery "$tmp/s-ros.json")" "no paral
 _own srv s-dir "$ALLOW"
 assert_eq '[]' "$(jq -c '[.dns.servers[] | objects | .domains // empty | select(. != ["geosite:russia-inside"])]' "$tmp/s-dir.json")" \
     "the rest direct: the profile's servers do not take names of no category"
+jq '.dns = {tag: "check", servers: ["9.9.9.9"] + [("tproxy", "check", "dns-in", "api", "their") | {address: "203.0.113.1", tag: .}]}' "$tmp/key.json" > "$tmp/in-tags.json"
+_own in-tags it "$ALLOW"
+assert_eq '["gatygo-dns","their"]' "$(jq -c '.routing.rules[2].inboundTag' "$tmp/it.json")" "the tags of our inbounds are not the DNS's, another one stays"
 jq '.dns.servers = [{address: "9.9.9.9", domains: ["domain:own.example"], skipFallback: true}]' "$tmp/key.json" > "$tmp/skip.json"
 _own skip sk "$LOYAL"
 assert_eq '{"address":"9.9.9.9","domains":["domain:own.example"]}' "$(jq -c '.dns.servers[-1]' "$tmp/sk.json")" "a profile without a fallback: its first server is asked, as xray did"
@@ -228,6 +231,12 @@ assert_eq "proxy" "$(_to mine.example)" "the rest is direct: my rule over it"
 assert_eq "proxy" "$(gatygo_route_to "$tmp/live.json" gatygo-dns - 8.8.8.8)" "the rest is direct: the profile's own DNS servers are asked through the tunnel"
 _down
 
+# the profile's DNS under the tag of an inbound of ours: the rule for its queries would take the LAN's traffic
+for _f in '.dns.tag = "tproxy"' '.dns.servers += [{address: "127.0.0.3", tag: "tproxy"}]'; do
+    assert_exit 0 "xray answers ($_f)" _up "$ALLOW" '[]' . "$_f"
+    assert_eq "direct" "$(_to - 8.8.8.8)" "the rest is direct, for the LAN too: $_f"
+    _down
+done
 # which server is asked: the names without the hosts
 _up "$ROSCOM" '[]' 'del(.dns.hosts)'
 assert_eq "192.0.2.2 192.0.2.3 192.0.2.3" "$(_ask home.example) $(_ask tube.example) $(_ask other.example)" \

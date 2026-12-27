@@ -66,6 +66,8 @@ def with_dns($names; $ours):
 | if any($own.rules[]; .to == "block") then with_outlet("blackhole"; $block.outboundTag) else . end
 | names as $names
 | ($names != [] or $own.rest == "direct") as $ask
+# a DNS tag that is one of our inbounds' (transform.jq): the rule for it would take their traffic
+| del(.dns | ., (.servers[]? | objects) | .tag | select(IN("tproxy", "dns-in", "api", "check")))
 | .dns |= (. // {} | if has_tag then . else .tag = "gatygo-dns" end)
 # the profile's DNS queries, by the tag they go under: the module's, or a server's own
 | ([.dns | ., (.servers[]? | objects) | select(has_tag) | .tag] | unique) as $theirs
