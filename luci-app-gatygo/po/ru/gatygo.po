@@ -374,12 +374,16 @@ msgid "Subscription link or key"
 msgstr "Ссылка на подписку или ключ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The link from your VPN provider, or the key of one server (vless, hysteria2). Stored on the router only. The log never shows it."
-msgstr "Ссылка от VPN-провайдера или ключ одного сервера (vless, hysteria2). Хранится только на роутере. В журнал не попадает."
+msgid "The link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). Stored on the router only. The log never shows it."
+msgstr "Ссылка от VPN-провайдера или ключ одного сервера (vless, vmess, trojan, ss, hysteria2). Хранится только на роутере. В журнал не попадает."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Paste a link or key"
+msgstr "Вставьте ссылку или ключ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Expecting a link (https://) or a key (vless://, hysteria2://)"
-msgstr "Нужна ссылка (https://) или ключ (vless://, hysteria2://)"
+msgid "Expecting a link (https://) or a key (for example vless://)"
+msgstr "Нужна ссылка (https://) или ключ (например, vless://)"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Subscription link or key, masked"
@@ -680,8 +684,8 @@ msgid "An update is already running."
 msgstr "Обновление уже идёт."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "This is neither a link nor a key. A link starts with https://, a key with vless:// or hysteria2://"
-msgstr "Это не ссылка и не ключ. Ссылка начинается с https://, ключ — с vless:// или hysteria2://"
+msgid "This is neither a link nor a key. A link starts with https://, a key with its protocol, for example vless://"
+msgstr "Это не ссылка и не ключ. Ссылка начинается с https://, ключ — с протокола, например vless://"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "You stay connected with the previous settings."
@@ -920,8 +924,8 @@ msgid "Not set up yet"
 msgstr "Ещё не настроено"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Paste the subscription link from your VPN provider, or the key of one server (vless, hysteria2). gatygo connects your whole home network."
-msgstr "Вставьте ссылку на подписку от VPN-провайдера или ключ одного сервера (vless, hysteria2). gatygo подключит всю домашнюю сеть."
+msgid "Paste the subscription link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). gatygo connects your whole home network."
+msgstr "Вставьте ссылку на подписку от VPN-провайдера или ключ одного сервера (vless, vmess, trojan, ss, hysteria2). gatygo подключит всю домашнюю сеть."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Connect"

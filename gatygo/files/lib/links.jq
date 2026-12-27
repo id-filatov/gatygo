@@ -6,7 +6,9 @@
 # gatygo cannot use; insecure: how many of these want a certificate nobody checks, which xray no
 # longer does. No regex here: OpenWrt's jq has none.
 #
-# vless: github.com/XTLS/Xray-core/discussions/716; hysteria2: v2.hysteria.network, URI Scheme.
+# vless, vmess, trojan: github.com/XTLS/Xray-core/discussions/716; vmess in base64: v2rayN; ss:
+# shadowsocks.org, SIP002, and the older form, all of it in base64; hysteria2: v2.hysteria.network,
+# URI Scheme.
 
 # %XX decoded; a text that is no escaped one stays as it is. @urid breaks what is not ASCII, and names
 # often come half escaped: that is escaped first.
@@ -15,6 +17,8 @@ def unescape: . as $raw
       | try ($e | @urid) catch $raw
     else . end;
 def json: try fromjson catch null;
+# base64, the URL kind too, with line breaks or not; "" for what is none
+def b64: explode | map(if . == 45 then 43 elif . == 95 then 47 else . end | select(. > 32)) | implode | try @base64d catch "";
 def only($set): length > 0 and ((explode - ($set | explode)) | length) == 0;
 def filled: . != null and . != "";
 # an object without its empty values
@@ -33,13 +37,29 @@ def hostport:
      port: (if $p == "" then 443 else $p | ltrimstr(":") | split(",")[0] | split("-")[0] | select(only("0123456789")) | tonumber end)}
   | select((.host | only("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:-")) and (.host | startswith("-") | not) and .port <= 65535);
 
+# v2rayN's vmess: the settings as JSON, under names of its own
+def vmess_json:
+  json | select(type == "object") | with_entries(select(.value != null) | .value |= tostring)
+  | {scheme: "vmess", user: (.id // ""), name: (.ps // ""),
+     q: (. + {type: .net, headerType: .type, security: .tls, encryption: .scy, serviceName: .path,
+              authority: (.authority // .host), mode: (.mode // .type | if . == "none" then null else . end)})}
+    + ((.add // "" | if contains(":") and (startswith("[") | not) then "[\(.)]" else . end) + ":" + (.port // "") | hostport);
+
 def link:
   (split("#")) as $f | ($f[0] | split("?")) as $q | ($q[0] | split("://")) as $s
-  | ($s[1:] | join("://") | split("@")) as $a
-  | {scheme: ($s[0] | ascii_downcase), user: ($a[:-1] | join("@") | unescape),
-     q: ($q[1:] | join("?") | query),
-     name: ($f[1:] | join("#") | unescape | explode | map(if . < 32 or . == 127 then 32 else . end) | implode | ltrimstr(" ") | rtrimstr(" "))}
-    + ($a[-1] // "" | split("/")[0] | hostport);
+  | ($s[0] | ascii_downcase) as $scheme | ($s[1:] | join("://")) as $rest
+  | (if $scheme == "vmess" and ($rest | contains("@") | not) then $rest | b64 | vmess_json
+     else
+       ($scheme == "ss" and ($rest | contains("@") | not)) as $old
+       | ($rest | if $old then rtrimstr("/") | b64 else . end | split("@")) as $a
+       | {$scheme, user: ($a[:-1] | join("@") | if $old then . else unescape end
+            | if $scheme == "ss" and (contains(":") | not) then b64 else . end),
+          q: ($q[1:] | join("?") | query), name: ($f[1:] | join("#") | unescape)}
+         + ($a[-1] // "" | split("/")[0] | hostport)
+     end)
+  | .name |= (explode | map(if . < 32 or . == 127 then 32 else . end) | implode | ltrimstr(" ") | rtrimstr(" "))
+  # hysteria2 is always TLS, trojan when the link does not say
+  | if (.scheme | IN("hysteria2", "hy2")) or (.scheme == "trojan" and (.q.security | filled | not)) then .q.security = "tls" else . end;
 
 def message:
   .port <= 1 or .user == "00000000-0000-0000-0000-000000000000"
@@ -72,10 +92,9 @@ def tls($pin):
 
 def finalmask: .q.fm // "" | json | if type == "object" then {finalmask: .} else {} end;
 
-# the outbound of a link; nothing for one gatygo cannot use
-def vless:
-  .q as $q | . as $l
-  | select((.user | filled) and ($q.flow // "" | IN("", "xtls-rprx-vision", "xtls-rprx-vision-udp443")))
+# the transport and what protects it; nothing for one gatygo cannot use
+def stream:
+  .q as $q
   | (if $q.security // "" | IN("", "none") then {security: "none"}
      elif $q.security == "tls" then {security: "tls", tlsSettings: (tls($q.pcs) | .fingerprint //= "chrome")}
      elif $q.security == "reality" and ($q.pbk | filled) then
@@ -83,9 +102,35 @@ def vless:
          fingerprint: ([$q.fp, "chrome"] | map(select(filled)) | first), publicKey: $q.pbk, shortId: $q.sid,
          spiderX: $q.spx, mldsa65Verify: $q.pqv} | compact)}
      else empty end) as $security
+  | transport + $security + finalmask;
+
+# the outbound of a link; nothing for one gatygo cannot use
+def vless:
+  .q as $q
+  | select((.user | filled) and ($q.flow // "" | IN("", "xtls-rprx-vision", "xtls-rprx-vision-udp443")))
   | {tag: "proxy", protocol: "vless",
      settings: {vnext: [{address: .host, port, users: [{id: .user, encryption: ([$q.encryption, "none"] | map(select(filled)) | first), flow: ($q.flow // "")}]}]},
-     streamSettings: (transport + $security + ($l | finalmask))};
+     streamSettings: stream};
+
+# alterId above 0 is the old handshake, which xray no longer has
+def vmess:
+  select((.user | filled) and (.q.aid // "" | IN("", "0")))
+  | {tag: "proxy", protocol: "vmess",
+     settings: {address: .host, port, id: .user,
+       security: (.q.encryption // "" | if IN("aes-128-gcm", "chacha20-poly1305", "none", "zero") then . else "auto" end)},
+     streamSettings: stream};
+
+def trojan:
+  select(.user | filled)
+  | {tag: "proxy", protocol: "trojan", settings: {address: .host, port, password: .user}, streamSettings: stream};
+
+# the ciphers xray has; no plugins
+def ss:
+  (.user | split(":")) as $u | ($u[0] // "" | ascii_downcase) as $method | ($u[1:] | join(":")) as $password
+  | select(($password | filled) and (.q.plugin | filled | not)
+      and ($method | IN("aes-128-gcm", "aes-256-gcm", "chacha20-poly1305", "chacha20-ietf-poly1305", "xchacha20-poly1305",
+        "xchacha20-ietf-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305")))
+  | {tag: "proxy", protocol: "shadowsocks", settings: {address: .host, port, $method, $password}, streamSettings: stream};
 
 def hysteria:
   .q as $q
@@ -114,16 +159,15 @@ def own_names:
     | (first($p.remarks, (range(2; infinite) | "\($p.remarks) (\(.))") | select($seen[.] | not))) as $n
     | .seen[$n] = true | .out += [$p + {remarks: $n}]) | .out;
 
-(if contains("://") then . else
-   (explode | map(if . == 45 then 43 elif . == 95 then 47 else . end | select(. > 32)) | implode | try @base64d catch "") end)
+(if contains("://") then . else b64 end)
 | [split("\n")[] | rtrimstr("\r") | ltrimstr(" ") | select(contains("://"))]
 | map([link // empty | if .name == "" then .name = "\(.host):\(.port)" else . end] as $l
     | if $l == [] then {skip: 1}
-      elif ($l[0].scheme | IN("vless", "hysteria2", "hy2") | not) then {skip: 1}
+      elif ($l[0].scheme | IN("vless", "vmess", "trojan", "ss", "hysteria2", "hy2") | not) then {skip: 1}
       elif ($l[0] | message) then {message: ($l[0] | profile({tag: "proxy", protocol: "vless", settings: {vnext: [{address: .host, port, users: [{id: .user, encryption: "none"}]}]}}))}
-      elif ($l[0] | unchecked and (.q.security != "reality") and (.scheme != "vless" or .q.security == "tls")
-            and ([.q.pcs, .q.pinSHA256] | any(filled) | not)) then {skip: 1, insecure: 1}
-      else ($l[0] | [if .scheme == "vless" then vless else hysteria end]) as $o
+      elif ($l[0] | unchecked and .q.security == "tls" and ([.q.pcs, .q.pinSHA256] | any(filled) | not)) then {skip: 1, insecure: 1}
+      else ($l[0] | [if .scheme == "vless" then vless elif .scheme == "vmess" then vmess elif .scheme == "trojan" then trojan
+                       elif .scheme == "ss" then ss else hysteria end]) as $o
         | if $o == [] then {skip: 1} else {profile: ($l[0] | profile($o[0]))} end
       end)
 | map(.profile // empty) as $servers | map(.message // empty) as $told

@@ -807,10 +807,14 @@ echo "== 9d. a list of links, and keys of live servers"
 vm 'gatygo forget; gatygo connect http://10.0.2.2:8787/sub-links'; vm "$UPD"
 expect "a list of links: a profile for every server" "true ok 📍 Alpha,Bravo,Charlie" 'gatygo status | jq -r "\"\(.running) \(.last_update.result) \([.profiles[].remarks] | join(\",\"))\""'
 expect "a hysteria2 server is looked up outside the tunnel" "1" 'gatygo select Charlie >/dev/null 2>&1; uci get dhcp.@dnsmasq[0].server | grep -o "/relay-3.example.com/" | wc -l'
-# a vless and a hysteria2 server on the router itself, the same core; what goes through one is in its access log
+# a server of every kind on the router itself, the same core; what goes through one is in its access log
 vm 'mkdir -p /tmp/srv && cd /tmp/srv && X=/usr/lib/gatygo/core/xray && $X tls cert --domain=srv.example --name=srv.example > c.json &&
     jq "{log: {loglevel: \"warning\", access: \"/tmp/srv/access.log\"}, outbounds: [{tag: \"out\", protocol: \"freedom\"}], inbounds: [
         {tag: \"in-vless\", listen: \"192.168.1.1\", port: 18080, protocol: \"vless\", settings: {decryption: \"none\", clients: [{id: \"11111111-2222-4333-8444-555555555555\"}]}, streamSettings: {network: \"ws\", wsSettings: {path: \"/w\"}}},
+        {tag: \"in-vmess\", listen: \"192.168.1.1\", port: 18081, protocol: \"vmess\", settings: {clients: [{id: \"11111111-2222-4333-8444-555555555555\"}]}, streamSettings: {network: \"ws\", wsSettings: {path: \"/v\"}}},
+        {tag: \"in-ss\", listen: \"192.168.1.1\", port: 18082, protocol: \"shadowsocks\", settings: {method: \"chacha20-ietf-poly1305\", password: \"p@ss\", network: \"tcp,udp\"}},
+        {tag: \"in-ss22\", listen: \"192.168.1.1\", port: 18083, protocol: \"shadowsocks\", settings: {method: \"2022-blake3-aes-128-gcm\", password: \"MTIzNDU2Nzg5MDEyMzQ1Ng==\", network: \"tcp,udp\"}},
+        {tag: \"in-trojan\", listen: \"192.168.1.1\", port: 18084, protocol: \"trojan\", settings: {clients: [{password: \"p@ss\"}]}, streamSettings: {network: \"tcp\", security: \"tls\", tlsSettings: {certificates: [.]}}},
         {tag: \"in-hy2\", listen: \"192.168.1.1\", port: 18443, protocol: \"hysteria\", settings: {version: 2, clients: [{auth: \"p@ss\"}]},
          streamSettings: {network: \"hysteria\", security: \"tls\", tlsSettings: {alpn: [\"h3\"], certificates: [.]}, hysteriaSettings: {version: 2, auth: \"p@ss\"},
            finalmask: {udp: [{type: \"salamander\", settings: {password: \"obfs\"}}]}}}]}" c.json > s.json &&
@@ -827,6 +831,11 @@ expect "a key: its name is the profile" "My server" 'gatygo status | jq -r .prof
 expect "LAN DNS goes through it" "1" 'nslookup openwrt.org 127.0.0.1 >/dev/null 2>&1; grep -c "1.1.1.1:443" /tmp/srv/access.log | sed "s/[1-9][0-9]*/1/"'
 PIN=$(vm 'grep -oE "[0-9a-f]{64}" /tmp/srv/hash.txt | head -n 1')
 through "hysteria2://p%40ss@192.168.1.1:18443/?sni=srv.example&obfs=salamander&obfs-password=obfs&insecure=1&pinSHA256=$PIN#Hy" in-hy2
+through "trojan://p%40ss@192.168.1.1:18084?sni=srv.example&allowInsecure=1&pcs=$PIN#Tr" in-trojan
+through "ss://$(printf 'chacha20-ietf-poly1305:p@ss' | base64)@192.168.1.1:18082#Ss" in-ss
+through 'ss://2022-blake3-aes-128-gcm:MTIzNDU2Nzg5MDEyMzQ1Ng%3D%3D@192.168.1.1:18083#Ss22' in-ss22
+through "vmess://$(printf '{"v":"2","ps":"Vm","add":"192.168.1.1","port":"18081","id":"11111111-2222-4333-8444-555555555555","aid":"0","scy":"auto","net":"ws","type":"none","host":"","path":"/v","tls":""}' | base64 | tr -d '\n')" in-vmess
+expect "a vmess key: the name inside it is the profile" "Vm" 'gatygo status | jq -r .profile_used'
 check "no key in the log" '! logread | grep -E "gatygo|xray" | grep -qE "p%40ss|p@ss|11111111-2222"'
 vm 'kill $(pgrep -f "[r]un -c s.json") 2>/dev/null; rm -rf /tmp/srv; gatygo forget; gatygo connect http://10.0.2.2:8787/sub'; vm "$UPD"
 

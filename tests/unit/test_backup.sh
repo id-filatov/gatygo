@@ -110,6 +110,11 @@ assert_eq "$SRV" "$(uci get gatygo.main.sub_url)" "the key comes back as it was"
 _populate; jq '.main.sub_url = "vless://no-server"' "$tmp/key.json" > "$tmp/nokey.json"
 sh "$CLI" restore "$tmp/nokey.json" 2>/dev/null
 assert_eq "" "$(uci -q get gatygo.main.sub_url)" "half a key is left out"
+for SRV in "vmess://eyJhZGQiOiJoIn0=" "ss://YTpi@h.example:1#a b" "trojan://p@h.example:443"; do
+    _populate; jq --arg k "$SRV" '.main.sub_url = $k' "$tmp/key.json" > "$tmp/other.json"
+    sh "$CLI" restore "$tmp/other.json" 2>/dev/null
+    assert_eq "$SRV" "$(uci -q get gatygo.main.sub_url)" "a key comes back: $SRV"
+done
 
 rm -rf "${tmp:?}"
 report

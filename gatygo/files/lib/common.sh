@@ -36,7 +36,7 @@ gatygo_http_url() {
 # gatygo_is_key VALUE — exit 0 when it is the key of one server (lib/links.jq), which takes the place
 # of the subscription link in the settings. Its name, after the #, may have spaces.
 gatygo_is_key() {
-    case $1 in vless://?*@?* | hysteria2://?*@?* | hy2://?*@?*) ;; *) return 1 ;; esac
+    case $1 in vless://?*@?* | trojan://?*@?* | vmess://?* | ss://?* | hysteria2://?*@?* | hy2://?*@?*) ;; *) return 1 ;; esac
     case ${1%%#*} in *[[:space:]]*) return 1 ;; esac
     case $1 in *[[:cntrl:]]*) return 1 ;; esac
 }

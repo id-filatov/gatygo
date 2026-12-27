@@ -463,8 +463,8 @@ return view.extend({
 		ev.preventDefault();
 		var url = this.panel.querySelector('.gg-url').value.trim();
 		// a subscription link, or the key of one server (its name, after the #, may have spaces)
-		if (!/^(https?:\/\/\S+|(vless|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?)$/.test(url)) {
-			this.urlError = _('This is neither a link nor a key. A link starts with https://, a key with vless:// or hysteria2://');
+		if (!/^(https?:\/\/\S+|(vless|trojan|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?|(vmess|ss):\/\/[^\s#]+(#.*)?)$/.test(url)) {
+			this.urlError = _('This is neither a link nor a key. A link starts with https://, a key with its protocol, for example vless://');
 			this.repaint();
 			return;
 		}
@@ -645,9 +645,9 @@ return view.extend({
 		}
 		return [
 			E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' }), _('Not set up yet') ]),
-			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider, or the key of one server (vless, hysteria2). gatygo connects your whole home network.')),
+			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). gatygo connects your whole home network.')),
 			E('form', { 'class': 'gg-field' + (error ? ' is-bad' : ''), 'novalidate': '', 'submit': ui.createHandlerFn(this, 'handleConnect') }, [
-				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': 'https://, vless://, hysteria2://', 'aria-label': _('Subscription link or key'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
+				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': _('Paste a link or key'), 'aria-label': _('Subscription link or key'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
 				E('button', { 'class': 'cbi-button cbi-button-action important', 'type': 'submit', 'disabled': dis, 'data-key': 'connect' }, failed ? _('Update') : _('Connect'))
 			]),
 			error ? E('p', { 'class': 'gg-field-error' }, [ error ]) : '',

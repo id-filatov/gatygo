@@ -132,7 +132,7 @@ LINKS = "\n".join([
     "vless://%s@relay-2.example.com:8443?type=xhttp&path=%%2Fx&%s#Bravo" % (U, REALITY),
     "hysteria2://pass@relay-3.example.com:443?sni=node.example.net#Charlie",
     "hysteria2://pass@relay-4.example.com:443?insecure=1#No check",
-    "trojan://secret@relay-5.example.com:443#Another protocol",
+    "tuic://secret@relay-5.example.com:443#Another protocol",
 ])
 LINKS_MESSAGE = STUB + "The%20app%20is%20too%20old\n" + STUB + "Update%20it\n"
 
@@ -227,7 +227,7 @@ class H(BaseHTTPRequestHandler):
                 return
             always = [("subscription-always-hwid-enable", "1")] if path.startswith("/sub-alwayshwid") else []
             if not a or (path not in ("/sub-nohwid", "/sub-alwayshwid", "/sub-alwayshwid-refuse") and not self.headers.get("x-hwid")):
-                self._send(200, base64.b64encode(b"trojan://secret@relay-1.example.com:443#tile\n"),
+                self._send(200, base64.b64encode(b"tuic://secret@relay-1.example.com:443#tile\n"),
                            [("Content-Type", "text/plain; charset=utf-8")] + always)
                 return
             hdrs = [("Content-Type", "application/json"),

@@ -16,10 +16,11 @@ _get() { jq -r "$1" "$tmp/body"; }
 _left() { jq -r '"\(.skipped) \(.insecure)"' "$tmp/links.json"; }
 
 # --- what the settings take as a key
-for _k in "vless://$U@h.example:443?type=tcp#a" "hysteria2://p@h.example" "hy2://p@h.example#My 🇩🇪 server"; do
+for _k in "vless://$U@h.example:443?type=tcp#a" "hysteria2://p@h.example" "hy2://p@h.example#My 🇩🇪 server" "trojan://p@h.example:443" \
+    "vmess://eyJhIjoxfQ==#a b" "ss://YTpi@h.example:1" "ss://YTpiQGg6MQ"; do
     assert_exit 0 "a key: $_k" gatygo_is_key "$_k"
 done
-for _k in "https://a@b" "trojan://p@h.example:443" "vless://$U" "vless://a b@h.example" "vless://$U@h#a
+for _k in "https://a@b" "tuic://p@h.example:443" "trojan://p" "vmess://" "ss://a b" "ssconf://h.example/k" "vless://$U" "vless://a b@h.example" "vless://$U@h#a
 b" ""; do assert_exit 1 "no key: $_k" gatygo_is_key "$_k"; done
 
 # --- every kind of link gives a config xray accepts, after the router's own transform too
@@ -49,6 +50,64 @@ assert_eq "h.example 443 p@ss n.example h3" "$(_get '.[0].outbounds[0] | "\(.set
 _xray "hy2: IPv6, several ports, obfs, a pin" "hy2://user:pw@[2001:db8::1]:8443,5000-6000/?insecure=1&obfs=salamander&obfs-password=s3&pinSHA256=$(printf 'AB:%.0s' $(seq 31))AB#A"
 assert_eq "2001:db8::1 8443 user:pw salamander s3 $PIN" "$(_get '.[0].outbounds[0] | "\(.settings.address) \(.settings.port) \(.streamSettings | "\(.hysteriaSettings.auth) \(.finalmask.udp[0] | "\(.type) \(.settings.password)") \(.tlsSettings.pinnedPeerCertSha256)")"')" "its values"
 
+# trojan
+_xray "trojan, tls when it does not say" "trojan://p%40s%3As@h.example:8443?sni=n.example#A"
+assert_eq "h.example 8443 p@s:s tls n.example chrome" "$(_get '.[0].outbounds[0] | "\(.settings | "\(.address) \(.port) \(.password)") \(.streamSettings | "\(.security) \(.tlsSettings | "\(.serverName) \(.fingerprint)")")"')" "its values"
+_xray "trojan, ws" "trojan://p@h.example?type=ws&path=%2Fw&host=cdn.example&security=tls#A"
+_xray "trojan, grpc, reality" "trojan://p@h.example:443?type=grpc&serviceName=s&$R#A"
+assert_eq "reality" "$(_get '.[0].outbounds[0].streamSettings.security')" "trojan keeps reality"
+_xray "trojan, a pinned certificate" "trojan://p@h.example:443?allowInsecure=1&pcs=$PIN#A"
+
+# ss: SIP002 with base64 or plain user info, and the older form
+_ss() { _get '.[0] | "\(.remarks) \(.outbounds[0].settings | "\(.address) \(.port) \(.method) \(.password)")"'; }
+_b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+_xray "ss, SIP002" "ss://$(_b64 'chacha20-ietf-poly1305:p>>>???:w@1' | tr '+/' '-_' | tr -d =)@h.example:8388/?outline=1#My%20server"
+assert_eq "My server h.example 8388 chacha20-ietf-poly1305 p>>>???:w@1" "$(_ss)" "its values"
+_K=$(_b64 1234567890123456)
+_xray "ss, 2022, plain user info" "ss://2022-blake3-aes-128-gcm:$(printf '%s' "$_K" | sed 's/=/%3D/g')@[2001:db8::1]:8388#A"
+assert_eq "A 2001:db8::1 8388 2022-blake3-aes-128-gcm $_K" "$(_ss)" "its values"
+_xray "ss, 2022, a server's and a user's key" "ss://2022-blake3-aes-128-gcm:$_K%3A$_K@h.example:8388#A"
+_xray "ss, the older form" "ss://$(_b64 'AES-256-GCM:p%40@/w@h.example:8388')#A"
+assert_eq "A h.example 8388 aes-256-gcm p%40@/w" "$(_ss)" "its values, the password as it is"
+_xray "ss, ws, tls" "ss://$(_b64 aes-128-gcm:p)@h.example:443?type=ws&security=tls&path=%2Fw#A"
+
+# vmess: v2rayN's JSON in base64, and the plain link
+_vm() { _b64 "$(jq -nc --arg id $U "{v: \"2\", ps: \"📍 A\", add: \"h.example\", port: \"443\", id: \$id, aid: \"0\", scy: \"auto\", net: \"tcp\", type: \"none\", host: \"\", path: \"\", tls: \"\"} + $1")"; }
+_xray "vmess, tcp" "vmess://$(_vm '{}')"
+assert_eq "📍 A h.example 443 $U auto none" "$(_get '.[0] | "\(.remarks) \(.outbounds[0] | "\(.settings | "\(.address) \(.port) \(.id) \(.security)") \(.streamSettings.security)")"')" "its values"
+_xray "vmess, ws, tls; numbers, no padding" "vmess://$(_vm '{port: 8443, aid: 0, v: 2, net: "ws", path: "/w?ed=1", host: "cdn.example", tls: "tls", sni: "n.example", alpn: "h2,http/1.1", fp: "firefox", type: null}' | tr -d =)"
+assert_eq "8443 /w?ed=1 cdn.example n.example firefox 2" "$(_get '.[0].outbounds[0] | "\(.settings.port) \(.streamSettings | "\(.wsSettings | "\(.path) \(.host)") \(.tlsSettings | "\(.serverName) \(.fingerprint) \(.alpn | length)")")"')" "its values"
+_xray "vmess, grpc" "vmess://$(_vm '{net: "grpc", type: "multi", path: "svc", host: "au.example", tls: "tls"}')"
+assert_eq "svc au.example true" "$(_get '.[0].outbounds[0].streamSettings.grpcSettings | "\(.serviceName) \(.authority) \(.multiMode)"')" "grpc: path, host and type are its settings"
+_xray "vmess, xhttp" "vmess://$(_vm '{net: "xhttp", type: "packet-up", path: "/x", tls: "tls"}')"
+assert_eq "/x packet-up" "$(_get '.[0].outbounds[0].streamSettings.xhttpSettings | "\(.path) \(.mode)"')" "xhttp: type is the mode"
+_xray "vmess, xhttp without a mode" "vmess://$(_vm '{net: "xhttp"}')"
+_xray "vmess, tcp with an http header, IPv6" "vmess://$(_vm '{add: "2001:db8::1", type: "http", host: "a.example", path: "/"}')"
+assert_eq "2001:db8::1 http" "$(_get '.[0].outbounds[0] | "\(.settings.address) \(.streamSettings.tcpSettings.header.type)"')" "its values"
+_xray "vmess, a plain link" "vmess://$U@h.example:443?encryption=aes-128-gcm&type=ws&security=tls#A"
+assert_eq "$U aes-128-gcm" "$(_get '.[0].outbounds[0].settings | "\(.id) \(.security)"')" "its values"
+_links "vmess://$(_vm '{ps: "Old", aid: "64"}')
+vmess://$(_vm '{net: "h2"}')
+vmess://$(_vm '{net: "kcp"}')
+vmess://$(_vm '{tls: "tls", insecure: "1"}')
+vmess://$(_vm '{add: "h$x"}')
+vmess://$(_vm '{port: "x"}')
+vmess://$(_b64 '[1]')
+vmess://nonsense
+ss://$(_b64 aes-256-cfb:p)@h.example:8388
+ss://$(_b64 aes-128-gcm:p)@h.example:8388?plugin=obfs-local%3Bobfs%3Dhttp
+ss://$(_b64 aes-128-gcm)@h.example:8388
+ss://nonsense
+trojan://@h.example:443
+trojan://p@h.example:443?insecure=1
+vmess://$(_vm '{ps: "Ends soon", add: "127.0.0.1", port: 1}')
+trojan://p@h.example:443?allowInsecure=0#T
+ss://$(_b64 aes-128-gcm:p)@h.example:8388?insecure=1#S
+vmess://$(_vm '{ps: "V", insecure: "1"}')"
+assert_eq "T S V" "$(_get 'map(.remarks) | join(" ")')" "vmess, ss, trojan: the ones gatygo can use, a certificate matters with TLS alone"
+assert_eq "14 2" "$(_left)" "the rest is counted"
+assert_eq "Ends soon" "$(jq -r '.messages | join("|")' "$tmp/links.json")" "a message in vmess's form"
+
 # --- the routing of a link: the local network direct, the rest through the server
 _xray "routing" "hysteria2://p@h.example#A"
 assert_eq '["direct","proxy"]' "$(_get '.[0].routing.rules | map(.outboundTag) | tojson')" "local addresses direct, then everything to the server"
@@ -76,7 +135,7 @@ vless://$U@a.example:443?type=tcp#A
 hysteria2://p@b.example?insecure=1#B
 vless://$U@c.example:443?type=ws&security=tls&allowInsecure=1#C
 vless://$U@d.example:443?type=tcp&allowInsecure=1&$R#D
-trojan://p@e.example:443#E
+tuic://p@e.example:443#E
 vless://$U@f.example:443?type=tcp&flow=xtls-rprx-direct#F
 vless://$U@g.example:443?type=kcp#G
 vless://$U@h.example:443?type=tcp&security=reality#H
@@ -90,7 +149,7 @@ assert_eq "Ends soon" "$(jq -r '.messages | join("|")' "$tmp/links.json")" "a li
 _links "vless://$U@192.0.2.0:1?type=tcp#Too%20old
 vless://$U@0.0.0.0:443?type=tcp#Update"
 assert_eq "none Too old / Update" "$(gatygo_sub_kind "$tmp/body" 9.9.9.9) $(gatygo_sub_told "$tmp/body")" "nothing but messages: the list is one"
-assert_exit 1 "no link gatygo can use" _links "trojan://p@e.example:443#E"
+assert_exit 1 "no link gatygo can use" _links "tuic://p@e.example:443#E"
 assert_exit 1 "no links" _links "<html>https</html>"
 assert_exit 1 "an empty answer" _links ""
 

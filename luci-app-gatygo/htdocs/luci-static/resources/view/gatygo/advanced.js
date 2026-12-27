@@ -377,8 +377,19 @@ function fmtIn(epoch) {
 // https://panel.example.com/sub/AbCdEfGhIjKl -> https://panel.example.com/sub/AbCd***IjKl:
 // the server is readable, the secret part of the link is not
 function maskUrl(u) {
+	var b = /^(vmess|ss):\/\/([^?#@]+)(\?[^#@]*)?(#.*)?$/.exec(u);
+	if (b) {
+		// a key that is all base64: v2rayN's vmess, the older ss
+		try {
+			var text = new TextDecoder().decode(Uint8Array.from(atob(b[2].replace(/\/$/, '').replace(/-/g, '+').replace(/_/g, '/')), function(c) { return c.charCodeAt(0); }));
+			var j = b[1] == 'vmess' ? JSON.parse(text) : null;
+			if (j) return 'vmess://***@' + j.add + ':' + j.port + (j.ps ? ' ' + j.ps : '');
+			if (text.indexOf('@') < 0) return 'ss://***';
+			u = 'ss://***@' + text.slice(text.lastIndexOf('@') + 1) + (b[4] || '');
+		} catch (e) { return b[1] + '://***'; }
+	}
 	// a key: the server and its name are readable, the user's ID or password and the rest are not
-	var k = /^(vless|hysteria2|hy2):\/\/[^?#]*@([^?#\/]+)[^#]*(#.*)?$/.exec(u);
+	var k = /^(vless|vmess|trojan|ss|hysteria2|hy2):\/\/[^?#]*@([^?#\/]+)[^#]*(#.*)?$/.exec(u);
 	if (k) {
 		var name = (k[3] || '').slice(1);
 		try { name = decodeURIComponent(name); } catch (e) { }
@@ -1105,11 +1116,11 @@ return view.extend({
 		o = named(s.option(form.Flag, 'enabled', _('Enable'), _('Start the VPN at boot and keep it running.')));
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('The link from your VPN provider, or the key of one server (vless, hysteria2). Stored on the router only. The log never shows it.'));
+		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('The link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). Stored on the router only. The log never shows it.'));
 		o.rmempty = false;
-		o.placeholder = 'https://, vless://, hysteria2://';
+		o.placeholder = _('Paste a link or key');
 		o.validate = function(section_id, value) {
-			return (!value || /^(https?:\/\/\S+|(vless|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?)$/.test(value)) ? true : _('Expecting a link (https://) or a key (vless://, hysteria2://)');
+			return (!value || /^(https?:\/\/\S+|(vless|trojan|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?|(vmess|ss):\/\/[^\s#]+(#.*)?)$/.test(value)) ? true : _('Expecting a link (https://) or a key (for example vless://)');
 		};
 		// A stored link is shown masked, in a field of its own; Change swaps in the real, empty field.
 		o.renderWidget = function(section_id, option_index, cfgvalue) {

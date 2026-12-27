@@ -21,9 +21,10 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 - A server moved to a new IP under the same name: the next update reconnects xray (with updates
   only by hand, a check within the hour).
 - LAN DNS goes through xray, the router's own traffic is untouched.
-- Subscriptions: Xray JSON, or a list of `vless://` and `hysteria2://` links (every server is a
-  profile). A single key goes in the same field. Links bring no routing: everything but the local
-  network goes through the VPN, My rules make the exceptions.
+- Subscriptions: Xray JSON, or a list of `vless://`, `vmess://`, `trojan://`, `ss://` and
+  `hysteria2://` links (every server is a profile). A single key goes in the same field.
+  Links bring no routing: everything but the local network goes through the VPN, My rules make the
+  exceptions.
 - Routing, balancer and geo files come from an Xray JSON subscription; no built-in rules. One
   with geo rules and no geo files gets Loyalsoldier's, kept in RAM: after a reboot the VPN waits
   until they are downloaded again (by default the home network stays offline meanwhile).
@@ -47,7 +48,8 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 - OpenWrt 25.12 (apk, firewall4).
 - ~40 MB free on overlay.
 - 256 MB RAM.
-- A subscription that returns Xray JSON or a list of `vless`/`hysteria2` links, or one such key.
+- A subscription that returns Xray JSON or a list of `vless`/`vmess`/`trojan`/`ss`/`hysteria2`
+  links, or one such key.
 
 ## Install
 

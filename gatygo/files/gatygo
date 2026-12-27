@@ -1,7 +1,7 @@
 #!/bin/sh
 # gatygo command line. The service itself is /etc/init.d/gatygo (procd).
 #   gatygo start|stop|restart        service control
-#   gatygo connect <url|key>         store the subscription link or a server's key (vless, hysteria2), enable, start
+#   gatygo connect <url|key>         store the subscription link or a server's key (vless, vmess, trojan, ss, hysteria2), enable, start
 #   gatygo forget                    drop the subscription: stop, erase what it brought; settings and rules stay
 #   gatygo backup                    the settings, my rules and devices as JSON, the subscription link included
 #   gatygo restore <file|-> [bg]     replace the settings with a backup's and apply them (bg: apply in the background)

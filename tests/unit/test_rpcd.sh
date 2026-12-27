@@ -56,6 +56,7 @@ sleep 1.5
 assert_exit 0 "the backgrounded connect did run" test -e "$GATYGO_CLI_UPDATE_MARK.connect"
 assert_eq "1" "$(grep -c '^connect https://panel.example.com/sub/a b&c$' "$GATYGO_CLI_LOG")" "connect passed the link verbatim"
 assert_eq "true" "$(call connect '{"url":"vless://u@h.example:443?type=tcp#My 🇩🇪"}' | jq .started)" "connect takes a server's key"
+assert_eq "true" "$(call connect '{"url":"ss://YTpi@h.example:1"}' | jq .started)" "an ss key too"
 assert_eq "link required" "$(call connect '{"url":"ftp://x"}' | jq -r .error)" "connect wants an http(s) link"
 # --- forget: waits for the CLI (seconds), its exit code becomes the result
 assert_eq '{"result":"ok"}' "$(call forget)" "forget done"
