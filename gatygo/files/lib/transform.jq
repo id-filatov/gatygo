@@ -10,7 +10,8 @@
 #   --argjson tproxy_port N   --argjson dns_port N   --argjson mark N
 #   --arg loglevel S          --argjson check_port N   --arg check_pass S
 #   --argjson user_rules [{domain or ip, to: "proxy"|"direct"|"block"}]   (lib/rules.sh)
-#   --argjson user_first 0|1   1: the profile's routing is the user's own (routing.jq)
+#   --argjson user_first 0|1|2   1: the profile's routing is the user's own (routing.jq), 2: the record its
+#                                provider sends beside the servers (routing.jq too)
 
 # in_rule_order: the order of the user's rules, shared with the gatygo app's (apps.sh)
 include "order";
@@ -47,12 +48,12 @@ def block_rules($tag):
 # nowhere to go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would
 # match on xray's first, domain-only pass, ahead of the provider's address rules that only match on
 # the second one: an address condition that takes any address keeps it out of the first pass.
-# With user_first they go ahead of the categories (at the end of this file), and "proxy" is where the
-# first tunnel rule of the profile goes: its catch-all may be direct.
+# With user_first 1 they go ahead of the categories (at the end of this file). With 1 and 2 "proxy" is
+# where the first tunnel rule of the profile goes: its catch-all may be direct.
 def user_rules($cfg):
   ($cfg.routing.rules // []) as $rules
   | has_catch_all($rules) as $catch
-  | tunnel_target($cfg; if $user_first == 1 then first($rules[] | select(leads_to_tunnel($cfg))) // null
+  | tunnel_target($cfg; if $user_first > 0 then first($rules[] | select(leads_to_tunnel($cfg))) // null
       elif $catch then $rules[-1] else null end) as $proxy
   | ([($cfg.outbounds // [])[] | select(.protocol == "freedom" and has_tag) | {outboundTag: .tag}] | first) as $direct
   | (($catch | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch") as $second

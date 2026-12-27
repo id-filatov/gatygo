@@ -53,14 +53,15 @@ _gatygo_direct_name() {
 # the geo files): prints the HTTP status, exits as curl does. The router's DNS goes through the
 # tunnel: with its servers dead no name is found, and the update that brings new servers would never
 # come. A name not found is asked of the resolver outside the tunnel, the names of redirects too (4
-# at most). The ones found are in $GATYGO_RUN/direct-names until the update ends (gatygo_update).
-# The names are not logged: the subscription's is a part of the link.
+# at most). -g: brackets in an address are no range of a hundred addresses. The ones found are in
+# $GATYGO_RUN/direct-names until the update ends (gatygo_update). The names are not logged: the
+# subscription's is a part of the link.
 gatygo_curl() {
     _gatygo_cf="$GATYGO_RUN/direct-names" _gatygo_cn=0
     while :; do
         _gatygo_cr=$(sed 's/^/--resolve /' "$_gatygo_cf" 2>/dev/null | tr '\n' ' ')
         # shellcheck disable=SC2086
-        _gatygo_co=$(curl $_gatygo_cr -w '%{http_code} %{time_namelookup} %{url_effective}' "$@" 2>/dev/null)
+        _gatygo_co=$(curl -g $_gatygo_cr -w '%{http_code} %{time_namelookup} %{url_effective}' "$@" 2>/dev/null)
         _gatygo_cc=$?
         _gatygo_ct=${_gatygo_co#* }
         # 6: no such name; 28 with no time of a lookup: the DNS did not answer in time

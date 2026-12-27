@@ -5,8 +5,9 @@
 # geo: "GEOSITE_URL GEOIP_URL" or null. rest: where everything else goes, proxy, direct or block.
 # rules: [{to, domain or ip, port, network, protocol}] in their order, to: proxy, direct or block.
 # dns: {remote: an address or null, domestic: {address, pin: "IP:PORT"} or null, hosts: {name: [ip]}}.
-# notes: what of it was left out, for the log; damaged: it is no record at all. The record is anybody's: everything that gets into the
-# xray config is checked here, but the regular expressions (gatygo_routing_read asks xray). No regex.
+# notes: what of it was left out, for the log; damaged: it is no record at all. The record is anybody's:
+# everything that gets into the xray config is checked here, but the regular expressions
+# (gatygo_routing_read asks xray). No regex.
 #
 # The flat form: happ.su, dev-docs/routing; docs.incy.cc, routing. The one with xray's rules:
 # docs.v2raytun.com, supported-headers. The names of the fields are taken in any case.
@@ -18,26 +19,6 @@ def known: ["name", "globalproxy", "usechunkfiles", "remotedns", "remotednstype"
   "dnshosts", "routeorder", "directsites", "directip", "proxysites", "proxyip", "blocksites", "blockip",
   "domainstrategy", "fakedns", "rules", "id", "domainmatcher", "balancers"];
 
-def letters: "abcdefghijklmnopqrstuvwxyz0123456789";
-def text: if type == "string" then ascii_downcase else "" end;
-# a whole number up to $max, without leading zeros
-def number($max): only("0123456789") and length <= 5 and (tonumber <= $max) and (tonumber | tostring) == .;
-
-def is_ip4: split(".") | length == 4 and all(.[]; number(255));
-def is_ip6: contains(":") and (split("::") as $h | ($h | map(split(":")) | add // []) as $g
-  | ($h | length) <= 2 and all($g[]; length <= 4 and only("0123456789abcdef"))
-    and (if ($h | length) == 2 then ($g | length) <= 7 else ($g | length) == 8 end));
-def is_net: split("/") as $p | ($p | length) <= 2 and ($p | length) > 0
-  and (if $p[0] | is_ip4 then ($p[1] // "32" | number(32)) else ($p[0] | is_ip6) and ($p[1] // "128" | number(128)) end);
-# an address or a subnet of the home network, or of none: never one of the internet
-def is_local: split("/") as $p
-  | if contains(":") then (. == "::1" or . == "::1/128" or . == "::" or ($p[0] | split(":")[0] | length == 4 and (startswith("fc") or startswith("fd") or (.[:3] | IN("fe8", "fe9", "fea", "feb")))))
-    else ($p[0] | split(".") | map(tonumber)) as [$a, $b] | ($p[1] // "32" | tonumber) as $m
-      | ($m >= 8 and ($a | IN(0, 10, 127))) or ($m >= 3 and $a >= 224) or ($m >= 10 and $a == 100 and $b >= 64 and $b < 128)
-        or ($m >= 12 and $a == 172 and $b >= 16 and $b < 32) or ($m >= 16 and (($a == 192 and $b == 168) or ($a == 169 and $b == 254)))
-    end;
-def is_public4: is_ip4 and (is_local | not);
-
 # an entry as xray takes it, null for a malformed one. A name without a kind is a part of a name for
 # xray, and so for the apps.
 def site:
@@ -45,11 +26,11 @@ def site:
   elif startswith("regexp:") then (if length > 7 and length <= 1000 and all(explode[]; . > 31 and . != 127) then . else null end)
   else ascii_downcase | (split(":") | if length == 1 then [""] + . else [.[0], (.[1:] | join(":"))] end) as [$kind, $name]
     | if ($name | length) <= 253 and (($kind | IN("", "domain", "full", "keyword")) and ($name | only(letters + "._-"))
-        or $kind == "geosite" and ($name | only(letters + "_.@-"))) then . else null end
+        or $kind == "geosite" and ($name | only(letters + "_.!@-") and all(split("@")[]; . != ""))) then . else null end
   end;
 def address:
   if type != "string" then null
-  else ascii_downcase | if (if startswith("geoip:") then .[6:] | ltrimstr("!") | only(letters + "_.@-") else is_net end) then . else null end
+  else ascii_downcase | if (if startswith("geoip:") then .[6:] | ltrimstr("!") | only(letters + "_.-") else is_net end) then . else null end
   end;
 # a list of these: {ok, bad: how many were left out, any: there were some}
 def entries(f): (if type == "array" then . elif . == null or . == "" then [] elif type == "string" then split(",") else [null] end)
@@ -79,6 +60,8 @@ def protocol: (if type == "string" then [.] else . end) | if type != "array" the
 def xray_rule:
   if type != "object" then null
   else with_entries(select(.value | . != null and . != "" and . != []))
+    # nothing it is for: not a rule for everything, which says so
+    | if (keys - ["type", "id", "name", "remarks", "__name__", "ruleTag", "domainMatcher", "enabled", "outboundTag"]) == [] then .outboundTag = null else . end
     | ({proxy: "proxy", direct: "direct", block: "block"}[.outboundTag | text]) as $to
     | {to: $to, sites: .domain, ips: .ip,
        if: ((if has("port") then {port: (.port | port)} else {} end) + (if has("network") then {network: (.network | network)} else {} end)
@@ -98,7 +81,8 @@ def server($r; $who):
   | ($r[$who + "dnstype"] | text) as $type
   | if $type == "dou" or ($type == "" and ($url // "") == "") then (if $ip then {address: $ip} else null end)
     elif $type == "doh" or $type == "" then
-      ($url | if type == "string" and startswith("https://") and length <= 2048 and only(letters + "ABCDEFGHIJKLMNOPQRSTUVWXYZ.:/-_~?=&%") then
+      ($url | if type == "string" and startswith("https://") and length <= 2048 and only(letters + "ABCDEFGHIJKLMNOPQRSTUVWXYZ.:/-_~?=&%")
+          and all(split("%")[1:][]; .[:2] | length == 2 and only("0123456789abcdefABCDEF")) then
           (.[8:] | split("/")[0] // "" | split("?")[0] // "" | ascii_downcase | split(":")) as $h
           | ($h[1] // "443") as $port
           | if ($h | length | IN(1, 2)) and ($port | number(65535) and . != "0") then
@@ -110,13 +94,14 @@ def server($r; $who):
         else null end)
     else null end;
 
+# {ok: {name: [address]}, bad: how many were left out, whole or in part}
 def hosts:
-  (if type == "object" then to_entries else [] end)
+  (if type == "object" then to_entries elif . == null or . == "" then [] else [{key: ""}] end)
   | map((.key | site | if . == null or startswith("geosite:") or startswith("regexp:") or startswith("keyword:") then null else . end) as $name
-      | (.value | if type == "string" then [.] elif type == "array" then . else [] end | map(select(type == "string") | ascii_downcase | select(is_ip4 or is_ip6))) as $ips
-      | select($name != null and $ips != []) | {($name): $ips}) | add // {};
-
-def url: type == "string" and (startswith("http://") or startswith("https://")) and length <= 2048 and all(explode[]; . > 32 and . < 127);
+      | (.value | if type == "array" then . else [.] end) as $all
+      | ($all | map(select(type == "string") | ascii_downcase | select(is_ip4 or is_ip6))) as $ips
+      | if $name != null and $ips != [] then {ok: {($name): $ips}, bad: (if $ips | length == ($all | length) then 0 else 1 end)} else {bad: 1} end)
+  | {ok: (map(.ok) | add // {}), bad: (map(.bad) | add // 0)};
 
 # the record of the apps: {rules, bad, rest, strategy}
 def flat:
@@ -127,8 +112,10 @@ def flat:
   | {rules: (map(.rules[])), bad: (map(.bad) | add), rest: (if $r.globalproxy | tostring | ascii_downcase == "false" then "direct" else "proxy" end), strategy: "IPIfNonMatch"};
 def xray_style:
   (.rules | if type == "array" then map(select(type != "object" or .enabled != false) | xray_rule) else [null] end) as $x
-  | ($x[-1] | if . != null and .sites == null and .ips == null and .if == {} then .to else null end) as $rest
-  | (if $rest then $x[:-1] else $x end) | map(if . == null then {rules: [], bad: 1} else made end)
+  # the first rule for everything is the rest, no rule after it has anything left
+  | ($x | map(. != null and .sites == null and .ips == null and .if == {}) | index(true)) as $all
+  | (if $all then $x[$all].to else null end) as $rest
+  | $x[:$all] | map(if . == null then {rules: [], bad: 1} else made end)
   | {rules: (map(.rules[])), bad: (map(.bad) | add // 0), rest: ($rest // "proxy"), strategy: "AsIs"};
 
 def unreadable($why): {state: "unreadable", damaged: true, geo: null, rest: "proxy", strategy: "AsIs", rules: [], dns: {remote: null, domestic: null, hosts: {}}, notes: [$why]};
@@ -146,13 +133,15 @@ ltrimstr("\ufeff") | trim | ltrimstr("\"") | rtrimstr("\"")
         | {remote: server($r; "remote"), domestic: server($r; "domestic")} as $dns
         | ([$r.geositeurl, $r.geoipurl] | map(select(url))) as $geo
         | ($r | has("rules") | not) as $flat
+        | ($r.dnshosts | hosts) as $hosts
         | {state: (if $it.rules != [] then "rules" elif $it.bad > 0 then "unreadable" else "none" end),
            geo: (if ($geo | length) == 2 then $geo | join(" ") else null end),
            rest: $it.rest, strategy: (if $n then ["AsIs", "IPIfNonMatch", "IPOnDemand"][$n] else $it.strategy end), rules: $it.rules,
-           dns: {remote: ($dns.remote.address // null), domestic: $dns.domestic, hosts: ($r.dnshosts | hosts)},
+           dns: {remote: ($dns.remote.address // null), domestic: $dns.domestic, hosts: $hosts.ok},
            notes: [(if $it.bad > 0 then "\($it.bad) malformed entries of it are left out" else empty end),
              (if $geo | length == 1 then "it gives one geo file of the two: the default ones are used" else empty end),
              (if $flat then (("remote", "domestic") as $w | if $dns[$w] == null then "its \($w) DNS is missing or cannot be used: gatygo's own is asked" else empty end) else empty end),
+             (if $hosts.bad > 0 then "\($hosts.bad) entries of its DnsHosts are left out: a name and its IP addresses are wanted" else empty end),
              (if $r.fakedns | tostring | ascii_downcase == "true" then "FakeDNS is not supported" else empty end),
              ($sent | keys | map(select(ascii_downcase | IN(known[]) | not) | explode | map([.] | implode | select(only(letters + "ABCDEFGHIJKLMNOPQRSTUVWXYZ_-"))) | join("") | .[:40]) | .[:10]
                | select(. != []) | "unknown fields: " + join(" "))]}

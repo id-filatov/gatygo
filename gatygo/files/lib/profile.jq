@@ -47,3 +47,36 @@ def json: try fromjson catch null;
 # base64, the URL kind too, with line breaks or not; "" for what is none
 def b64: explode | map(if . == 45 then 43 elif . == 95 then 47 else . end | select(. > 32)) | implode | try @base64d catch "";
 def only($set): length > 0 and ((explode - ($set | explode)) | length) == 0;
+def letters: "abcdefghijklmnopqrstuvwxyz0123456789";
+def text: if type == "string" then ascii_downcase else "" end;
+# a whole number up to $max, without leading zeros
+def number($max): only("0123456789") and length <= 5 and (tonumber <= $max) and (tonumber | tostring) == .;
+
+def is_ip4: split(".") | length == 4 and all(.[]; number(255));
+def is_ip6: contains(":") and (split("::") as $h | ($h | map(split(":")) | add // []) as $g
+  | ($h | length) <= 2 and all($g[]; length <= 4 and only("0123456789abcdef"))
+    and (if ($h | length) == 2 then ($g | length) <= 7 else ($g | length) == 8 end));
+def is_net: split("/") as $p | ($p | length) <= 2 and ($p | length) > 0
+  and (if $p[0] | is_ip4 then ($p[1] // "32" | number(32)) else ($p[0] | is_ip6) and ($p[1] // "128" | number(128)) end);
+# an address or a subnet of the home network, or of none: never one of the internet
+def is_local: split("/") as $p
+  | if contains(":") then (. == "::1" or . == "::1/128" or . == "::" or ($p[0] | split(":")[0] | length == 4 and (startswith("fc") or startswith("fd") or (.[:3] | IN("fe8", "fe9", "fea", "feb")))))
+    else ($p[0] | split(".") | map(tonumber)) as [$a, $b] | ($p[1] // "32" | tonumber) as $m
+      | ($m >= 8 and ($a | IN(0, 10, 127))) or ($m >= 3 and $a >= 224) or ($m >= 10 and $a == 100 and $b >= 64 and $b < 128)
+        or ($m >= 12 and $a == 172 and $b >= 16 and $b < 32) or ($m >= 16 and (($a == 192 and $b == 168) or ($a == 169 and $b == 254)))
+    end;
+def is_public4: is_ip4 and (is_local | not);
+# An address gatygo may ask for a file: http(s), and never the router or the home network by its number
+# or as localhost. curl reads 127.1, 2130706433 and 0x7f.0.0.1 as numbers too: such a host has to be four
+# plain ones. (A name that leads there is not looked up.)
+def url:
+  type == "string" and length <= 2048 and all(explode[]; . > 32 and . < 127)
+  and (ascii_downcase | (startswith("http://") or startswith("https://"))
+    and (split("://")[1:] | join("://") | split("/")[0] // "" | split("?")[0] // "" | split("#")[0] // "" | split("@")[-1] // ""
+      | if startswith("[") then
+          (split("]")[0][1:] | is_ip6 and (split(":")[0] | length == 4 and (startswith("2") or startswith("3"))))
+        else split(":")[0] // "" | rtrimstr(".")
+          | only(letters + ".-_") and (split(".") as $labels
+            | if all($labels[]; only("0123456789") or (startswith("0x") and (.[2:] | . == "" or only("0123456789abcdef")))) then is_public4
+              else $labels[-1] != "localhost" end)
+        end));

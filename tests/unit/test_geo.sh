@@ -209,6 +209,22 @@ assert_exit 1 "restore: a damaged file -> nothing in RAM" test -e "$GATYGO_RUN/g
 assert_eq "$((_u0 + 1)) 1" "$(grep -c "geo: Loyalsoldier's geo files do not fit the config" "$SYSLOG_STUB_FILE") $(grep -c "geo: the downloaded geosite.dat is not a geo file" "$SYSLOG_STUB_FILE")" "the log says what came"
 mv "$tmp/good.dat" "$tmp/geo-src/geosite.dat"
 
+# --- what a download may take: 64 MB, and 32 MB of memory stay free
+rm -f "$tmp/stage"/*; _reqs() { curl -fs http://127.0.0.1:8788/log | jq --arg p "$1" '[.[] | select(.path | startswith($p))] | length'; }
+truncate -s 65M "$tmp/geo-src/huge.dat"
+gatygo_geo_fetch http://127.0.0.1:8788/geo/huge.dat http://127.0.0.1:8788/geo/geoip.dat "$tmp/stage" 2>/dev/null
+assert_eq "1 0" "$? $(ls "$tmp/stage" | wc -l)" "more than 64 MB: a failed download, nothing is left of it"
+truncate -s 300K "$tmp/geo-src/huge.dat"; mkdir -p "$tmp/sys/proc"; _sys=$GATYGO_SYSROOT; GATYGO_SYSROOT=$tmp/sys
+for _v in "32868 1" "30000 1" "33768 0"; do
+    echo "MemAvailable:   ${_v% *} kB" > "$tmp/sys/proc/meminfo"
+    gatygo_geo_fetch http://127.0.0.1:8788/geo/huge.dat http://127.0.0.1:8788/geo/geoip.dat "$tmp/stage" 2>/dev/null
+    assert_eq "${_v#* }" "$?" "300 KB with ${_v% *} KB of memory"
+done
+GATYGO_SYSROOT=$_sys; rm -f "$tmp/stage"/* "$tmp/stage/.urls" "$tmp/geo-src/huge.dat"
+# --- an address is one address: curl would make a request for each of a range
+gatygo_curl -s -o /dev/null 'http://127.0.0.1:8788/range/[1-3]' >/dev/null
+assert_eq "1" "$(_reqs /range/)" "brackets in an address are no range"
+
 # --- an update holds its lock: the files are downloaded, but not put in place under its feet
 rm -rf "$GATYGO_RUN/geo"; gatygo_geo_record "$DB/geosite.dat" "$DB/geoip.dat" default
 mkdir -p "$GATYGO_RUN/update.lock"; sleep 30 & _u=$!; echo "$_u" > "$GATYGO_RUN/update.lock/pid"
@@ -300,6 +316,17 @@ assert_eq "downloading" "$(_wait GATYGO_GEO_WAIT)" "an update holds its lock: do
 kill "$_u"; wait "$_u" 2>/dev/null; rm -rf "$GATYGO_RUN/update.lock"
 wait "$_p"
 assert_eq "start 1" "$(cat "$GATYGO_INIT_LOG")" "the update is over: the files are put in place and the service started"
+# a damaged file at the author's: the VPN waits, but it is not downloaded every minute
+_dreq() { curl -fs http://127.0.0.1:8788/log | jq '[.[] | select(.path | startswith("/geo/default/geosite"))] | length'; }
+mv "$tmp/geo-src/geosite.dat" "$tmp/good.dat"; echo damaged > "$tmp/geo-src/geosite.dat"
+rm -rf "$GATYGO_RUN/geo"; gatygo_geo_record "$DB/geosite.dat" "$DB/geoip.dat" default; _n0=$(_dreq)
+gatygo_geo_restore_later start; _p=$(cat "$GATYGO_RUN/geo-retry"); sleep 6
+assert_exit 0 "damaged: the pauses grow while the VPN waits: $(($(_dreq) - _n0)) downloads in 6 s" test $(($(_dreq) - _n0)) -le 3
+assert_exit 0 "and they go on" test $(($(_dreq) - _n0)) -ge 2
+assert_eq "failed" "$(_wait GATYGO_GEO_WAIT)" "the page is told"
+touch "$GATYGO_RUN/stopped"; wait "$_p"; rm -f "$GATYGO_RUN/stopped" "$GATYGO_RUN/geo-start"
+mv "$tmp/good.dat" "$tmp/geo-src/geosite.dat"; : > "$GATYGO_INIT_LOG"
+
 # the new files do not fit the config: the VPN waits with them refused, no more downloads
 rm -rf "$GATYGO_RUN/geo"; : > "$GATYGO_INIT_LOG"
 sed 's/geosite:ads/geosite:no-such-tag/' "$tmp/fits.json" > "$GATYGO_STATE/xray.json"

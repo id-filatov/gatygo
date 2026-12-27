@@ -5,8 +5,8 @@
 # the check inbound (gatygo_check_secret). USER_RULES: the user's domain and address rules, block
 # rules among them, as gatygo_rules_json prints them, none by default. USER_FIRST 1: the
 # profile's routing is the user's own (gatygo_routing_own), the user's tunnel and direct rules go
-# right after its first rule, the local network; 0 by default. On any failure exit 1 and leave OUT
-# untouched.
+# right after its first rule, the local network; 2: it is the provider's record (gatygo_routing_provider);
+# 0 by default. On any failure exit 1 and leave OUT untouched.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/common.sh"
 

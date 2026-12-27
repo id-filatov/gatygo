@@ -73,13 +73,19 @@ _gatygo_routing_off() {
 # its servers: `off`, `url <address of a record>` or `data <a record, in base64>`. The first of them,
 # as INCY has it: the autorouting header, a line with an address in the list of links (LINKS_JSON,
 # lib/links.jq), the routing header, a line with a record. An autorouting header without its scheme
-# is ignored, as INCY does. exit 1 and nothing printed: none.
+# is ignored, as INCY does, and logged when it changes ($GATYGO_RUN/autorouting-ignored). exit 1 and
+# nothing printed: none.
 gatygo_routing_sent() {
     _gatygo_rv=$(_gatygo_hdr autorouting "$1")
     case $_gatygo_rv in
-        '' | *://autorouting/add/* | *://autorouting/onadd/*) ;;
-        *) gatygo_log warn "routing: the provider's autorouting header is not <scheme>://autorouting/onadd/<address>; ignored"
-           _gatygo_rv='' ;;
+        '' | *://autorouting/add/* | *://autorouting/onadd/*) rm -f "$GATYGO_RUN/autorouting-ignored" ;;
+        *)
+            _gatygo_rh=$(printf '%s' "$_gatygo_rv" | sha256sum)
+            if [ "$_gatygo_rh" != "$(cat "$GATYGO_RUN/autorouting-ignored" 2>/dev/null)" ]; then
+                gatygo_log warn "routing: the provider's autorouting header is not <scheme>://autorouting/onadd/<address>; ignored"
+                mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_rh" > "$GATYGO_RUN/autorouting-ignored"
+            fi
+            _gatygo_rv='' ;;
     esac
     [ -n "$_gatygo_rv" ] || [ -z "${2:-}" ] || _gatygo_rv=$(jq -r .routing.url "$2")
     [ -n "$_gatygo_rv" ] || _gatygo_rv=$(_gatygo_hdr routing "$1")

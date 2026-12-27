@@ -6,6 +6,8 @@
 #   default                    Loyalsoldier's: for a subscription that names geo data but gives no
 #                              files, or as the user's choice (routing.sh). 28 MB, always in RAM
 #   roscomvpn, allow-domains   the user's choice: on the flash when they are small, else in RAM
+#   record                     the provider's, of the routing it sends beside its servers (routing.sh):
+#                              the same
 # In RAM the flash only links to them, and after a reboot they are downloaded again.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/config.sh"
@@ -61,7 +63,7 @@ gatygo_geo_author_urls() {
 
 # _gatygo_geo_whose MARK — whose files they are, for the log
 _gatygo_geo_whose() {
-    case $1 in roscomvpn) echo "RoscomVPN's" ;; allow-domains) echo "allow-domains'" ;; *) echo "Loyalsoldier's" ;; esac
+    case $1 in roscomvpn) echo "RoscomVPN's" ;; allow-domains) echo "allow-domains'" ;; record) echo "the provider's" ;; *) echo "Loyalsoldier's" ;; esac
 }
 
 # _gatygo_geo_files MARK — the names of the files marked so
@@ -93,10 +95,8 @@ gatygo_geo_gone() {
 }
 
 # gatygo_geo_provider_kept — exit 0 when both dats in place are the provider's: recorded as
-# downloaded from its URLs, files of their own (not links to the ones in RAM). Those of the record it
-# sent until now (lib/routing.sh) are for that alone.
+# downloaded from its URLs, files of their own (not links to the ones in RAM)
 gatygo_geo_provider_kept() {
-    ! jq -e .geo "$GATYGO_STATE/provider-routing.json" >/dev/null 2>&1 || return 1
     [ -f "$GATYGO_STATE/geo-source.env" ] && [ -z "$(gatygo_geo_mark)" ] || return 1
     for _gatygo_n in geosite.dat geoip.dat; do
         [ -s "$GATYGO_ASSETS/$_gatygo_n" ] && [ ! -L "$GATYGO_ASSETS/$_gatygo_n" ] || return 1
@@ -309,16 +309,26 @@ gatygo_geo_failed_recently() {
     [ $(( $(date +%s) - $(date -r "$GATYGO_RUN/geo-failed" +%s) )) -lt 86400 ]
 }
 
-# gatygo_geo_fetch GEOSITE_URL GEOIP_URL STAGE_DIR — download changed files into STAGE_DIR. An
-# empty GEOIP_URL: the source has no geoip.dat. Conditional (If-Modified-Since = the installed
-# file's mtime) only when the installed files are recorded as coming from these URLs; unconditional
-# otherwise, and for the provider's (no STAGE_DIR/.mark) when the same ones are in RAM: its files
-# go on the flash. Keeps the server's Last-Modified as mtime. Redirects are followed to https only
-# (GitHub release URLs redirect; no credentials are sent here). The default files are 16 MB: a slow
-# link gets 5 minutes, and only a stalled one (under 1 KB/s for a minute) is cut off early. A
-# transfer cut short still reports 200: curl's own exit status decides. exit 0 = at least one file
-# staged, 3 = nothing new (304), 1 = error (STAGE_DIR emptied). With 0 and 3 the staged files, and the
-# installed ones for the rest, are those of these URLs: STAGE_DIR/.urls, the two of them, says so.
+# _gatygo_geo_room — how many bytes a geo file may have: 64 MB, and 32 MB of memory stay free (they are
+# downloaded to RAM). exit 1: none
+_gatygo_geo_room() {
+    _gatygo_gk=$(awk '/^MemAvailable:/ { print $2 }' "$GATYGO_SYSROOT/proc/meminfo" 2>/dev/null)
+    [ "${_gatygo_gk:=98304}" -gt 32768 ] || return 1
+    [ "$_gatygo_gk" -lt 98304 ] || _gatygo_gk=98304
+    echo $(((_gatygo_gk - 32768) * 1024))
+}
+
+# gatygo_geo_fetch GEOSITE_URL GEOIP_URL STAGE_DIR — download changed files into STAGE_DIR. An empty
+# GEOIP_URL: the source has no geoip.dat. Conditional (If-Modified-Since = the installed file's
+# mtime) only when the installed files are recorded as coming from these URLs; unconditional
+# otherwise, and for the Xray JSON provider's (no STAGE_DIR/.mark) when the same ones are in RAM:
+# its files go on the flash. Keeps the server's Last-Modified as mtime. Redirects are followed to
+# https only (GitHub release URLs redirect; no credentials are sent here). The default files are 16
+# MB: a slow link gets 5 minutes, and only a stalled one (under 1 KB/s for a minute) is cut off
+# early, or a file there is no room for (_gatygo_geo_room). A transfer cut short still reports 200:
+# curl's own exit status decides. exit 0 = at least one file staged, 3 = nothing new (304), 1 =
+# error (STAGE_DIR emptied). With 0 and 3 the staged files, and the installed ones for the rest, are
+# those of these URLs: STAGE_DIR/.urls, the two of them, says so.
 gatygo_geo_fetch() {
     _gatygo_stage=$3 _gatygo_staged=0 _gatygo_cond=0
     rm -f "$_gatygo_stage/.urls"
@@ -327,18 +337,25 @@ gatygo_geo_fetch() {
         _gatygo_n=${_gatygo_pair%% *} _gatygo_u=${_gatygo_pair#* }
         _gatygo_cur=$GATYGO_ASSETS/$_gatygo_n
         _gatygo_crc=0
+        if ! _gatygo_gr=$(_gatygo_geo_room); then
+            gatygo_log error "geo: $_gatygo_n is not downloaded: the router is short of memory"
+            rm -f "$_gatygo_stage"/*.dat; return 1
+        fi
         if [ "$_gatygo_cond" = 1 ] && [ -f "$_gatygo_cur" ] && { [ ! -L "$_gatygo_cur" ] || [ -f "$_gatygo_stage/.mark" ]; }; then
             _gatygo_code=$(gatygo_curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
                 --retry 2 --retry-delay 5 --proto '=http,https' \
-                -L --max-redirs 3 --proto-redir '=https' -R -z "$_gatygo_cur" \
+                -L --max-redirs 3 --proto-redir '=https' -R -z "$_gatygo_cur" --max-filesize "$_gatygo_gr" \
                 -o "$_gatygo_stage/$_gatygo_n" "$_gatygo_u") || _gatygo_crc=$?
         else
             _gatygo_code=$(gatygo_curl -sS --connect-timeout 20 --max-time 300 --speed-limit 1024 --speed-time 60 \
                 --retry 2 --retry-delay 5 --proto '=http,https' \
-                -L --max-redirs 3 --proto-redir '=https' -R \
+                -L --max-redirs 3 --proto-redir '=https' -R --max-filesize "$_gatygo_gr" \
                 -o "$_gatygo_stage/$_gatygo_n" "$_gatygo_u") || _gatygo_crc=$?
         fi
-        if [ "$_gatygo_crc" != 0 ]; then
+        if [ "$_gatygo_crc" = 63 ]; then
+            gatygo_log error "geo: $_gatygo_n is too large: there is room for $((_gatygo_gr / 1048576)) MB"
+            rm -f "$_gatygo_stage"/*.dat; return 1
+        elif [ "$_gatygo_crc" != 0 ]; then
             gatygo_log error "geo: download of $_gatygo_n failed (HTTP ${_gatygo_code:-none}, curl exit $_gatygo_crc)"
             rm -f "$_gatygo_stage"/*.dat; return 1
         fi
@@ -375,9 +392,9 @@ gatygo_geo_damaged() {
 # user's own routing or the provider's record they do not fit is built again, without the categories
 # they lack. exit 0 they are in place, 1 they could not be downloaded, or what came is no geo file, 2
 # the installed dats have no mark (nothing done), 3 an update runs (try again later), 4 they do not fit
-# the config; 1, 3, 4: nothing touched.
+# the config; 1, 3, 4: nothing touched. Sets _gatygo_rd to 1 when what came is no geo file.
 gatygo_geo_restore() {
-    _gatygo_rm=$(gatygo_geo_mark) _gatygo_rb=0
+    _gatygo_rm=$(gatygo_geo_mark) _gatygo_rb=0 _gatygo_rd=0
     [ -n "$_gatygo_rm" ] || return 2
     _gatygo_rgs=$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOSITE_URL)
     _gatygo_rgi=$(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOIP_URL)
@@ -386,7 +403,8 @@ gatygo_geo_restore() {
     gatygo_geo_fetch "$_gatygo_rgs" "$_gatygo_rgi" "$_gatygo_rs"
     _gatygo_rf=$?
     rm -f "$GATYGO_RUN/direct-names"
-    if [ "$_gatygo_rf" -eq 1 ] || gatygo_geo_damaged "$_gatygo_rs"; then rm -rf "$_gatygo_rs"; return 1; fi
+    [ "$_gatygo_rf" -eq 1 ] || ! gatygo_geo_damaged "$_gatygo_rs" || _gatygo_rd=1 _gatygo_rf=1
+    if [ "$_gatygo_rf" -eq 1 ]; then rm -rf "$_gatygo_rs"; return 1; fi
     if [ "$_gatygo_rf" -eq 0 ] && [ -s "$GATYGO_STATE/xray.json" ]; then
         mkdir "$_gatygo_rs/test"
         for _gatygo_n in $(_gatygo_geo_files "$_gatygo_rm"); do
@@ -395,9 +413,7 @@ gatygo_geo_restore() {
             fi
         done
         if ! _gatygo_out=$(XRAY_LOCATION_ASSET=$_gatygo_rs/test "$GATYGO_XRAY" run -test -c "$GATYGO_STATE/xray.json" 2>&1); then
-            if [ -s "$GATYGO_STATE/routing.json" ] || (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"
-                gatygo_routing_choice "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" quiet \
-                    || gatygo_routing_record "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env") >/dev/null; then
+            if [ -s "$GATYGO_STATE/routing.json" ] || (. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"; gatygo_routing_choice "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" quiet >/dev/null); then
                 _gatygo_rb=1
             else
                 gatygo_log error "geo: $(_gatygo_geo_whose "$_gatygo_rm") geo files do not fit the config: $(printf '%s' "$_gatygo_out" | grep -v -e '^Xray ' -e '^A unified' | tail -n 2 | tr '\n' ' ')"
@@ -457,13 +473,13 @@ _gatygo_geo_backoff() {
 }
 
 # gatygo_geo_restore_later [start] — gatygo_geo_restore in the background until the dats are in
-# place, they have no mark any more, they do not fit the config, or the VPN is stopped by
-# hand or switched off. With `start` the VPN waits for them ($GATYGO_RUN/geo-start, a running
-# download takes it up too): a try every minute (GATYGO_GEO_RETRY_DELAY seconds), the page is
-# told ($GATYGO_RUN/geo-wait), and the service is started once they are there. Without it the
-# pauses grow (_gatygo_geo_backoff). Only the first failed try is logged. At most one runs
-# ($GATYGO_RUN/geo-retry: its pid). It lets go of procd's lock (rc.common holds it on fd 1000):
-# kept, it would hold up every stop until then.
+# place, they have no mark any more, they do not fit the config, or the VPN is stopped by hand or
+# switched off. With `start` the VPN waits for them ($GATYGO_RUN/geo-start, a running download takes
+# it up too): a try every minute (GATYGO_GEO_RETRY_DELAY seconds), the page is told
+# ($GATYGO_RUN/geo-wait), and the service is started once they are there. Without it, and after a
+# damaged file (28 MB every minute), the pauses grow (_gatygo_geo_backoff). Only the first failed
+# try is logged. At most one runs ($GATYGO_RUN/geo-retry: its pid). It lets go of procd's lock
+# (rc.common holds it on fd 1000): kept, it would hold up every stop until then.
 gatygo_geo_restore_later() {
     mkdir -p "$GATYGO_RUN"
     _gatygo_alive=0
@@ -490,7 +506,7 @@ gatygo_geo_restore_later() {
                 _gatygo_rr=$?
                 case $_gatygo_rr in 0 | 2 | 4) break ;; esac
                 if [ "$_gatygo_rr" = 1 ] && [ "$_gatygo_failed" = 0 ]; then
-                    if [ -f "$GATYGO_RUN/geo-start" ]; then
+                    if [ -f "$GATYGO_RUN/geo-start" ] && [ "$_gatygo_rd" = 0 ]; then
                         gatygo_log error "geo: $(_gatygo_geo_whose "$(gatygo_geo_mark)") geo files could not be downloaded; trying again every minute"
                     else
                         gatygo_log error "geo: $(_gatygo_geo_whose "$(gatygo_geo_mark)") geo files could not be downloaded; trying again later"
@@ -498,14 +514,14 @@ gatygo_geo_restore_later() {
                     _gatygo_failed=1 GATYGO_LOG_QUIET=1
                 fi
                 if [ -f "$GATYGO_RUN/geo-start" ]; then
-                    _gatygo_d=$_gatygo_base
+                    [ "$_gatygo_rd" = 1 ] || _gatygo_d=$_gatygo_base
                     # an update held its lock: the files came, they wait for it to end
                     if [ "$_gatygo_rr" = 3 ]; then _gatygo_geo_wait downloading
                     else _gatygo_geo_wait failed $(($(date +%s) + _gatygo_d))
                     fi
                 fi
                 sleep "$_gatygo_d"
-                [ -f "$GATYGO_RUN/geo-start" ] || _gatygo_d=$(_gatygo_geo_backoff "$_gatygo_d")
+                { [ -f "$GATYGO_RUN/geo-start" ] && [ "$_gatygo_rd" = 0 ]; } || _gatygo_d=$(_gatygo_geo_backoff "$_gatygo_d")
             done
             case $_gatygo_rr in 0 | 2 | 4) break ;; esac
             # stopped or switched off; a Start that came while it was leaving saw it still running

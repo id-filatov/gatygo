@@ -112,12 +112,13 @@ without_private
 # IPOnDemand: under IPIfNonMatch the catch-all takes a site by its name before any address rule is
 # looked at
 | if by_provider then
-    # what the provider wants of IPIfNonMatch, the names before the addresses, is then in the order of the
-    # rules; without address rules but for the home network no name is looked up
+    # what the provider wants of IPIfNonMatch is then in the order of the rules: for a name all but the
+    # address rules first, then the others for whatever is left; without address rules but for the home
+    # network no name is looked up
     [sent($targets)] as $sent
     | .routing.domainStrategy = (if own.strategy != "AsIs" and any($sent[]; has("ip")) then "IPOnDemand" else "AsIs" end)
     | .routing.rules = $queries
-        + (if own.strategy == "IPIfNonMatch" then ($sent | map(select(has("ip") | not))) + [$lan] + ($sent | map(select(has("ip"))))
+        + (if own.strategy == "IPIfNonMatch" then ($sent | map(select(has("ip") | not) | .domain //= ["regexp:."])) + [$lan] + ($sent | map(select(has("domain") | not)))
            else [$lan] + $sent end) + [$rest]
   else
     .routing.domainStrategy = (if any(own.rules[]; .cat | startswith("geoip:")) then "IPOnDemand" else "AsIs" end)

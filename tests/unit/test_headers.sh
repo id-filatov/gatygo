@@ -145,6 +145,10 @@ _sent() {
     jq -n --arg url "${3:-}" --arg line "${4:-}" '{routing: {url: $url, line: $line}}' > "$tmp/s.json"
     gatygo_routing_sent "$tmp/s.txt" "$tmp/s.json"; echo ":$?"
 }
+export GATYGO_RUN="$tmp/run-sent"
+_ignored() { grep -c "autorouting header is not" "$SYSLOG_STUB_FILE"; }
+_n0=$(_ignored); for _v in https://a.example/x https://a.example/x https://b.example/x; do _sent "$_v" '' >/dev/null 2>&1; done
+assert_eq "$((_n0 + 2))" "$(_ignored)" "a wrong autorouting header is logged when it changes, not at every update"
 AU=https://conf.example/r.json?t=a/b
 assert_eq ":1" "$(_sent '' '')" "nothing sent: exit 1"
 assert_eq "url $AU

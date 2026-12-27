@@ -1021,6 +1021,8 @@ assert_eq "1 write_failed $_s0 " "$? $(_last CODE) $(sha256sum < "$GATYGO_STATE/
 uci delete gatygo.routing
 
 # --- the provider's routing beside a list of links (lib/record.jq), in a header, a line or a file of its own
+# (its addresses are never the router's own: the server has a name here)
+echo "127.0.0.1 files.example" >> /etc/hosts; F=http://files.example:8789
 GATYGO_STATE="$tmp/state-rec" GATYGO_ASSETS="$tmp/assets-rec" SRC=$tmp/geo-src; mkdir -p "$GATYGO_ASSETS"
 # (the server gives a file of the same name in GEO_DIR for one it does not have)
 rm -f "$SRC"/*.dat; PSRC=$SRC/prov; _dats "$PSRC" "win-spy youtube category-ru" "direct"
@@ -1034,12 +1036,12 @@ _way_of() { jq -r '[.routing.rules[] | select(.domain) | "\(.domain | join(","))
 _cfg() { sha256sum < "$GATYGO_STATE/xray.json"; }
 uci set gatygo.main.sub_url=$M/sub-file; uci set gatygo.main.profile=''
 _panel ''; assert_eq "0 updated own" "$(_up)" "no routing sent"; _plain=$(_cfg)
-GEO="\"Geositeurl\":\"$M/geo/prov/geosite.dat\",\"Geoipurl\":\"$M/geo/prov/geoip.dat\""
+GEO="\"Geositeurl\":\"$F/geo/prov/geosite.dat\",\"Geoipurl\":\"$F/geo/prov/geoip.dat\""
 FLAT="{\"BlockSites\":[\"geosite:win-spy\"],\"ProxySites\":[\"geosite:youtube\"],\"DirectSites\":[\"geosite:category-ru\",\"domain:home.example\"],\"DirectIp\":[\"geoip:direct\"],\"DomesticDNSIP\":\"9.9.9.9\",$GEO}"
 FLAT_WAY="geosite:win-spy>block geosite:youtube>proxy geosite:category-ru,domain:home.example>direct"
 _panel "routing: app://routing/onadd/$(_b64 "$FLAT")"
 assert_eq "0 updated provider $FLAT_WAY" "$(_up) $(_way_of)" "the routing header, a flat record"
-assert_eq "-rw------- $M/geo/prov/geosite.dat " "$(ls -l "$GATYGO_STATE/provider-routing.json" | cut -c1-10) $(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOSITE_URL) $(gatygo_geo_mark)" "the record is kept 0600; its geo files are the provider's"
+assert_eq "-rw------- $F/geo/prov/geosite.dat record" "$(ls -l "$GATYGO_STATE/provider-routing.json" | cut -c1-10) $(_gatygo_env_get "$GATYGO_STATE/geo-source.env" GATYGO_GEOSITE_URL) $(gatygo_geo_mark)" "the record is kept 0600; its geo files are marked as its own"
 assert_eq "9.9.9.9" "$(jq -r '.dns.servers[] | objects | select(.tag == "gatygo-dns-direct") | .address' "$GATYGO_STATE/xray.json")" "its DNS"
 _n0=$(_logged "remote DNS is missing"); _i0=$(ls -i "$GATYGO_STATE/provider-routing.json"); _g0=$(_geo_requests); _c0=$(_cfg)
 assert_eq "0 updated provider 0" "$(_up) $(_last RESTARTED)" "the same again"
@@ -1059,19 +1061,19 @@ assert_eq "0 updated provider line.example>direct" "$(_up) $(_way_of)" "a line i
 _panel "routing: \"$(_b64 '{"domainStrategy":"AsIs","rules":[{"type":"field","outboundTag":"direct","domain":["x.example"]}]}')\""
 assert_eq "0 updated provider x.example>direct" "$(_up) $(_way_of)" "xray's rules in bare base64"
 printf '{"DirectSites":["auto.example"]}' > "$SRC/r.json"
-_panel "autorouting: app://autorouting/onadd/$M/geo/r.json
+_panel "autorouting: app://autorouting/onadd/$F/geo/r.json
 routing: $(_b64 '{"DirectSites":["h.example"]}')" "://routing/add/$(_b64 '{"DirectSites":["line.example"]}')"
 assert_eq "0 updated provider auto.example>direct" "$(_up) $(_way_of)" "autorouting goes over the others"
-_b64 '{"DirectSites":["auto2.example"]}' > "$SRC/r.json"; _panel '' "://autorouting/onadd/$M/geo/r.json"
+_b64 '{"DirectSites":["auto2.example"]}' > "$SRC/r.json"; _panel '' "://autorouting/onadd/$F/geo/r.json"
 assert_eq "0 updated provider auto2.example>direct" "$(_up) $(_way_of)" "a line of it, the file in base64, from the same address"
 # its file cannot be had, or is none: the record of the last time, from the same address alone
 rm "$SRC/r.json"; assert_eq "0 updated provider auto2.example>direct" "$(_up) $(_way_of)" "the file is gone: the last one"
 echo '<html>Bad gateway</html>' > "$SRC/r.json"; assert_eq "0 updated provider auto2.example>direct" "$(_up) $(_way_of)" "a page in its place: the last one"
 python3 -c 'print("{\"DirectSites\":[" + "\"a.example\"," * 100000 + "\"a.example\"]}")' > "$SRC/r.json"
 assert_eq "0 updated provider auto2.example>direct" "$(_up) $(_way_of)" "more than 1 MB: the last one"
-_panel "autorouting: ://autorouting/add/$M/geo/other.json"; assert_eq "0 updated unreadable $_plain" "$(_up) $(_cfg)" "another address, no file: no routing, and the page is told"
+_panel "autorouting: ://autorouting/add/$F/geo/other.json"; assert_eq "0 updated unreadable $_plain" "$(_up) $(_cfg)" "another address, no file: no routing, and the page is told"
 printf '{"DirectSites":["auto3.example"]}' > "$SRC/other.json"; assert_eq "0 updated provider auto3.example>direct" "$(_up) $(_way_of)" "it is there"
-_panel "autorouting: ://autorouting/add/$M/redirect"; assert_eq "0 updated unreadable" "$(_up)" "a redirect to plain http is refused"
+_panel "autorouting: ://autorouting/add/$F/redirect"; assert_eq "0 updated unreadable" "$(_up)" "a redirect to plain http is refused"
 _panel "routing: off" "://routing/add/$(_b64 "$FLAT")"; assert_eq "0 updated own $_plain" "$(_up) $(_cfg)" "off"
 assert_exit 1 "no record is kept" test -e "$GATYGO_STATE/provider-routing.json"
 _panel "routing: $(_b64 "{\"DirectSites\":[],\"DirectIp\":[\"10.0.0.0/8\"],$GEO}")"; _n0=$(_logged "the provider's record")
@@ -1092,7 +1094,7 @@ GATYGO_GEO_DEFAULT_BASE=$M/geo/default
 rm -f "$GATYGO_ASSETS"/*.dat "$GATYGO_STATE/geo-source.env"
 _panel "routing: $(_b64 "$FLAT")"; mv "$PSRC" "$PSRC.away"
 assert_eq "0 lists_pending provider $_plain" "$(_up) $(_cfg)" "they cannot be had and were never here: the servers go in, without its routing"
-case $(_last MESSAGE) in *"could not be downloaded"*) _t_ok ;; *) _t_bad "the result says why: $(_last MESSAGE)" ;; esac
+case $(_last MESSAGE) in *"could not be downloaded; everything goes through the VPN until"*) _t_ok ;; *) _t_bad "the result says why: $(_last MESSAGE)" ;; esac
 mv "$PSRC.away" "$PSRC"; assert_eq "0 updated provider $FLAT_WAY" "$(_up) $(_way_of)" "the next update brings them"
 touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; mv "$PSRC" "$PSRC.away"; LINK="trojan://k3ysecret@192.0.2.12:443?sni=relay.example#Mine"; _panel "routing: $(_b64 "$FLAT")"
 assert_eq "0 updated provider $FLAT_WAY" "$(_up) $(_way_of)" "no new ones: those here stay in use"
@@ -1106,8 +1108,8 @@ _panel "routing: $(_b64 "{\"ProxySites\":[\"geosite:nowhere\"],\"GlobalProxy\":\
 assert_eq "0 updated unreadable $(jq -r '.outbounds[0].tag' "$GATYGO_STATE/xray.json")" "$(_up) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "no category of it is there: unreadable, not everything direct"
 _choose source=roscomvpn proxy=geosite:youtube
 assert_eq "0 updated unreadable geosite:youtube>proxy roscomvpn" "$(_up) $(_way_of) $(gatygo_geo_mark)" "with the user's choice"
-_panel "routing: $(_b64 "$FLAT")"; assert_eq "0 updated provider $FLAT_WAY " "$(_up) $(_way_of) $(gatygo_geo_mark)" "the provider's is good again: it is in force, with its files"
-assert_exit 1 "the note of the user's choice goes" test -e "$GATYGO_STATE/routing.json"
+_panel "routing: $(_b64 "$FLAT")"; assert_eq "0 updated provider $FLAT_WAY record" "$(_up) $(_way_of) $(gatygo_geo_mark)" "the provider's is good again: it is in force, with its files"
+assert_eq "$(cat "$GATYGO_STATE/provider-routing.json")" "$(cat "$GATYGO_STATE/routing.json")" "what the config is made with is noted"
 _choose
 
 # no addresses: the default files, in RAM, as for Xray JSON
@@ -1128,11 +1130,11 @@ uci delete 'gatygo.@rule[0]'; rm -r "$SRC/default"
 
 # --- rules in the Xray JSON: the same config, byte for byte, whatever else is sent, and nothing is asked for it
 # (the files here are those of the record until now: they are not for these rules)
-_panel "routing: $(_b64 "$FLAT")"; assert_eq "0 updated provider " "$(_up) $(gatygo_geo_mark)" "a record with files of its own"
+_panel "routing: $(_b64 "$FLAT")"; assert_eq "0 updated provider record" "$(_up) $(gatygo_geo_mark)" "a record with files of its own"
 cp "$FIXTURES/subscription.json" "$SRC/sub.body"; : > "$SRC/sub.headers"; mkdir -p "$SRC/default"; cp "$FIXTURES/geo/"*.dat "$SRC/default/"
 assert_eq "0 updated provider" "$(_up)" "Xray JSON with rules"; _c0=$(_cfg)
 _m=$(curl -fs $M/log | jq length)
-printf '%s\n' "autorouting: ://autorouting/onadd/$M/geo/other.json" "routing: $(_b64 '{"BlockSites":["a.example"],"GlobalProxy":"false","RemoteDNSIP":"1.1.1.1"}')" > "$SRC/sub.headers"
+printf '%s\n' "autorouting: ://autorouting/onadd/$F/geo/other.json" "routing: $(_b64 '{"BlockSites":["a.example"],"GlobalProxy":"false","RemoteDNSIP":"1.1.1.1"}')" > "$SRC/sub.headers"
 assert_eq "0 updated provider $_c0" "$(_up) $(_cfg)" "a record beside it changes nothing"
 assert_eq "0" "$(curl -fs $M/log | jq --argjson m "$_m" '[.[$m:][] | select(.path == "/geo/other.json")] | length')" "nor is its file asked for"
 assert_exit 1 "nor kept" test -e "$GATYGO_STATE/provider-routing.json"
@@ -1140,6 +1142,98 @@ assert_exit 1 "nor kept" test -e "$GATYGO_STATE/provider-routing.json"
 jq '[.[0] | .routing.rules |= .[-1:] | del(.dns)]' "$FIXTURES/subscription.json" > "$SRC/sub.body"
 assert_eq "0 updated provider auto3.example" "$(_up) $(jq -r '[.routing.rules[].domain[0]? // empty] | join(" ")' "$GATYGO_STATE/xray.json")" "Xray JSON without rules: the record is in force"
 rm -r "$SRC/default"
+
+# --- the geo files of a record: where they go, and what works while they are not here
+_fresh() { uci set gatygo.main.profile=''; _choose "$@"; rm -rf "$GATYGO_STATE" "$GATYGO_ASSETS" "$GATYGO_RUN"; mkdir -p "$GATYGO_ASSETS" "$GATYGO_RUN"; }
+_where() { for _n in geosite geoip; do if [ -L "$GATYGO_ASSETS/$_n.dat" ]; then echo ram; elif [ -f "$GATYGO_ASSETS/$_n.dat" ]; then echo flash; else echo none; fi; done | tr '\n' ' '; ls -A "$GATYGO_ASSETS" | grep -c 'tmp\|new'; }
+_sel() { _gatygo_env_get "$GATYGO_RUN/last-select.env" CODE; }
+GATYGO_STATE="$tmp/state-rec2" GATYGO_ASSETS="$tmp/assets-rec2"
+printf '%s\n' "$LINK" > "$SRC/sub.body"
+_fresh; _panel "routing: $(_b64 "$FLAT")"; assert_eq "0 updated provider flash flash 0" "$(_up) $(_where)" "small files: on the flash"
+# a sysupgrade: the state is there, the files are not
+rm "$GATYGO_ASSETS"/*.dat; _c0=$(_cfg); sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
+assert_eq "0 geo_wait $_c0" "$? $(_sel) $(_cfg)" "a sysupgrade: a switch of the country waits for them"
+_mine; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 $_c0" "$? $(_cfg)" "so does Save & Apply"
+assert_exit 0 "and is noted" test -e "$GATYGO_RUN/apply-wanted"
+assert_exit 0 "they come again without the subscription" gatygo_geo_restore; uci delete 'gatygo.@rule[0]'
+_fresh; export FREE_KB=5000; assert_eq "0 updated provider ram ram 0 $FLAT_WAY" "$(_up) $(_where) $(_way_of)" "no room: in RAM"
+rm -rf "$GATYGO_RUN"; mkdir "$GATYGO_RUN"; assert_exit 0 "a reboot: gone" gatygo_geo_gone
+assert_exit 0 "and downloaded again" gatygo_geo_restore; assert_eq "ram ram 0" "$(_where)" "to the same place"; unset FREE_KB
+# the flash takes no more in the middle of a file
+printf '#!/bin/sh\nfor _a; do :; done\ncase "$_a" in "$GATYGO_ASSETS"/*) [ -z "$NO_FLASH" ] || case "$_a" in *$NO_FLASH*) echo cut > "$_a"; exit 1 ;; esac ;; *"$GATYGO_STATE"/xray.json*) [ -z "$NO_ROOM" ] || exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/bind/cp"; chmod +x "$tmp/bind/cp"; hash -r
+export NO_FLASH=dat; _fresh; assert_eq "0 updated provider ram ram 0 $FLAT_WAY" "$(_up) $(_where) $(_way_of)" "the flash is full after all: in RAM"
+# the files an Xray JSON names stay on the flash: with no room for them they count as not downloaded
+uci set gatygo.main.sub_url=$M/sub; cp "$FIXTURES/geo/"*.dat "$SRC/"
+for NO_FLASH in geosite geoip; do
+    _fresh; assert_eq "1 test_failed none none 0" "$(_up | cut -d' ' -f1,2) $(_where)" "Xray JSON, no room for $NO_FLASH.dat: an error, nothing of it is left"
+    assert_exit 1 "and no config without its files" test -e "$GATYGO_STATE/xray.json"
+done
+NO_FLASH=''; _fresh; assert_eq "0 updated flash flash 0" "$(_up | cut -d' ' -f1,2) $(_where)" "there is room"
+_s0=$(_state); python3 - "$SRC" <<'PYEOF'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("g", "/src/tools/gen-geodat.py")
+g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+g.GEOSITE["NEWER"] = [(2, "newer.example")]; k = next(iter(g.GEOIP)); g.GEOIP["NEWER"] = g.GEOIP[k]
+g.main()
+PYEOF
+for NO_FLASH in geosite geoip; do
+    touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; assert_eq "0 updated $_s0 flash flash 0" "$(_up | cut -d' ' -f1,2) $(_state) $(_where)" "newer files, no room for $NO_FLASH.dat: both of the old ones stay"
+done
+touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; NO_FLASH='' NO_ROOM=1; export NO_ROOM
+printf '%s' x >> "$GATYGO_STATE/xray.json"; _s1=$(_state)
+assert_eq "1 write_failed $_s1 0" "$(_up | cut -d' ' -f1,2) $(_state) $(_where | cut -d' ' -f3)" "no room for the config: the files of before stay too"
+unset NO_ROOM NO_FLASH; assert_eq "0 updated flash flash 0" "$(_up | cut -d' ' -f1,2) $(_where)" "the next one is good"
+assert_exit 1 "the newer files" test "$_s0" = "$(_state)"; rm -f "$SRC"/*.dat; uci set gatygo.main.sub_url=$M/sub-file
+
+# a record whose files cannot be had: what was in force stays in force, the servers go in
+AWAY="$F/geo/away/geosite.dat"; OTHER="{\"ProxySites\":[\"geosite:telegram\"],\"Geositeurl\":\"$AWAY\",\"Geoipurl\":\"$F/geo/away/geoip.dat\"}"
+_kept() { case $(_last MESSAGE) in *"could not be downloaded; the routing stays as it was"*) echo kept ;; *) _last MESSAGE ;; esac; }
+_pend() { gatygo_routing_pending "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" && echo waits; }
+_fresh source=roscomvpn proxy=geosite:youtube; _panel ''; assert_eq "0 updated own geosite:youtube>proxy" "$(_up) $(_way_of)" "the user's choice"
+LINK="trojan://k3ysecret@192.0.2.21:443?sni=relay.example#Mine"; _panel "routing: $(_b64 "$OTHER")"
+assert_eq "0 lists_pending provider geosite:youtube>proxy roscomvpn kept waits 1" "$(_up) $(_way_of) $(gatygo_geo_mark) $(_kept) $(_pend) $(grep -c 192.0.2.21 "$GATYGO_STATE/xray.json" | sed 's/^[1-9].*/1/')" "the user's choice in force stays until they come"
+_mine; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 domain:mine.example>direct geosite:youtube>proxy" "$? $(_way_of)" "with my rules"; uci delete 'gatygo.@rule[0]'
+sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 applied geosite:youtube>proxy" "$? $(_sel) $(_way_of)" "and a switch of the country"; uci set gatygo.main.profile=''
+_dats "$SRC/away" telegram direct; assert_eq "0 updated provider geosite:telegram>proxy record " "$(_up) $(_way_of) $(gatygo_geo_mark) $(_pend)" "they come: the record is in force"
+# another record, its files elsewhere and away: the one of before
+_panel "routing: $(_b64 "$FLAT")"; mv "$PSRC" "$PSRC.away"
+assert_eq "0 lists_pending provider geosite:telegram>proxy kept waits" "$(_up) $(_way_of) $(_kept) $(_pend)" "the record of before stays in force"
+sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 geosite:telegram>proxy" "$? $(_way_of)" "for a switch of the country too"; uci set gatygo.main.profile=''
+mv "$PSRC.away" "$PSRC"; assert_eq "0 updated provider $FLAT_WAY " "$(_up) $(_way_of) $(_pend)" "the next update brings them"
+uci set gatygo.main.update_interval=off; _n0=$(curl -fs $M/log | jq length); sh "$CLI" update settings 2>>"$tmp/stderr.log"
+assert_eq "$((_n0 + 1))" "$(curl -fs $M/log | jq length)" "nothing waits: Save & Apply asks for nothing"
+
+# --- a config with a record that xray does not take, and without it does: the record is not used
+cat > "$tmp/bind/refusing" <<'SH'
+#!/bin/sh
+[ "$1 $2" = "run -test" ] && [ -n "$REFUSE" ] && grep -q "$REFUSE" "$4" && { echo "refused"; exit 23; }
+exec "$REAL_XRAY" "$@"
+SH
+chmod +x "$tmp/bind/refusing"; export REAL_XRAY=$GATYGO_XRAY GATYGO_XRAY="$tmp/bind/refusing" REFUSE=refused.example
+_refused() { _logged "routing: xray does not take the config with the provider's routing; it is not used$"; }
+_choose; LINK="trojan://k3ysecret@192.0.2.22:443?sni=relay.example#Mine"; _panel "routing: $(_b64 '{"DirectSites":["refused.example"]}')"; _n0=$(_refused)
+assert_eq "0 updated unreadable  1 $((_n0 + 1))" "$(_up) $(_way_of) $(grep -c 192.0.2.22 "$GATYGO_STATE/xray.json" | sed 's/^[1-9].*/1/') $(_refused)" "the servers go in, the log says why"
+sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 applied" "$? $(_sel)" "a switch of the country does not try it again"; uci set gatygo.main.profile=''
+_choose source=roscomvpn proxy=geosite:youtube; assert_eq "0 updated unreadable geosite:youtube>proxy" "$(_up) $(_way_of)" "the user's choice is in force then"
+# one in force that xray refuses from now on (a new core, another country)
+_choose; REFUSE=nothing-at-all; assert_eq "0 updated provider refused.example>direct" "$(_up) $(_way_of)" "xray takes it"
+REFUSE=refused.example; _mine; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 domain:mine.example>direct unreadable" "$? $(_way_of) $(gatygo_routing_mode "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env")" "Save & Apply goes on without it"; uci delete 'gatygo.@rule[0]'
+# the servers are what it refuses: the record is not to blame, and nothing changes
+REFUSE=nothing-at-all; _up >/dev/null; _c0=$(_cfg); REFUSE=192.0.2.23; LINK="trojan://k3ysecret@192.0.2.23:443?sni=relay.example#Mine"; _panel "routing: $(_b64 '{"DirectSites":["refused.example"]}')"
+assert_eq "1 test_failed provider $_c0" "$(_up) $(_cfg)" "a config that fails without it too"
+REFUSE=192.0.2.22; _mine; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "1 $_c0 provider" "$? $(_cfg) $(gatygo_routing_mode "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env")" "Save & Apply: the same"; uci delete 'gatygo.@rule[0]'
+GATYGO_XRAY=$REAL_XRAY; unset REFUSE
+# files that come after a reboot, and the record does not work with them
+_dats "$PSRC" "win-spy youtube category-ru" "direct"; _panel "routing: $(_b64 "{\"ProxySites\":[\"geosite:youtube\"],$GEO}")"
+_fresh; export FREE_KB=5000; assert_eq "0 updated provider ram ram 0" "$(_up) $(_where)" "a record with files in RAM"
+rm -rf "$GATYGO_RUN"; mkdir "$GATYGO_RUN"; _dats "$PSRC" "win-spy" "direct"
+assert_exit 0 "a reboot, its only category is gone: no waiting for ever" gatygo_geo_restore
+assert_eq "unreadable " "$(gatygo_routing_mode "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env") $(_way_of)" "the VPN works without it"; unset FREE_KB
+
+# --- addresses in the home network are not asked
+_m=$(curl -fs $M/log | jq length); printf '{"DirectSites":["auto.example"]}' > "$SRC/r.json"; _panel "autorouting: ://autorouting/add/$M/geo/r.json"
+assert_eq "0 updated unreadable 0" "$(_up) $(curl -fs $M/log | jq --argjson m "$_m" '[.[$m:][] | select(.path == "/geo/r.json")] | length')" "the router itself"
 
 uci set gatygo.main.update_interval=''; PATH=$_path
 
