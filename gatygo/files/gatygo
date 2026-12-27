@@ -459,6 +459,12 @@ cmd_apply() {
 	if [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ]; then
 		if [ -f "$_lu.before" ]; then mv "$_lu.before" "$_lu"; else rm -f "$_lu"; fi
 	fi
+	# the routing the last update left waiting is in force, or is not wanted any more; the time stays
+	# the update's, the page shows it
+	if [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = lists_pending ] && ! gatygo_routing_pending "$_sub" "$_hdr"; then
+		sed "s/^RESULT=.*/RESULT='ok'/; s/^CODE=.*/CODE='updated'/; s/^MESSAGE=.*/MESSAGE='subscription updated'/" "$_lu" > "$_lu.tmp" \
+			&& mv "$_lu.tmp" "$_lu"
+	fi
 	# the user chose no author any more
 	if [ -n "$(gatygo_geo_mark)" ] && gatygo_routing_geo_none "$_sub" "$_hdr"; then gatygo_geo_drop; fi
 	# the upgrade's rebuild: the provider's answer was read by the version before, this one may read

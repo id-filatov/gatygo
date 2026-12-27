@@ -676,7 +676,8 @@ _gatygo_update() {
     case $_gatygo_apply in 1 | 4)
         if [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = failed ]; then
             gatygo_result error write_failed "the new config could not be written; keeping the current config"
-        elif [ "$_gatygo_apply" = 4 ]; then
+        # (the author in force, his files gone and not downloaded: no test was run either)
+        elif [ "$_gatygo_apply" = 4 ] || { [ -n "$_gatygo_own" ] && [ "$_gatygo_geo_fail" != 0 ] && gatygo_geo_gone; }; then
             gatygo_result error geo_wait "nothing can be built until the geo files are here; keeping the current config"
         else
             gatygo_result error test_failed "new config failed the xray test$_gatygo_why; keeping the current config"

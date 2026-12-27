@@ -874,6 +874,10 @@ uci delete 'gatygo.@rule[0]'; sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.l
 uci set gatygo.main.profile=''
 GATYGO_GITHUB=$M/geo-missing; _save
 assert_eq "0 warning lists_pending $_plain" "$? $(_last RESULT) $(_last CODE) $(sha256sum < "$GATYGO_STATE/xray.json")" "his files cannot be had, no choice in force: the update goes through as without lists, with a warning"
+# without lists again: nothing waits, and the result does not say so any more (its time is the update's)
+sed -i 's/^TIME=.*/TIME=1795800000/' "$GATYGO_STATE/last-update.env"
+_choose; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 ok updated 1795800000 $_plain" "$? $(_last RESULT) $(_last CODE) $(_last TIME) $(sha256sum < "$GATYGO_STATE/xray.json")" "the choice is taken back: the warning goes"
+_choose source=roscomvpn block=geosite:win-spy proxy=geosite:youtube direct=geosite:category-ru direct=geoip:direct
 GATYGO_GITHUB=$M/geo
 _save; assert_eq "0 ok" "$? $(_last RESULT)" "updates only by hand: a chosen author is reason enough for one"
 assert_eq "geosite:win-spy>block geosite:youtube>proxy geosite:category-ru>direct geoip:direct>direct" "$(_rules)" "the categories are in the config"
@@ -937,6 +941,9 @@ assert_eq "0 domain:mine.example geosite:youtube proxy" "$? $(_names) $(jq -r '.
 uci delete 'gatygo.@rule[0]'; sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
 assert_eq "0 geosite:youtube ok" "$? $(_names) $(_gatygo_env_get "$GATYGO_RUN/last-select.env" RESULT)" "GitHub is down: the country is switched"
 uci set gatygo.main.profile=''
+assert_eq "lists_pending" "$(_last CODE)" "the new author is still waited for, and the result says so"
+_choose source=roscomvpn proxy=geosite:youtube proxy=geosite:nowhere direct=geoip:nobody; sh "$CLI" apply 2>>"$tmp/stderr.log"
+assert_eq "0 ok updated" "$? $(_last RESULT) $(_last CODE)" "the author in force again: the warning goes"
 # the new config cannot be written: nothing is installed at all
 _choose source=allow-domains rest=direct proxy=geosite:russia-inside; GATYGO_GITHUB=$M/geo; _s0=$(_state)
 printf '#!/bin/sh\ncase "$*" in *"$GATYGO_STATE/xray.json"*) [ -z "$NO_ROOM" ] || exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/bind/cp"; chmod +x "$tmp/bind/cp"
@@ -994,7 +1001,13 @@ _choose source=allow-domains proxy=geosite:youtube; GATYGO_GITHUB=$M/geo-missing
 assert_eq "1 geo_wait $_b0" "$? $(_last CODE) $(_built)" "nor can an update fall back to them: an error, nothing changes"
 _nofiles() { case $(_last MESSAGE) in "nothing can be built until the geo files are here"*) echo said ;; *) _last MESSAGE ;; esac; }
 assert_eq "said" "$(_nofiles)" "the result does not speak of a test that never ran"
-_choose source=roscomvpn proxy=geosite:youtube; GATYGO_GITHUB=$M/geo; rm "$GATYGO_RUN/stopped"
+_choose source=roscomvpn proxy=geosite:youtube; sh "$CLI" update 2>>"$tmp/stderr.log"
+assert_eq "1 geo_wait $_b0 said" "$? $(_last CODE) $(_built) $(_nofiles)" "the author in force, his files gone: the same"
+GATYGO_GITHUB=$M/geo
+printf '#!/bin/sh\n[ "$1 $2" != "run -test" ] || exit 23\nexec "%s" "$@"\n' "$GATYGO_XRAY" > "$tmp/bind/xray-no"; chmod +x "$tmp/bind/xray-no"
+GATYGO_XRAY="$tmp/bind/xray-no" sh "$CLI" update 2>>"$tmp/stderr.log"
+assert_eq "1 test_failed $_b0" "$? $(_last CODE) $(_built)" "they came, and xray does not take the config: that is the result"
+rm "$GATYGO_RUN/stopped"
 assert_exit 0 "the files are back" gatygo_geo_restore
 sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 domain:mine.example geosite:youtube" "$? $(_names)" "what was saved meanwhile is built"
 uci delete 'gatygo.@rule[0]'; uci set gatygo.main.profile=''
