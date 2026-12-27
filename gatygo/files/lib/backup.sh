@@ -1,9 +1,10 @@
 #!/bin/sh
 # gatygo backup / restore: the user's settings as one JSON file, to put back on this router or to
-# move to another one: the link and the country, the options, my rules, the devices going direct and
-# the ones allowed for the gatygo app.
+# move to another one: the link and the country, the options, my rules, the choice of routing,
+# the devices going direct and the ones allowed for the gatygo app.
 #   {"gatygo_backup": 1, "version", "time", "main": {option: value}, "rules": [{domain|ip, to}],
-#    "blocks": [{domain|ip}], "devices": [{mac|ip, name}], "apps": [{id, key, name, …}]}
+#    "blocks": [{domain|ip}], "routing": {source, rest, block, proxy, direct},
+#    "devices": [{mac|ip, name}], "apps": [{id, key, name, …}]}
 # The device ID is not in it: it comes from the router's hardware, and a second router with the ID
 # of the first would confuse the provider. What the subscription brought is not either: it is
 # downloaded again. Fields are added, never renamed; a file with another number is refused.
@@ -31,6 +32,17 @@ _gatygo_backup_list() {
     done | jq -sc .
 }
 
+# _gatygo_backup_routing — the user's choice of routing: its options, and each direction's categories in a
+# list; {} without one
+_gatygo_backup_routing() {
+    {
+        _gatygo_backup_object gatygo.routing source rest
+        for _gatygo_bo in block proxy direct; do
+            uci -q get "gatygo.routing.$_gatygo_bo" 2>/dev/null | tr ' ' '\n' | jq -Rnc --arg to "$_gatygo_bo" '{($to): [inputs]}'
+        done
+    } | jq -sc 'if .[0].source then add else {} end'
+}
+
 # gatygo_backup — print the backup
 gatygo_backup() {
     # shellcheck disable=SC2086
@@ -38,17 +50,19 @@ gatygo_backup() {
         --argjson main "$(_gatygo_backup_object gatygo.main $GATYGO_BACKUP_OPTIONS)" \
         --argjson rules "$(_gatygo_backup_list rule domain ip to)" \
         --argjson blocks "$(_gatygo_backup_list block domain ip)" \
+        --argjson routing "$(_gatygo_backup_routing)" \
         --argjson devices "$(_gatygo_backup_list device mac ip name)" \
         --argjson apps "$(for _gatygo_id in $(_gatygo_apps_ids); do
             _gatygo_backup_object "gatygo_apps.$_gatygo_id" key name platform mac ip apps | jq -c --arg id "$_gatygo_id" '{id: $id} + .'
         done | jq -sc .)" \
-        '{gatygo_backup: 1, version: $version, time: $time, main: $main, rules: $rules, blocks: $blocks, devices: $devices, apps: $apps}'
+        '{gatygo_backup: 1, version: $version, time: $time, main: $main, rules: $rules, blocks: $blocks, routing: $routing, devices: $devices, apps: $apps}'
 }
 
-# _gatygo_backup_plan FILE — the uci commands that put FILE back, one per line: "add CONFIG TYPE" or
-# "set KEY=VALUE". Exit 1 when FILE is not a backup. A value its option does not take is left out,
-# the default stands in for it (rules and devices are checked again where they are read, as after
-# an edit by hand). OpenWrt's jq has no regular expressions.
+# _gatygo_backup_plan FILE — the uci commands that put FILE back, one per line: "add CONFIG TYPE",
+# "set KEY=VALUE" or "list KEY=VALUE". Exit 1 when FILE is not a backup. A value its option does
+# not take is left out, the default stands in for it (rules and devices are checked again where they
+# are read, as after an edit by hand); without a known author the choice of routing is left out whole.
+# OpenWrt's jq has no regular expressions.
 _gatygo_backup_plan() {
     [ -s "$1" ] && [ "$(wc -c < "$1")" -le 1048576 ] || return 1
     jq -r '
@@ -83,6 +97,12 @@ _gatygo_backup_plan() {
           (.rules | list | select(.to == "proxy" or .to == "direct") | place as $p | select($p != [])
             | section("rule"; $p + ["to=\(.to)"])),
           (.blocks | list | place as $p | select($p != []) | section("block"; $p)),
+          (.routing | select(type == "object") | select(.source | IN("roscomvpn", "allow-domains", "loyalsoldier"))
+            | "set gatygo.routing=routing", ((opt("source"; true), opt("rest"; IN("proxy", "direct")))[] | "set gatygo.routing.\(.)"),
+              # a category goes to one place, the first (as lib/routing.sh reads them)
+              ([("block", "proxy", "direct") as $to | .[$to] | if type == "array" then .[] else empty end
+                  | select(plain(100) and (startswith("geosite:") or startswith("geoip:")) and (split(":")[1:] | join(":") | only(low + dig + "_.!@-")))
+                  | {$to, cat: .}] | to_entries | unique_by(.value.cat) | sort_by(.key)[].value | "list gatygo.routing.\(.to)=\(.cat)")),
           (.devices | list | (opt("mac"; mac) as $m | if $m != [] then $m else opt("ip"; addr) end) as $p | select($p != [])
             | section("device"; $p + opt("name"; plain(256)))),
           (.apps | list | select((.id | only(low + dig) and length <= 32) and (.key | only(hex) and length == 64)) | .id as $id
@@ -105,6 +125,7 @@ _gatygo_backup_write() {
             uci -q delete "gatygo.@$_gatygo_bt[$_gatygo_bn]"
         done
     done
+    uci -q delete gatygo.routing
     [ -f "$GATYGO_SYSROOT/etc/config/gatygo_apps" ] || : > "$GATYGO_SYSROOT/etc/config/gatygo_apps"
     for _gatygo_id in $(_gatygo_apps_ids); do uci -q delete "gatygo_apps.$_gatygo_id"; done
     rm -f "$GATYGO_RUN"/apps/seen.* "$GATYGO_RUN"/apps/apps.* "$GATYGO_RUN"/apps/name.*
@@ -112,6 +133,7 @@ _gatygo_backup_write() {
         case $_gatygo_bl in
             add\ *) _gatygo_bl=${_gatygo_bl#add }; uci add "${_gatygo_bl% *}" "${_gatygo_bl#* }" >/dev/null || return 1 ;;
             set\ *) uci set "${_gatygo_bl#set }" || return 1 ;;
+            list\ *) uci add_list "${_gatygo_bl#list }" || return 1 ;;
         esac
     done < "$1"
     uci commit gatygo && uci commit gatygo_apps

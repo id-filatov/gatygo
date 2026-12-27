@@ -277,9 +277,10 @@ gatygo_routing_in_force() {
 }
 
 # gatygo_routing_pending SUB_BODY HEADERS_ENV — exit 0 when the provider's record, or the choice of the
-# settings, is not what the installed config was made with
+# settings, is not what the installed config was made with, or it was made with one that is gone
 gatygo_routing_pending() {
-    _gatygo_rw=$(_gatygo_routing_wanted "$1" "$2") && [ "$_gatygo_rw" != "$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)" ]
+    _gatygo_rw=$(_gatygo_routing_wanted "$1" "$2") || _gatygo_rw=''
+    [ "$_gatygo_rw" != "$(cat "$GATYGO_STATE/routing.json" 2>/dev/null)" ]
 }
 
 # _gatygo_routing_theirs SUB_BODY HEADERS_ENV — exit 0 when an update without a choice of the user's
@@ -358,4 +359,194 @@ _gatygo_routing_build() {
         gatygo_log error "routing: jq failed on the selected config"
         return 1
     fi
+}
+
+# _gatygo_routing_categories DIR MARK — print the categories of the geo files marked so in DIR,
+# [{name, count}]; Loyalsoldier's are not counted (null), that takes half a minute. Exit 1: a file is not
+# there, or is no geo file.
+_gatygo_routing_categories() {
+    _gatygo_lw=count; [ "$2" != default ] || _gatygo_lw=''
+    _gatygo_ln=$(for _gatygo_n in $(_gatygo_geo_files "$2"); do
+        _gatygo_lx=$(ucode "${GATYGO_LIB:-/usr/lib/gatygo}/geocat.uc" "$1/$_gatygo_n" $_gatygo_lw 2>/dev/null) || exit 1
+        printf '%s\n' "$_gatygo_lx" | sed "s/^/${_gatygo_n%.dat}:/"
+    done) || return 1
+    printf '%s\n' "$_gatygo_ln" | jq -Rnc '[inputs | split(" ") | {name: .[0], count: (.[1] | if . then tonumber else null end)}]'
+}
+
+# _gatygo_routing_installed MARK — the same of the installed files, marked so. Kept in
+# $GATYGO_RUN/geo-names, with what `ls` says of the files below it: the page asks often, and they are read
+# when they changed.
+_gatygo_routing_installed() {
+    # shellcheck disable=SC2046
+    _gatygo_lk="$1 $(cd "$GATYGO_ASSETS" && ls -linL $(_gatygo_geo_files "$1") 2>/dev/null)"
+    if [ "$(sed 1d "$GATYGO_RUN/geo-names" 2>/dev/null)" != "$_gatygo_lk" ]; then
+        _gatygo_lc=$(_gatygo_routing_categories "$GATYGO_ASSETS" "$1") || return 1
+        mkdir -p "$GATYGO_RUN" && printf '%s\n%s\n' "$_gatygo_lc" "$_gatygo_lk" > "$GATYGO_RUN/geo-names.$$" \
+            && mv "$GATYGO_RUN/geo-names.$$" "$GATYGO_RUN/geo-names"
+    fi
+    head -n 1 "$GATYGO_RUN/geo-names"
+}
+
+# _gatygo_routing_files MARK — print "WHERE SIZE TIME" of the installed files marked so: flash or ram, the
+# bytes of all, the time of the newest (their author's); exit 1: they are not there
+_gatygo_routing_files() {
+    gatygo_geo_in_place "$1" || return 1
+    _gatygo_fw=flash _gatygo_fs=0 _gatygo_ft=0
+    for _gatygo_n in $(_gatygo_geo_files "$1"); do
+        [ ! -L "$GATYGO_ASSETS/$_gatygo_n" ] || _gatygo_fw=ram
+        _gatygo_fs=$((_gatygo_fs + $(ls -lnL "$GATYGO_ASSETS/$_gatygo_n" | awk '{ print $5 }')))
+        _gatygo_fm=$(date -r "$GATYGO_ASSETS/$_gatygo_n" +%s)
+        [ "$_gatygo_fm" -le "$_gatygo_ft" ] || _gatygo_ft=$_gatygo_fm
+    done
+    echo "$_gatygo_fw $_gatygo_fs $_gatygo_ft"
+}
+
+# gatygo_routing_json — the routing for the page:
+#   mode     provider, own, unreadable (gatygo_routing_mode), or none: no subscription
+#   source, rest, groups   the user's choice as saved, no source when there is none: {block, proxy, direct}
+#            of geosite:NAME and geoip:NAME. mode provider: the rules of the chosen country instead
+#            (lib/view.jq), without my rules; more: how many of each group are not in it; mixed
+#   missing  categories of the choice that the files here do not have; none while they are not here
+#   files    {where: flash, ram or null, size, time}: the geo files of the choice, or of the provider
+#   saved    mode provider: the settings hold a choice, which is not in force
+#   pending  the installed config is not made with this routing yet
+gatygo_routing_json() {
+    _gatygo_js=$GATYGO_STATE/subscription.json _gatygo_jh=$GATYGO_STATE/headers.env
+    _gatygo_jm=none _gatygo_jp=false _gatygo_jk=false _gatygo_jf='' _gatygo_jx=''
+    _gatygo_jo=$(gatygo_routing_own_json quiet)
+    if [ -n "$GATYGO_SUB_URL" ] && [ -s "$_gatygo_js" ]; then
+        _gatygo_jm=$(gatygo_routing_mode "$_gatygo_js" "$_gatygo_jh")
+        ! gatygo_routing_pending "$_gatygo_js" "$_gatygo_jh" || _gatygo_jp=true
+    fi
+    if [ "$_gatygo_jm" = provider ]; then
+        [ -z "$_gatygo_jo" ] || _gatygo_jk=true
+        _gatygo_jf=$(_gatygo_routing_files "$(gatygo_geo_mark)")
+    elif [ -n "$_gatygo_jo" ]; then
+        _gatygo_ja=$(gatygo_routing_mark "$_gatygo_jo")
+        if [ "$(gatygo_geo_mark)" = "$_gatygo_ja" ] && _gatygo_jf=$(_gatygo_routing_files "$_gatygo_ja"); then
+            _gatygo_jx=$(_gatygo_routing_installed "$_gatygo_ja" \
+                | jq -c --argjson own "$_gatygo_jo" 'INDEX(.name) as $have | [$own.rules[].cat | select($have[.] == null)]')
+        fi
+    fi
+    if [ "$_gatygo_jm" != provider ]; then
+        printf '%s' "${_gatygo_jo:-null}" | jq -c '(. // {source: null, rest: "proxy", rules: []}) as $own | ["block", "proxy", "direct"] as $all
+            | $own + {mixed: false, more: ($all | map({(.): 0}) | add), groups: ($all | map(. as $to | {($to): [$own.rules[] | select(.to == $to) | .cat]}) | add)}'
+    elif _gatygo_jr=$(gatygo_routing_record "$_gatygo_js" "$_gatygo_jh"); then
+        jq -c -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/view.jq" "$_gatygo_jr"
+    else
+        _gatygo_jt=$(mktemp) || return 1
+        gatygo_sub_select "$_gatygo_js" "$GATYGO_PROFILE" "$_gatygo_jt" >/dev/null
+        jq -c -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/view.jq" "$_gatygo_jt"
+        rm -f "$_gatygo_jt"
+    fi | jq -c --arg mode "$_gatygo_jm" --argjson missing "${_gatygo_jx:-[]}" --arg files "$_gatygo_jf" \
+        --argjson saved "$_gatygo_jk" --argjson pending "$_gatygo_jp" \
+        '($files | split(" ")) as $f | {$mode, source: (.source // null), rest, groups, more, mixed, $missing,
+            files: {where: ($f[0] // null), size: ($f[1] // "0" | tonumber), time: ($f[2] // "0" | tonumber)}, $saved, $pending}'
+}
+
+# The lists of an author for the page to choose from: his geo files are downloaded in the background, to
+# $GATYGO_RUN/geo-lists (RAM), and wait there for Save: the update that follows takes them
+# (gatygo_routing_lists_take). One author's at a time. In there: .mark (whose), the files and .urls
+# (gatygo_geo_fetch), and at the end names.json (the categories) or .code (why it failed). The lock
+# `lists` is the download's.
+
+# _gatygo_lists_pid — print the pid of the download that runs. Exit 1: none does (what is left of the lock of
+# a dead one may be the number of another process by now).
+_gatygo_lists_pid() {
+    gatygo_locked lists || return 1
+    _gatygo_lp=$(cat "$GATYGO_RUN/lists.lock/pid" 2>/dev/null)
+    [ -z "$_gatygo_lp" ] || tr '\0' ' ' 2>/dev/null < "/proc/$_gatygo_lp/cmdline" | grep -q 'gatygo routing lists' || return 1
+    echo "$_gatygo_lp"
+}
+
+# gatygo_routing_lists_drop — the files that wait go, and a download that runs, with its curl
+gatygo_routing_lists_drop() {
+    if _gatygo_lp=$(_gatygo_lists_pid) && [ -n "$_gatygo_lp" ]; then
+        # shellcheck disable=SC2046
+        kill $(cat /proc/[0-9]*/stat 2>/dev/null | awk -v top="$_gatygo_lp" '{ up[$1] = $4 }
+            END { for (p in up) { for (i = p; i in up && i != top; i = up[i]); if (i == top) print p } }') 2>/dev/null
+    fi
+    gatygo_unlock lists
+    rm -rf "$GATYGO_RUN/geo-lists"
+}
+
+# gatygo_routing_lists_expire — they go when nobody asked for them for an hour. Called by what runs anyway:
+# an update, the hourly relay-check, the page's status and routing.
+gatygo_routing_lists_expire() {
+    _gatygo_lt=$(date -r "$GATYGO_RUN/geo-lists" +%s 2>/dev/null) || return 0
+    [ $(($(date +%s) - _gatygo_lt)) -lt 3600 ] || _gatygo_lists_pid >/dev/null || gatygo_routing_lists_drop
+}
+
+# gatygo_routing_lists_take MARK STAGE — the files that wait, marked so, to STAGE as gatygo_geo_fetch leaves
+# them there. Exit 1: there are none.
+gatygo_routing_lists_take() {
+    [ -s "$GATYGO_RUN/geo-lists/names.json" ] && [ "$(cat "$GATYGO_RUN/geo-lists/.mark")" = "$1" ] \
+        && mv "$GATYGO_RUN/geo-lists" "$2/.lists" || return 1
+    mv "$2/.lists"/*.dat "$2/.lists/.urls" "$2/"
+    rm -rf "$2/.lists"
+}
+
+_gatygo_lists_say() { jq -nc --arg state "$1" --arg code "${2:-}" '{$state} + (if $code == "" then {} else {$code} end) + {categories: []}'; }
+
+# gatygo_routing_lists SOURCE — print {state, categories: [{name, count}]} at once: ready (the author's files
+# are in use, or wait), downloading (it was started, now or before), or error with a code:
+# unknown_source, download_failed, no_room, damaged. An error is told once, the next call tries again.
+gatygo_routing_lists() {
+    case $1 in roscomvpn | allow-domains | loyalsoldier) ;; *) _gatygo_lists_say error unknown_source; return 1 ;; esac
+    gatygo_routing_lists_expire
+    _gatygo_ld=$GATYGO_RUN/geo-lists _gatygo_lq=$1
+    [ "$1" != loyalsoldier ] || _gatygo_lq=default
+    _gatygo_lu=$(gatygo_geo_author_urls "$_gatygo_lq")
+    if [ -d "$_gatygo_ld" ] && [ "$(cat "$_gatygo_ld/.mark" 2>/dev/null)" != "$_gatygo_lq" ]; then gatygo_routing_lists_drop; fi
+    # those in use, whoever wanted them
+    if { [ "$(gatygo_geo_mark)" = "$_gatygo_lq" ] || gatygo_geo_source_matches "${_gatygo_lu% *}" "${_gatygo_lu#* }"; } \
+        && gatygo_geo_in_place "$_gatygo_lq" && _gatygo_lc=$(_gatygo_routing_installed "$_gatygo_lq"); then
+        [ ! -d "$_gatygo_ld" ] || gatygo_routing_lists_drop
+        printf '%s' "$_gatygo_lc" | jq -c '{state: "ready", categories: .}'
+        return 0
+    fi
+    # the lock before the outcome: the download leaves it last
+    if _gatygo_lists_pid >/dev/null; then _gatygo_lists_say downloading; return 0; fi
+    if [ -s "$_gatygo_ld/names.json" ]; then
+        touch "$_gatygo_ld"
+        jq -c '{state: "ready", categories: .}' "$_gatygo_ld/names.json"
+        return 0
+    fi
+    if [ -d "$_gatygo_ld" ]; then
+        _gatygo_lc=$(cat "$_gatygo_ld/.code" 2>/dev/null)
+        gatygo_routing_lists_drop
+        # (no code: it was killed)
+        _gatygo_lists_say error "${_gatygo_lc:-download_failed}"
+        return 0
+    fi
+    # the same files are on their way: the choice is saved and an update runs, or they come again after a
+    # reboot
+    if { gatygo_updating && [ "$(uci -q get gatygo.routing.source 2>/dev/null)" = "$1" ]; } \
+        || { [ "$(gatygo_geo_mark)" = "$_gatygo_lq" ] && gatygo_geo_restoring && [ ! -e "$GATYGO_RUN/geo-pause" ]; }; then
+        _gatygo_lists_say downloading
+        return 0
+    fi
+    ! gatygo_locked lists || gatygo_unlock lists
+    if gatygo_lock lists; then
+        mkdir -p "$_gatygo_ld" && echo "$_gatygo_lq" > "$_gatygo_ld/.mark"
+        # (a subshell: a function with redirections keeps the old stdout open, and rpcd would wait for it)
+        (_gatygo_lists_download "$_gatygo_ld" "$_gatygo_lq" "$_gatygo_lu") </dev/null >/dev/null 2>&1 &
+        echo "$!" > "$GATYGO_RUN/lists.lock/pid"
+    fi
+    _gatygo_lists_say downloading
+}
+
+# _gatygo_lists_download DIR MARK URLS — the download, in a subshell in the background
+_gatygo_lists_download() {
+    # all of the files are wanted, not what is newer than the installed ones
+    GATYGO_ASSETS=$1
+    if ! gatygo_geo_fetch "${3% *}" "${3#* }" "$1"; then _gatygo_lr=$_gatygo_gx
+    elif gatygo_geo_damaged "$1" || ! _gatygo_routing_categories "$1" "$2" > "$1/names.tmp"; then _gatygo_lr=damaged
+    else _gatygo_lr=''
+    fi
+    rm -f "$GATYGO_RUN/direct-names"
+    if [ -z "$_gatygo_lr" ]; then mv "$1/names.tmp" "$1/names.json"
+    else rm -f "$1"/*.dat "$1/names.tmp"; echo "$_gatygo_lr" > "$1/.code"
+    fi
+    gatygo_unlock lists
 }

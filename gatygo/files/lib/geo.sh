@@ -328,10 +328,12 @@ _gatygo_geo_room() {
 # early, or a file there is no room for (_gatygo_geo_room). A transfer cut short still reports 200:
 # curl's own exit status decides. exit 0 = at least one file staged, 3 = nothing new (304), 1 =
 # error (STAGE_DIR emptied). With 0 and 3 the staged files, and the installed ones for the rest, are
-# those of these URLs: STAGE_DIR/.urls, the two of them, says so.
+# those of these URLs: STAGE_DIR/.urls, the two of them, says so. Sets _gatygo_gx, why it failed:
+# no_room or download_failed.
 gatygo_geo_fetch() {
     _gatygo_stage=$3 _gatygo_staged=0 _gatygo_cond=0
     rm -f "$_gatygo_stage/.urls"
+    _gatygo_gx=download_failed
     gatygo_geo_source_matches "$1" "$2" && _gatygo_cond=1
     for _gatygo_pair in "geosite.dat $1" ${2:+"geoip.dat $2"}; do
         _gatygo_n=${_gatygo_pair%% *} _gatygo_u=${_gatygo_pair#* }
@@ -348,6 +350,8 @@ gatygo_geo_fetch() {
                 -L --max-redirs 3 --proto-redir '=https' -R --max-filesize "$_gatygo_gr" \
                 -o "$_gatygo_stage/$_gatygo_n" "$_gatygo_u") || _gatygo_crc=$?
         fi
+        # (23: it could not be written)
+        case $_gatygo_crc in 23 | 63) _gatygo_gx=no_room ;; esac
         if [ "$_gatygo_crc" = 63 ]; then
             gatygo_log error "geo: $_gatygo_n is too large: there is room for $((_gatygo_gr / 1048576)) MB"
             rm -f "$_gatygo_stage"/*.dat; return 1
@@ -474,8 +478,9 @@ _gatygo_geo_backoff() {
 # it up too): a try every minute (GATYGO_GEO_RETRY_DELAY seconds), the page is told
 # ($GATYGO_RUN/geo-wait), and the service is started once they are there. Without it, and after a
 # damaged file (28 MB every minute), the pauses grow (_gatygo_geo_backoff). Only the first failed
-# try is logged. At most one runs ($GATYGO_RUN/geo-retry: its pid). It lets go of procd's lock
-# (rc.common holds it on fd 1000): kept, it would hold up every stop until then.
+# try is logged. At most one runs ($GATYGO_RUN/geo-retry: its pid; $GATYGO_RUN/geo-pause: it waits for
+# its next try). It lets go of procd's lock (rc.common holds it on fd 1000): kept, it would hold up
+# every stop until then.
 gatygo_geo_restore_later() {
     mkdir -p "$GATYGO_RUN"
     _gatygo_alive=0
@@ -498,6 +503,7 @@ gatygo_geo_restore_later() {
         _gatygo_rr='' _gatygo_failed=0 _gatygo_d=$_gatygo_base
         while :; do
             while [ ! -f "$GATYGO_RUN/stopped" ] && [ "$(gatygo_cfg enabled 0)" = 1 ]; do
+                rm -f "$GATYGO_RUN/geo-pause"
                 gatygo_geo_restore
                 _gatygo_rr=$?
                 case $_gatygo_rr in 0 | 2 | 4) break ;; esac
@@ -516,6 +522,7 @@ gatygo_geo_restore_later() {
                     else _gatygo_geo_wait failed $(($(date +%s) + _gatygo_d))
                     fi
                 fi
+                : > "$GATYGO_RUN/geo-pause"
                 sleep "$_gatygo_d"
                 { [ -f "$GATYGO_RUN/geo-start" ] && [ "$_gatygo_rd" = 0 ]; } || _gatygo_d=$(_gatygo_geo_backoff "$_gatygo_d")
             done

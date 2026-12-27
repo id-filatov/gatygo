@@ -6,7 +6,7 @@ export GATYGO_BIN=/src/tests/stubs/gatygo-cli GATYGO_CLI_LOG="$tmp/calls" GATYGO
 : > "$GATYGO_CLI_LOG"
 call() { _m=$1; shift; printf '%s' "${1:-{\}}" | sh "$RPCD" call "$_m"; }
 
-assert_eq '["apps","apps_allow","apps_forget","apps_reject","backup","check","connect","devices","forget","log","newurl_dismiss","ping","restore","route","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names nineteen methods"
+assert_eq '["apps","apps_allow","apps_forget","apps_reject","backup","check","connect","devices","forget","log","newurl_dismiss","ping","restore","route","routing","routing_lists","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names twenty-one methods"
 assert_eq '{}' "$(call newurl_dismiss)" "newurl_dismiss answers an empty object"
 assert_eq "1" "$(grep -c '^newurl dismiss$' "$GATYGO_CLI_LOG")" "and hides the notice through the CLI"
 assert_eq "true" "$(jq '.["luci-app-gatygo"].write.ubus.gatygo | index("newurl_dismiss") != null' /src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json)" "the page may call it"
@@ -83,6 +83,14 @@ assert_eq "direct" "$(call route '{"domain":"rare.example"}' | jq -r .to)" "rout
 assert_eq "1" "$(grep -c '^route rare.example$' "$GATYGO_CLI_LOG")" "route passed the domain verbatim"
 assert_eq "domain required" "$(call route '{}' | jq -r .error)" "route without a domain"
 assert_exit 0 "ACL: rules and route are read methods" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("rules") and index("route")' "$ACL"
+# --- the routing: the state to read, the lists of an author to download
+assert_eq "own" "$(call routing | jq -r .mode)" "routing passes the CLI JSON through"
+assert_eq '{"state":"downloading","categories":[]}' "$(call routing_lists '{"source":"allow-domains"}' | jq -c .)" "routing_lists too"
+assert_eq "1" "$(grep -c '^routing lists allow-domains$' "$GATYGO_CLI_LOG")" "the source reached the CLI"
+assert_eq "unknown_source" "$(call routing_lists '{}' | jq -r .code)" "routing_lists without a source: the CLI refuses it"
+assert_eq "string" "$(sh "$RPCD" list | jq -r '.routing_lists.source | type')" "routing_lists declares its argument"
+assert_exit 0 "ACL: routing is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("routing") and (index("routing_lists") | not)' "$ACL"
+assert_exit 0 "ACL: routing_lists is a write method" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("routing_lists")' "$ACL"
 # --- the devices the router knows: read-only
 assert_eq "8c:79:f5:1a:22:0b" "$(call devices | jq -r '.devices[0].mac')" "devices passes the CLI JSON through"
 assert_exit 0 "ACL: devices is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("devices")' "$ACL"

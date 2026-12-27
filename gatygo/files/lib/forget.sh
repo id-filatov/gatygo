@@ -6,7 +6,7 @@
 # (their own config), the xray core (not tied to a subscription) and the device ID (derived from the hardware: a new one would come out the same).
 # Requires config.sh and service.sh (the update lock).
 
-. "${GATYGO_LIB:-/usr/lib/gatygo}/geo.sh"
+. "${GATYGO_LIB:-/usr/lib/gatygo}/routing.sh"
 
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
 
@@ -39,6 +39,7 @@ gatygo_forget() {
     rm -rf "$GATYGO_STATE"/* "$GATYGO_STATE"/.[!.]*
     for _gatygo_f in $_gatygo_geo; do rm -f "$GATYGO_ASSETS/$_gatygo_f"; done
     rm -f "$GATYGO_ASSETS/geosite.dat.new" "$GATYGO_ASSETS/geoip.dat.new"
+    gatygo_routing_lists_drop
     for _gatygo_f in "$GATYGO_RUN"/* "$GATYGO_RUN"/.[!.]*; do
         [ -e "$_gatygo_f" ] || continue
         # the update lock is ours to release; an upgrade's lock and its outcome are the upgrade's

@@ -27,6 +27,13 @@ case $1 in
         exit "${GATYGO_CLI_RESTORE_RC:-0}"
         ;;
     rules) echo '{"available":true,"api":true,"pending":false,"profile":"🌐 Auto","rules":[{"domain":"rare.example","to":"direct","status":"works"}]}' ;;
+    routing)
+        case ${2:-}:${3:-} in
+            :) echo '{"mode":"own"}' ;;
+            lists:) echo '{"state":"error","code":"unknown_source","categories":[]}'; exit 1 ;;
+            *) echo '{"state":"downloading","categories":[]}' ;;
+        esac
+        ;;
     route) echo '{"available":true,"to":"direct"}' ;;
     apps) case ${2:-} in '') echo '{"requests":[],"devices":[]}' ;; *) echo '{"ok":true}' ;; esac ;;
     app-api) cat > /dev/null; echo '{"api":1,"from":"'"${REMOTE_ADDR:-}"'"}' ;;

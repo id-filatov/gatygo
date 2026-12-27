@@ -576,5 +576,169 @@ _ask home.example 2 >/dev/null
 assert_exit 0 "the direct DoH server gets the query" wait "$_d1"
 _down
 
+# --- what the page is told: gatygo routing
+CLI=/src/gatygo/files/gatygo
+export GATYGO_STATE="$tmp/pstate" GATYGO_RUN="$tmp/prun" GATYGO_ASSETS="$tmp/passets" GATYGO_GEO_TMP="$tmp/prun/geo" \
+    GATYGO_GITHUB=http://127.0.0.1:8790/geo GATYGO_GEO_DEFAULT_BASE=http://127.0.0.1:8790/geo/default GATYGO_GEO_RETRY_DELAY=1
+mkdir -p "$GATYGO_STATE" "$GATYGO_RUN" "$GATYGO_ASSETS"
+_show() { sh "$CLI" routing 2>/dev/null | jq -c "$1"; }
+_link() { uci set "gatygo.main.sub_url=${1-https://panel.example.com/sub/1}"; }
+_uci; assert_eq '{"mode":"none","source":null,"rest":"proxy","groups":{"block":[],"proxy":[],"direct":[]},"more":{"block":0,"proxy":0,"direct":0},"mixed":false,"missing":[],"files":{"where":null,"size":0,"time":0},"saved":false,"pending":false}' \
+    "$(_show .)" "no subscription"
+_link; assert_eq '"none"' "$(_show .mode)" "a link, and nothing downloaded yet"
+
+# the user's: the choice as saved, what its files are and lack
+cp "$tmp/body" "$GATYGO_STATE/subscription.json"
+assert_eq '["own",null,"proxy",[],false]' "$(_show '[.mode, .source, .rest, (.groups | add), .pending]')" "nothing chosen"
+_uci =routing '.source=roscomvpn' '.rest=direct' '.block=geosite:win-spy' '.proxy=geosite:youtube' '.proxy=geosite:nowhere' '.direct=geoip:ru' '.direct=geoip:nobody' '.direct=junk'; _link
+assert_eq '["own","roscomvpn","direct",{"block":["geosite:win-spy"],"proxy":["geosite:youtube","geosite:nowhere"],"direct":["geoip:ru","geoip:nobody"]},[],null,true]' \
+    "$(_show '[.mode, .source, .rest, .groups, .missing, .files.where, .pending]')" "chosen, its files not here: nothing is missing, and it is not in force"
+cp "$tmp/geo/"*.dat "$GATYGO_ASSETS/"; touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS/geoip.dat"
+gatygo_geo_record a b allow-domains
+assert_eq '[[],null]' "$(_show '[.missing, .files.where]')" "the files of another author say nothing about it"
+gatygo_geo_record a b roscomvpn; gatygo_routing_own_json quiet > "$GATYGO_STATE/routing.json"
+assert_eq "[[\"geosite:nowhere\",\"geoip:nobody\"],\"flash\",$(cat "$GATYGO_ASSETS"/*.dat | wc -c),$(date -r "$GATYGO_ASSETS/geosite.dat" +%s),false]" \
+    "$(_show '[.missing, .files.where, .files.size, .files.time, .pending]')" "the files here, on the flash: what they lack"
+# the names are read once for the files there are
+mkdir "$tmp/bind"; printf '#!/bin/sh\necho x >> "%s"\nexec /usr/bin/ucode "$@"\n' "$tmp/ucode.log" > "$tmp/bind/ucode"; chmod +x "$tmp/bind/ucode"; _path=$PATH; PATH=$tmp/bind:$PATH
+_show . >/dev/null; _show . >/dev/null; assert_exit 1 "polled: the geo files are not read again" test -e "$tmp/ucode.log"
+_uci =routing '.source=roscomvpn' '.proxy=geosite:telegram' '.block=geosite:gone'; _link
+assert_eq '[["geosite:gone"],true]' "$(_show '[.missing, .pending]')" "another choice: told at once, not in force yet"
+assert_exit 1 "still not read" test -e "$tmp/ucode.log"
+mkdir -p "$GATYGO_RUN/geo"; for _n in geosite geoip; do mv "$GATYGO_ASSETS/$_n.dat" "$GATYGO_RUN/geo/"; ln -s "$GATYGO_RUN/geo/$_n.dat" "$GATYGO_ASSETS/$_n.dat"; done
+cp "$tmp/allow/geosite.dat" "$GATYGO_RUN/geo/geosite.dat"
+assert_eq '[["geosite:gone","geosite:telegram"],"ram"]' "$(_show '[.missing, .files.where]')" "new files, in RAM: read again"
+_uci; _link; assert_eq '[null,true]' "$(_show '[.source, .pending]')" "the choice is gone from the settings, and still in the config"
+rm -f "$GATYGO_STATE/routing.json"; assert_eq 'false' "$(_show .pending)" "gone from both"
+printf '{"state":"unreadable","rules":[]}' > "$GATYGO_STATE/provider-routing.json"
+assert_eq '["unreadable",null]' "$(_show '[.mode, .source]')" "the provider's cannot be read"
+rm "$GATYGO_STATE/provider-routing.json"
+
+# the provider's: the rules of the chosen country
+cp "$FIXTURES/subscription.json" "$GATYGO_STATE/"; uci set gatygo.main.profile="$(jq -r 'last(.[] | select(.routing.balancers == null) | .remarks) // .[1].remarks' "$FIXTURES/subscription.json")"
+_view() { jq -c "[.[0] | .remarks = \"x\" | $1]" "$FIXTURES/subscription.json" > "$GATYGO_STATE/subscription.json"; uci set gatygo.main.profile=x; }
+_view .
+assert_eq '{"mode":"provider","source":null,"rest":"proxy","groups":{"block":[{"kind":"site","name":"ads"},{"kind":"protocol","name":"bittorrent"}],"proxy":[{"kind":"site","name":"streaming"},{"kind":"domain","name":"video.example.com"}],"direct":[{"kind":"address","name":"private"},{"kind":"address","name":"local"},{"kind":"site","name":"private"},{"kind":"site","name":"local"},{"kind":"ip","name":"9.9.9.9"}]},"more":{"block":0,"proxy":0,"direct":0},"mixed":false,"missing":[],"saved":false,"pending":false}' \
+    "$(_show 'del(.files)')" "the rules of the Xray JSON, the categories first"
+uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=mine.example'; uci set 'gatygo.@rule[0].to=direct'
+uci set gatygo.routing=routing; uci set gatygo.routing.source=roscomvpn; uci set gatygo.routing.block=geosite:win-spy
+assert_eq '[true,null,0,false]' "$(_show '[.saved, .source, ([.groups[][] | select(.name == "mine.example" or .name == "win-spy")] | length), .pending]')" "my rules are not among them, nor is the user's choice, which is kept"
+uci delete gatygo.routing; uci set gatygo.routing=routing; assert_eq false "$(_show .saved)" "a section without an author is no choice"
+_rset() { _view ".routing.rules = [$1]"; }
+_rset '{ip: ["geoip:private", "10.0.0.0/8"], outboundTag: "direct"}, {domain: ["a.example"], outboundTag: "block"}, {domain: ["b.example"], outboundTag: "proxy"}, {domain: ["full:c.example"], outboundTag: "direct"}, {network: "tcp,udp", outboundTag: "direct"}'
+assert_eq '[false,"direct"]' "$(_show '[.mixed, .rest]')" "the home network ahead of the rules is no change of the order"
+_rset '{domain: ["a.example"], outboundTag: "direct"}, {domain: ["b.example"], outboundTag: "proxy"}, {domain: ["c.example"], outboundTag: "direct"}, {network: ["udp", "tcp"], outboundTag: "block"}'
+assert_eq '[true,"block"]' "$(_show '[.mixed, .rest]')" "the directions alternate; the rest is blocked"
+_rset '{domain: "domain:a.example,regexp:x$", outboundTag: "proxy"}, {port: 443, network: "udp", outboundTag: "block"}, {port: "25", outboundTag: "block"}, {domain: ["geosite:g", "h.example"], port: "80", outboundTag: "direct"}, {inboundTag: ["socks"], outboundTag: "direct"}, {domain: ["ext:f.dat:t"], outboundTag: "direct"}, {ip: ["geoip:!ru"], outboundTag: "proxy"}, {network: "udp", outboundTag: "block"}'
+assert_eq '["proxy",{"block":[{"kind":"port","name":"443/udp"},{"kind":"port","name":"25"},{"kind":"other","name":"network: udp"}],"proxy":[{"kind":"address","name":"!ru"},{"kind":"domain","name":"a.example"},{"kind":"domain","name":"regexp:x$"}],"direct":[{"kind":"other","name":"domain: geosite:g, h.example; port: 80"},{"kind":"other","name":"inboundTag: socks"},{"kind":"other","name":"ext:f.dat:t"}]}]' \
+    "$(_show '[.rest, .groups]')" "conditions, in words; without a rule for everything the rest goes to the first outbound"
+_view '.routing.rules = [{domain: [range(30000) | "domain:site-\(.).example.com"] + ["geosite:last"], outboundTag: "direct"}, {domain: [range(9) | "s\(.)"], port: "1", outboundTag: "block"}, {domain: ["regexp:" + ("x" * 900)], outboundTag: "proxy"}]'
+sh "$CLI" routing > "$tmp/big.json"
+assert_eq '[500,{"block":0,"proxy":0,"direct":29501},"last","domain: s0, s1, s2, s3, s4 (+4); port: 1",100,true]' \
+    "$(jq -c '[(.groups.direct | length), .more, .groups.direct[0].name, .groups.block[0].name, (.groups.proxy[0].name | length), (.groups.proxy[0].name | endswith("…"))]' "$tmp/big.json")" "a big list: cut, and the answer says by how much"
+assert_exit 0 "a small answer" test "$(wc -c < "$tmp/big.json")" -lt 65536
+_view '.outbounds |= map(select(.protocol != "x")) | .routing.rules = []'; jq -c --slurpfile s "$FIXTURES/subscription.json" '. + $s[0]' "$GATYGO_STATE/subscription.json" > "$tmp/s" && mv "$tmp/s" "$GATYGO_STATE/subscription.json"
+assert_eq '["provider",[],"proxy"]' "$(_show '[.mode, (.groups | add), .rest]')" "the chosen country has none, others do"
+# a record sent beside the servers
+cp "$tmp/body" "$GATYGO_STATE/subscription.json"; uci set gatygo.main.profile=''
+echo '{"for":"","state":"rules","geo":null,"rest":"block","strategy":"AsIs","rules":[{"to":"proxy","domain":["geosite:youtube","full:f.example"]},{"to":"direct","ip":["geoip:ru","192.0.2.0/24"]},{"to":"block","protocol":["bittorrent"]},{"to":"proxy","port":"443"}],"dns":{}}' > "$GATYGO_STATE/provider-routing.json"
+assert_eq '["provider","block",{"block":[{"kind":"protocol","name":"bittorrent"}],"proxy":[{"kind":"site","name":"youtube"},{"kind":"port","name":"443"},{"kind":"domain","name":"full:f.example"}],"direct":[{"kind":"address","name":"ru"},{"kind":"ip","name":"192.0.2.0/24"}]},true,true]' \
+    "$(_show '[.mode, .rest, .groups, .mixed, .pending]')" "a record, not in force yet"
+cp "$GATYGO_STATE/provider-routing.json" "$GATYGO_STATE/routing.json"; assert_eq false "$(_show .pending)" "in force"
+rm -f "$GATYGO_STATE"/*routing.json
+
+# --- gatygo routing lists: the files of an author to choose from
+# _curl holds a download while $tmp/hold is there
+printf '#!/bin/sh\necho x >> "%s"\nwhile [ -e "%s" ]; do sleep 0.1; done\nexec /usr/bin/curl "$@"\n' "$tmp/curl.log" "$tmp/hold" > "$tmp/bind/curl"; chmod +x "$tmp/bind/curl"
+SRC=$tmp/src R1=$tmp/src/hydraponique/roscomvpn-geosite/releases/latest/download R2=$tmp/src/hydraponique/roscomvpn-geoip/releases/latest/download A1=$tmp/src/itdoginfo/allow-domains/releases/latest/download
+mkdir -p "$R1" "$R2" "$A1" "$SRC/default"; cp "$FIXTURES/geo/geosite.dat" "$R1/"; cp "$FIXTURES/geo/geoip.dat" "$R2/"; cp "$tmp/allow/geosite.dat" "$A1/"; cp "$FIXTURES/geo/"*.dat "$SRC/default/"
+python3 /src/tests/mock/sub_server.py 8790 "$FIXTURES/subscription.json" "$SRC" http://127.0.0.1:8790 & _mock=$!
+for _ in $(seq 1 50); do /usr/bin/curl -fs -o /dev/null http://127.0.0.1:8790/log && break; sleep 0.1; done
+_asked() { /usr/bin/curl -fs http://127.0.0.1:8790/log | jq '[.[] | select(.path | startswith("/geo"))] | length'; }
+_lists() { sh "$CLI" routing lists "$1" 2>/dev/null; }
+_told() { _lists "$1" | jq -r '"\(.state)\(if has("code") then " " + .code else "" end) \(.categories | length)"'; }
+# _done SOURCE — the answer once it is not "downloading" any more
+_done() { for _ in $(seq 1 100); do _r=$(_told "$1"); case $_r in downloading*) sleep 0.1 ;; *) break ;; esac; done; echo "$_r"; }
+_waiting() { ls -A "$GATYGO_RUN/geo-lists" 2>/dev/null | tr '\n' ' '; }
+_clean() { rm -rf "$GATYGO_RUN" "$GATYGO_ASSETS" "$GATYGO_STATE/geo-source.env"; mkdir -p "$GATYGO_RUN" "$GATYGO_ASSETS"; }
+_clean; _uci; _link
+for _v in '' someone record default '../x' 'roscomvpn; reboot' 'http://127.0.0.1:8790/geo/x'; do
+    assert_eq '{"state":"error","code":"unknown_source","categories":[]}' "$(_lists "$_v" | jq -c .)" "refused: '$_v'"
+done
+assert_eq "0 " "$(_asked) $(ls -A "$GATYGO_RUN")" "nothing is asked for or written"
+
+: > "$tmp/hold"; _t0=$(date +%s)
+assert_eq '{"state":"downloading","categories":[]}' "$(_lists roscomvpn | jq -c .)" "it starts, and answers at once"
+assert_eq "downloading 0 downloading 0" "$(_told roscomvpn) $(_told roscomvpn)" "asked again: no second one"
+sleep 0.5; assert_eq "1" "$(wc -l < "$tmp/curl.log")" "one download"
+assert_exit 0 "at once" test $(($(date +%s) - _t0)) -lt 8
+rm "$tmp/hold"; assert_eq "ready 6" "$(_done roscomvpn)" "it ends"
+assert_eq '[{"name":"geosite:ads","count":2},{"name":"geosite:local","count":2},{"name":"geosite:private","count":3},{"name":"geosite:streaming","count":2},{"name":"geoip:local","count":3},{"name":"geoip:private","count":9}]' "$(_lists roscomvpn | jq -c .categories)" "the categories with how much is in them"
+assert_eq "2 .mark .urls geoip.dat geosite.dat names.json " "$(_asked) $(_waiting)" "the files wait, asked for once"
+assert_eq "" "$(ls -A "$GATYGO_ASSETS")" "nothing in use is touched"
+: > "$SYSLOG_STUB_FILE"; assert_eq "downloading 0" "$(_told loyalsoldier)" "another author"; assert_eq "ready 6" "$(_done loyalsoldier)" "is here"
+assert_eq "default null" "$(cat "$GATYGO_RUN/geo-lists/.mark") $(_lists loyalsoldier | jq -c '.categories | map(.count) | unique | .[]')" "the files of the first are gone; Loyalsoldier's are not counted"
+assert_eq "ready 1" "$(_done allow-domains)" "allow-domains: one file"
+assert_eq ".mark .urls geosite.dat names.json " "$(_waiting)" "no geoip.dat"
+
+# another one while a download runs: it is stopped, with its curl
+: > "$tmp/hold"; assert_eq "downloading 0" "$(_told loyalsoldier)" "a long download"; sleep 0.3
+_p=$(cat "$GATYGO_RUN/lists.lock/pid"); assert_eq "1" "$(ps -o args | grep -c "[b]ind/curl")" "curl runs"
+assert_eq "downloading 0" "$(_told allow-domains)" "the user thinks better of it"; sleep 0.3
+assert_exit 1 "the first one is stopped" kill -0 "$_p"
+assert_eq "1" "$(ps -o args | grep -c "[b]ind/curl")" "and its curl"
+rm "$tmp/hold"; assert_eq "ready 1" "$(_done allow-domains)" "the second one ends"
+
+# failures: told once, then tried again
+rm "$A1/geosite.dat"; _clean; assert_eq "error download_failed 0" "$(_done allow-domains)" "it cannot be downloaded"
+assert_eq "" "$(_waiting)" "nothing is left of it"
+assert_eq "downloading 0" "$(_told allow-domains)" "asked once more: another try"; _done allow-domains >/dev/null
+echo damaged > "$A1/geosite.dat"; assert_eq "error damaged 0" "$(_done allow-domains)" "it is no geo file"
+truncate -s 65M "$A1/geosite.dat"; assert_eq "error no_room 0" "$(_done allow-domains)" "more than the limit"
+truncate -s 3M "$A1/geosite.dat"; mkdir -p "$tmp/sys/proc"; echo "MemAvailable: 30000 kB" > "$tmp/sys/proc/meminfo"
+assert_eq "error no_room 0" "$(GATYGO_SYSROOT=$tmp/sys; export GATYGO_SYSROOT; _done allow-domains)" "short of memory"
+cp "$tmp/allow/geosite.dat" "$A1/"
+# killed half-way, or a lock whose process is another program by now
+: > "$tmp/hold"; _told allow-domains >/dev/null; sleep 0.3; kill -9 "$(cat "$GATYGO_RUN/lists.lock/pid")"; rm "$tmp/hold"
+assert_eq "error download_failed 0" "$(_told allow-domains)" "a download that died is a failed one"
+assert_eq "ready 1" "$(_done allow-domains)" "and is tried again"
+: > "$tmp/hold"; _told roscomvpn >/dev/null; sleep 0.3; kill -9 "$(cat "$GATYGO_RUN/lists.lock/pid")"; sleep 30 & _s=$!; echo "$_s" > "$GATYGO_RUN/lists.lock/pid"; rm "$tmp/hold"
+assert_eq "error download_failed 0" "$(_told roscomvpn)" "the number of the dead one is another process now"
+assert_eq "ready 6" "$(_done roscomvpn)" "it does not stay downloading"
+: > "$tmp/hold"; echo "$_s" > "$tmp/pid"; mkdir -p "$GATYGO_RUN/lists.lock"; cp "$tmp/pid" "$GATYGO_RUN/lists.lock/pid"; rm "$tmp/hold"; _done allow-domains >/dev/null
+assert_exit 0 "and that process is left alone" kill -0 "$_s"; kill "$_s"
+
+# files in place are the ones to choose from
+_clean; cp "$FIXTURES/geo/"*.dat "$GATYGO_ASSETS/"; gatygo_geo_record a b roscomvpn; _a0=$(_asked)
+assert_eq "ready 6 ready 6" "$(_told roscomvpn) $(_told roscomvpn)" "the author in use: ready at once"
+_u=$(gatygo_geo_author_urls default); gatygo_geo_record "${_u% *}" "${_u#* }"; assert_eq "ready 6" "$(_told loyalsoldier)" "the same files as the provider's"
+assert_eq "$_a0 " "$(_asked) $(_waiting)" "nothing is downloaded"
+echo damaged > "$GATYGO_ASSETS/geosite.dat"; assert_eq "ready 6" "$(_done loyalsoldier)" "damaged ones there: downloaded"
+rm "$GATYGO_ASSETS/geosite.dat"; rm -rf "$GATYGO_RUN/geo-lists"; assert_eq "ready 6" "$(_done loyalsoldier)" "one of the two there: both are here"
+# another download of the same files runs already
+_clean; gatygo_geo_record a b roscomvpn; sleep 30 & _s=$!; echo "$_s" > "$GATYGO_RUN/geo-retry"; _a0=$(_asked)
+assert_eq "downloading 0 downloading 0 $_a0 " "$(_told roscomvpn) $(_told roscomvpn) $(_asked) $(_waiting)" "after a reboot: no second one beside it"
+: > "$GATYGO_RUN/geo-pause"; assert_eq "ready 6" "$(_done roscomvpn)" "it failed and waits for its next try: not waited for"
+kill "$_s"; _clean; sleep 30 & _s=$!; mkdir "$GATYGO_RUN/update.lock"; echo "$_s" > "$GATYGO_RUN/update.lock/pid"; uci set gatygo.routing=routing; uci set gatygo.routing.source=roscomvpn; _a0=$(_asked)
+assert_eq "downloading 0 $_a0" "$(_told roscomvpn) $(_asked)" "saved, and an update brings them"
+assert_eq "ready 1" "$(_done allow-domains)" "one of another author is not its business"
+kill "$_s"; wait "$_s" 2>/dev/null; rm -rf "$GATYGO_RUN/update.lock"
+
+# an hour unused: they go when anything of gatygo runs; a look at them is a use
+_old() { touch -d "@$(($(date +%s) - 3700))" "$GATYGO_RUN/geo-lists"; }
+_old; assert_eq "downloading 0" "$(_told allow-domains)" "asked for after an hour: downloaded anew"; _done allow-domains >/dev/null
+touch -d "@$(($(date +%s) - 3500))" "$GATYGO_RUN/geo-lists"; _told allow-domains >/dev/null
+assert_exit 0 "a use" test $(($(date +%s) - $(date -r "$GATYGO_RUN/geo-lists" +%s))) -lt 60
+_link ''
+for _v in routing status 'update' relay-check; do
+    _done allow-domains >/dev/null; sh "$CLI" $_v >/dev/null 2>&1; assert_exit 0 "$_v: they stay for an hour" test -s "$GATYGO_RUN/geo-lists/names.json"
+    _old; sh "$CLI" $_v >/dev/null 2>&1; assert_exit 1 "$_v: they go after it" test -e "$GATYGO_RUN/geo-lists"
+done
+# the subscription is removed: so is a download that runs
+export GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log"; _link; : > "$tmp/hold"; _told allow-domains >/dev/null; sleep 0.3; : > "$SYSLOG_STUB_FILE"
+sh "$CLI" forget 2>/dev/null; assert_eq "0  0" "$? $(ls -A "$GATYGO_RUN") $(ps -o args | grep -c "[b]ind/curl")" "forget: nothing runs, nothing is left"
+rm "$tmp/hold"; sleep 0.5; assert_eq " 0" "$(ls -A "$GATYGO_RUN") $(grep -c 'geo:' "$SYSLOG_STUB_FILE")" "and nothing comes back"
+kill "$_mock"; PATH=$_path
+
 rm -rf "$tmp"
 report

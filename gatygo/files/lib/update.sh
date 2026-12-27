@@ -501,7 +501,10 @@ _gatygo_update_geo() {
         && { [ "$_gatygo_sub_changed" = 1 ] || [ "$_gatygo_geo_moved" = 1 ] || gatygo_geo_due \
             || ! gatygo_geo_source_matches "${_gatygo_urls% *}" "${_gatygo_urls#* }"; }; then
         [ -z "$_gatygo_mark" ] || echo "$_gatygo_mark" > "$_gatygo_w/geo/.mark"
-        if [ -n "$_gatygo_mark" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_restoring; then
+        if [ -n "$_gatygo_own" ] && gatygo_routing_lists_take "$_gatygo_mark" "$_gatygo_w/geo"; then
+            # the page downloaded them for the choice, a moment before it was saved
+            _gatygo_geo_ok=1 _gatygo_geo_dl=1
+        elif [ -n "$_gatygo_mark" ] && [ "$_gatygo_mark" = "$_gatygo_had" ] && gatygo_geo_restoring; then
             # the download after a reboot runs: not a second 28 MB at the same time
             _gatygo_geo_fail=3
         elif [ -z "$_gatygo_own" ] && [ "$_gatygo_mark" = default ] && gatygo_geo_failed_recently "$_gatygo_body_sha" "${_gatygo_urls% *}"; then

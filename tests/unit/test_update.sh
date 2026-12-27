@@ -950,6 +950,20 @@ assert_eq "$_g0" "$(_geo_requests)" "and it is not asked for again and again"
 _choose source=roscomvpn proxy=geosite:youtube; _save
 set -- $(gatygo_geo_author_urls roscomvpn); gatygo_geo_record "$1" "$2"; rm -f "$GATYGO_STATE/routing.json"
 _save; assert_eq "0 geosite:youtube>proxy roscomvpn" "$? $(_rules) $(gatygo_geo_mark)" "the provider's files of the same URLs become the author's"
+# the files the page downloaded for the choice are the ones the update installs
+_lists_wait() { for _ in $(seq 1 100); do sh "$CLI" routing lists "$1" 2>>"$tmp/stderr.log" | jq -e '.state == "downloading"' >/dev/null || break; sleep 0.1; done; }
+_choose source=roscomvpn proxy=geosite:youtube; _lists_wait allow-domains; _g0=$(_geo_requests)
+sh "$CLI" update 2>>"$tmp/stderr.log"; assert_exit 0 "an update of before Save leaves them" test -s "$GATYGO_RUN/geo-lists/names.json"
+_choose source=allow-domains proxy=geosite:russia-inside; _g0=$(_geo_requests); _save
+assert_eq "0 ok geosite:russia-inside>proxy geosite.dat allow-domains $_g0" "$? $(_last RESULT) $(_rules) $(_files) $(_geo_requests)" "chosen on the page and saved: not downloaded twice"
+assert_exit 1 "nothing waits any more" test -e "$GATYGO_RUN/geo-lists"
+touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS/geosite.dat"; _g0=$(_geo_requests); gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "0 $((_g0 + 1)) allow-domains" "$? $(_geo_requests) $(gatygo_geo_mark)" "the daily update asks for newer ones as ever"
+# a backup brings the choice back as Save does
+sh "$CLI" backup > "$tmp/lists.json"; _choose; _save; assert_eq " " "$(_rules) $(_files)" "no lists"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bind/init"; chmod +x "$tmp/bind/init"
+GATYGO_INIT="$tmp/bind/init" sh "$CLI" restore "$tmp/lists.json" 2>>"$tmp/stderr.log"; _save
+assert_eq "0 geosite:russia-inside>proxy geosite.dat allow-domains" "$? $(_rules) $(_files)" "restored: the choice is in force, its files are here"
 # too little space: RAM
 _choose source=allow-domains proxy=geosite:youtube; _save
 _choose source=roscomvpn proxy=geosite:youtube; export FREE_KB=5000

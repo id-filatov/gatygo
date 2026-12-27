@@ -25,6 +25,9 @@ _populate() {
     uci set 'gatygo.@device[0]=device'; uci set 'gatygo.@device[0].mac=3c:22:fb:90:11:ae'; uci set 'gatygo.@device[0].name=My TV'
     uci set gatygo_apps.d0a1b2c=device; uci set gatygo_apps.d0a1b2c.key="$KEY"; uci set gatygo_apps.d0a1b2c.name=Box
     uci set gatygo_apps.d0a1b2c.mac=3c:22:fb:90:11:af; uci set 'gatygo_apps.d0a1b2c.apps=["a.b","c d"]'
+    uci set gatygo.routing=routing; uci set gatygo.routing.source=roscomvpn; uci set gatygo.routing.rest=direct
+    uci add_list gatygo.routing.block=geosite:win-spy; uci add_list gatygo.routing.proxy=geosite:youtube; uci add_list gatygo.routing.proxy=geosite:geolocation-!cn
+    uci add_list gatygo.routing.direct=geoip:direct
     : > "$GATYGO_INIT_LOG"; : > "$SYSLOG_STUB_FILE"
 }
 _settings() { grep -v 'hwid\|release_api' "$UCI_STUB_FILE" | sort; }
@@ -37,12 +40,14 @@ assert_eq "1 $LINK rare.example,203.0.113.0/24 other.example My TV Box" \
     "$(jq -r '"\(.gatygo_backup) \(.main.sub_url) \([.rules[] | .domain // .ip] | join(",")) \(.blocks[0].domain) \(.devices[0].name) \(.apps[0].name)"' "$tmp/b.json")" \
     "the link, the rules in their order, the blocks, the devices, the app's devices"
 assert_eq "null null" "$(jq -r '"\(.main.hwid) \(.main.release_api)"' "$tmp/b.json")" "the device ID stays with the router; only the known options"
+assert_eq '{"source":"roscomvpn","rest":"direct","block":["geosite:win-spy"],"proxy":["geosite:youtube","geosite:geolocation-!cn"],"direct":["geoip:direct"]}' "$(jq -c .routing "$tmp/b.json")" "the choice of routing"
 _before=$(_settings)
 
 # --- back on the same router: what changed meanwhile is replaced, the subscription stays
 uci set gatygo.main.on_crash=block; uci set gatygo.main.conn_total=2000; uci set gatygo.main.profile=Other
 uci set 'gatygo.@rule[0].domain=new.example'
 uci set 'gatygo.@rule[2]=rule'; uci set 'gatygo.@rule[2].domain=third.example'; uci set 'gatygo.@rule[2].to=proxy'
+uci delete gatygo.routing; uci set gatygo.routing=routing; uci set gatygo.routing.source=loyalsoldier; uci set gatygo.routing.block=geosite:other
 uci delete gatygo_apps.d0a1b2c
 uci set gatygo_apps.dffff=device; uci set gatygo_apps.dffff.key="$KEY"; uci set gatygo_apps.dffff.mac=3c:22:fb:90:11:b0
 : > "$GATYGO_INIT_LOG"
@@ -98,6 +103,20 @@ jq '.main.tproxy_port = "99999" | .main.loglevel = "x; reboot" | .main.mark = "0
 assert_exit 0 "an edited backup" sh "$CLI" restore "$tmp/odd.json"
 assert_eq "" "$(grep -E 'tproxy_port|loglevel|mark|direct_dns|evil|conn_total|a b|ok\.example|two|apps\.a' "$UCI_STUB_FILE")" "odd values are left out"
 assert_eq "1.1.1.1 192.168.1.5 1" "$(uci get 'gatygo.@rule[2].ip') $(uci get 'gatygo.@device[1].ip') $(uci get gatygo.main.enabled)" "the good ones beside them come back"
+# the choice of routing: an old backup, one of no choice, a bad value among good ones, or in the place of the author
+_routing() { _populate; jq "$1" "$tmp/b.json" > "$tmp/r.json"; sh "$CLI" restore "$tmp/r.json" 2>/dev/null; echo "$? $(uci show gatygo.routing | sed 's/^gatygo.routing[.=]//' | tr '\n' ' ')"; }
+assert_eq "0 " "$(_routing 'del(.routing)')" "a backup from before there was one: no lists"
+_populate; uci delete gatygo.routing; sh "$CLI" backup > "$tmp/none.json"
+assert_eq "{}" "$(jq -c .routing "$tmp/none.json")" "no choice in the settings: none in the backup"
+assert_eq "0 " "$(_routing ".routing = $(jq -c .routing "$tmp/none.json")")" "and none after it"
+for _v in '.routing.source = "someone"' '.routing.source = "roscomvpn\nset gatygo.main.enabled=0"' '.routing.source = ["roscomvpn"]' 'del(.routing.source)' '.routing = "roscomvpn"' '.routing = [1]'; do
+    assert_eq "0 " "$(_routing "$_v")" "no author gatygo knows: no lists: $_v"
+    assert_eq "rare.example 1" "$(uci get 'gatygo.@rule[0].domain') $(uci get gatygo.main.enabled)" "the rest comes back: $_v"
+done
+assert_eq "0 routing source=roscomvpn block=geosite:win-spy proxy=geosite:youtube proxy=geosite:geolocation-!cn direct=geoip:direct " "$(_routing '.routing.rest = "nowhere"')" "an odd rest: the default"
+assert_eq "0 routing source=roscomvpn rest=direct block=geosite:ok proxy=geosite:youtube direct=geoip:direct " \
+    "$(_routing '.routing.block = ["geosite:", "geosite:A", "domain:a.example", "geosite:a b", "geosite:a\nset gatygo.main.enabled=0", 7, null, ["geosite:x"], "geosite:ok", "geosite:ok", "geosite:" + "x" * 300] | .routing.proxy = ["geosite:ok", "geosite:youtube"] | .routing.evil = "1"')" "odd categories, and ones listed twice, are left out"
+assert_eq "0 routing source=roscomvpn rest=direct proxy=geosite:youtube proxy=geosite:geolocation-!cn direct=geoip:direct " "$(_routing '.routing.block = "geosite:win-spy"')" "a list that is none"
 # the settings could not be written
 _populate; assert_exit 1 "a full flash" env UCI_STUB_COMMIT_RC=1 sh "$CLI" restore "$tmp/b.json"
 assert_eq "" "$(_log)" "nothing is applied"

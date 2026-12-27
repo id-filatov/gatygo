@@ -3,13 +3,13 @@
 		"description": "Grant access to the gatygo page",
 		"read": {
 			"ubus": {
-				"gatygo": [ "status", "log", "check", "ping", "rules", "route", "devices", "apps" ]
+				"gatygo": [ "status", "log", "check", "ping", "rules", "route", "routing", "devices", "apps" ]
 			},
 			"uci": [ "gatygo" ]
 		},
 		"write": {
 			"ubus": {
-				"gatygo": [ "update", "select", "connect", "forget", "backup", "restore", "upgrade", "newurl_dismiss", "apps_allow", "apps_reject", "apps_forget" ],
+				"gatygo": [ "update", "select", "connect", "forget", "backup", "restore", "upgrade", "newurl_dismiss", "apps_allow", "apps_reject", "apps_forget", "routing_lists" ],
 				"luci": [ "setInitAction" ],
 				"uci": [ "revert" ]
 			},

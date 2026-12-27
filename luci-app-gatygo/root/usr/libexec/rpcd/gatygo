@@ -6,7 +6,7 @@ GATYGO=${GATYGO_BIN:-/usr/bin/gatygo}
 
 case $1 in
 	list)
-		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"backup":{},"restore":{"data":"data"},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"devices":{},"apps":{},"apps_allow":{"id":"id"},"apps_reject":{"id":"id"},"apps_forget":{"id":"id"},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
+		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"backup":{},"restore":{"data":"data"},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"routing":{},"routing_lists":{"source":"source"},"devices":{},"apps":{},"apps_allow":{"id":"id"},"apps_reject":{"id":"id"},"apps_forget":{"id":"id"},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
 		;;
 	call)
 		case $2 in
@@ -91,6 +91,11 @@ case $1 in
 				;;
 			# the user's rules and what each does now: a call to xray per rule, about 10 ms each
 			rules) "$GATYGO" rules ;;
+			# whose routing is in force, and what it is
+			routing) "$GATYGO" routing ;;
+			# the categories of an author to choose from; the CLI downloads his files in the background,
+			# and the page asks again while state is downloading
+			routing_lists) "$GATYGO" routing lists "$(jq -r '.source // empty' 2>/dev/null)" ;;
 			# the devices the router knows, for the page's list of devices that go direct
 			devices) "$GATYGO" devices ;;
 			# the devices allowed for the gatygo app and the requests waiting (lib/apps.sh); the
