@@ -1107,7 +1107,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('The link from your VPN provider, or the key of one server (vless, hysteria2). Stored on the router only. The log never shows it.'));
 		o.rmempty = false;
-		o.placeholder = 'https://';
+		o.placeholder = 'https://, vless://, hysteria2://';
 		o.validate = function(section_id, value) {
 			return (!value || /^(https?:\/\/\S+|(vless|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?)$/.test(value)) ? true : _('Expecting a link (https://) or a key (vless://, hysteria2://)');
 		};

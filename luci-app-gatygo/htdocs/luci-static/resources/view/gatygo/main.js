@@ -647,7 +647,7 @@ return view.extend({
 			E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' }), _('Not set up yet') ]),
 			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider, or the key of one server (vless, hysteria2). gatygo connects your whole home network.')),
 			E('form', { 'class': 'gg-field' + (error ? ' is-bad' : ''), 'novalidate': '', 'submit': ui.createHandlerFn(this, 'handleConnect') }, [
-				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': 'https://', 'aria-label': _('Subscription link or key'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
+				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': 'https://, vless://, hysteria2://', 'aria-label': _('Subscription link or key'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
 				E('button', { 'class': 'cbi-button cbi-button-action important', 'type': 'submit', 'disabled': dis, 'data-key': 'connect' }, failed ? _('Update') : _('Connect'))
 			]),
 			error ? E('p', { 'class': 'gg-field-error' }, [ error ]) : '',
