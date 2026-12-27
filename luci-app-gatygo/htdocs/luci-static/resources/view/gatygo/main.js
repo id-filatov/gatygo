@@ -537,8 +537,31 @@ return view.extend({
 			p = { title: _('Your provider sent a message instead of countries'), text: _('It says: “%s”.').format(lu.text) + kept, action: retry };
 			break;
 		case 'test_failed':
-			p.title = _('The new settings from your provider did not pass the check');
+			// with lists of the user's own the fault may be theirs
+			p.title = uci.get('gatygo', 'routing', 'source') ? _('The new settings did not pass the check')
+				: _('The new settings from your provider did not pass the check');
 			p.text = _('gatygo tests every update before using it, and this one failed.') + kept;
+			p.action = retry;
+			break;
+		case 'write_failed':
+			p.title = _('The new settings could not be saved');
+			p.text = _('The router could not write them: its storage may be full.') + kept;
+			p.action = retry;
+			break;
+		case 'geo_wait':
+			// a country chosen meanwhile is saved; an update could build nothing
+			if (lu === ls) {
+				p.title = _('The country will change a little later');
+				p.text = _('Your choice is saved. It comes into force once the geo files are downloaded.');
+				break;
+			}
+			p.title = _('The geo files are not here yet');
+			p.text = _('The routing needs them, so the new settings cannot be used yet.') + kept;
+			p.action = retry;
+			break;
+		case 'lists_pending':
+			p.title = _('The new routing is not in force yet');
+			p.text = _('The subscription is updated, but the geo files for the routing could not be downloaded or do not fit. The next update tries again.');
 			p.action = retry;
 			break;
 		case 'settings_failed':
@@ -696,10 +719,10 @@ return view.extend({
 				E('span', { 'class': 'gg-state-sep' }, '·'), country(st.profile_used, true) ]));
 			main.push(E('p', { 'class': 'gg-meta' }, [
 				(geoWait.state == 'unfit')
-					? _('Loyalsoldier’s new geo files lack what the rules of your subscription need. Update now updates the subscription.')
+					? _('The new geo files lack what the routing rules need. Update now updates the subscription.')
 				: (geoWait.state == 'failed')
-					? _('Couldn’t download the geo files from GitHub. Trying again every minute.')
-					: E('span', { 'class': 'spinning' }, _('Downloading the geo files from GitHub after a reboot (about 28 MB)…')),
+					? _('Couldn’t download the geo files. Trying again every minute.')
+					: E('span', { 'class': 'spinning' }, _('Downloading the geo files after a reboot…')),
 				' ', geoWait.block ? _('Until then devices at home have no internet.') : _('Until then devices at home use the regular internet.') ]));
 		}
 		else {

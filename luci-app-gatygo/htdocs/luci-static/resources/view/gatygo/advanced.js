@@ -23,6 +23,9 @@ var callApps = rpc.declare({ object: 'gatygo', method: 'apps', expect: { } });
 var callAppsAllow = rpc.declare({ object: 'gatygo', method: 'apps_allow', params: [ 'id' ], expect: { } });
 var callAppsReject = rpc.declare({ object: 'gatygo', method: 'apps_reject', params: [ 'id' ], expect: { } });
 var callAppsForget = rpc.declare({ object: 'gatygo', method: 'apps_forget', params: [ 'id' ], expect: { } });
+// whose routing is in force, and an author's lists to choose from (lib/routing.sh)
+var callRouting = rpc.declare({ object: 'gatygo', method: 'routing', expect: { } });
+var callRoutingLists = rpc.declare({ object: 'gatygo', method: 'routing_lists', params: [ 'source' ], expect: { } });
 // pending gatygo changes of this session (Save without Apply) would put the old link back
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
@@ -67,7 +70,7 @@ var CSS = [
 	'.gg-bk p { margin:3px 0 0; max-width:62ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); } .gg-bk .cbi-button { flex:none; }',
 	'.gg-meta { margin:0 0 16px; max-width:72ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); } .gg-meta:empty { display:none; }',
 	'.gg-savebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid var(--gg-line); }',
-	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); }',
+	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); } .gg-savebar-hint:empty { display:none; }',
 	'.gg-adv .gg-savebar .cbi-button-apply { border-color:var(--gg-accent); background:var(--gg-accent); color:#fff; font-weight:600; }',
 	'.gg-savebar-err { flex-basis:100%; order:-1; color:var(--gg-bad-ink); font-size:13px; } .gg-savebar-err:empty { display:none; }',
 	'.gg-adv a.gg-home:focus-visible, .gg-adv .gg-row:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; }',
@@ -187,6 +190,34 @@ var CSS = [
 	'.gg-dev-add .cbi-dropdown:not(.btn):not(.cbi-button) { height:auto; min-height:34px; }',
 	'.gg-dev-add .cbi-dropdown > ul > li[display], .gg-dev-add .cbi-dropdown[open] > ul.dropdown > li { padding:5px 10px; line-height:1.35; }',
 	'@media (max-width:640px) { .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }',
+	// the routing: whose lists as cards; the lists chosen and where everything else goes as the settings'
+	// fields; the categories in three groups; the provider's rules as the same groups without buttons
+	'.gg-src { display:flex; flex-direction:column; gap:8px; } .gg-src-c { position:relative; display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:2px 12px; align-items:center; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'.gg-src-c.is-on { border-color:var(--gg-accent); box-shadow:0 0 0 1px var(--gg-accent); } .gg-src-dot { width:16px; height:16px; box-sizing:border-box; border:1.5px solid var(--gg-ink-3); border-radius:50%; } .is-on > .gg-src-dot { border:5px solid var(--gg-accent); }',
+	// the button is the name, its press area the whole card; the link stays above it
+	'.gg-adv button.gg-src-b { margin:0; padding:0; border:0; background:none; box-shadow:none; color:var(--gg-ink); font:inherit; font-size:14px; font-weight:600; line-height:inherit; text-align:left; cursor:pointer; } .gg-src-b::after { content:""; position:absolute; inset:0; border-radius:8px; }',
+	'.gg-adv button.gg-src-b:focus-visible { outline:none; } .gg-src-b:focus-visible::after { outline:2px solid var(--gg-accent); outline-offset:2px; }',
+	'.gg-src-d { grid-column:2/-1; font-size:12.5px; line-height:1.45; color:var(--gg-ink-2); } .gg-src-s { font-size:12px; color:var(--gg-ink-3); white-space:nowrap; }',
+	'.gg-adv a.gg-src-a { position:relative; z-index:1; color:var(--gg-accent-ink); font-size:12.5px; overflow-wrap:anywhere; }',
+	'.gg-rt-f { display:grid; grid-template-columns:190px minmax(0,1fr); gap:4px 18px; padding:14px 0; border-top:1px solid var(--gg-line); } .gg-rt-f > label, .gg-rt-l { padding-top:6px; font-size:13.5px; line-height:18px; color:var(--gg-ink); text-align:left; }',
+	'.gg-rt-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .gg-adv .gg-rt-line select { width:auto; min-width:210px; max-width:100%; height:34px; border-radius:6px; margin:0; }',
+	'.gg-rt-small { margin-top:5px; font-size:12.5px; line-height:1.45; color:var(--gg-ink-2); } .gg-rt-small .cbi-button { margin-left:8px; }',
+	'.gg-rt-h { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:16px 0 8px; } .gg-rt-h p { margin:0; font-size:13px; line-height:1.45; color:var(--gg-ink-2); }',
+	'.gg-rt-g { display:grid; grid-template-columns:172px minmax(0,1fr); gap:8px 18px; align-items:start; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); margin-bottom:6px; }',
+	'.gg-adv .gg-rt-g h4 { margin:0; padding:0; border:0; font-size:14px; line-height:28px; font-weight:600; color:var(--gg-ink); } .gg-rt-g h4 i { display:inline-block; width:1.3em; font-style:normal; font-weight:400; color:var(--gg-ink-3); }',
+	'.gg-chips { display:flex; flex-wrap:wrap; gap:6px; min-width:0; } .gg-chip { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0 4px 0 10px; border-radius:6px; background:var(--gg-line-2); font-size:13px; color:var(--gg-ink); } .gg-chip em { font-style:normal; font-size:11.5px; color:var(--gg-ink-3); } .gg-chip .gg-tag { margin:0; } .is-view .gg-chip { padding:0 10px; }',
+	'.gg-adv button.gg-chip-x { display:grid; place-items:center; width:20px; min-width:0; height:20px; margin:0; padding:0; border:0; border-radius:4px; background:none; box-shadow:none; color:var(--gg-ink-3); font:inherit; line-height:1; cursor:pointer; }',
+	'.gg-adv button.gg-chip-add { height:28px; margin:0; padding:0 10px; border:1px dashed var(--gg-ink-3); border-radius:6px; background:none; box-shadow:none; color:var(--gg-accent-ink); font:inherit; font-size:13px; line-height:1; cursor:pointer; }',
+	'.gg-adv button.gg-chip-more { height:28px; margin:0; padding:0 6px; border:0; background:none; box-shadow:none; color:var(--gg-accent-ink); font:inherit; font-size:13px; line-height:1; cursor:pointer; }',
+	'.gg-adv .gg-chips button:disabled { opacity:.5; cursor:default; } .gg-adv .gg-chips button:focus-visible { outline:2px solid var(--gg-accent); outline-offset:1px; }',
+	'.gg-chip-list { flex-basis:100%; margin-top:4px; padding-top:8px; border-top:1px solid var(--gg-line); font-size:13px; line-height:1.7; color:var(--gg-ink-2); overflow-wrap:anywhere; }',
+	'.gg-pick { grid-column:1/-1; min-width:0; border:1px solid var(--gg-line); border-radius:8px; overflow:hidden; } .gg-adv .gg-pick input[type="text"] { width:calc(100% - 20px); max-width:none; height:34px; margin:10px; border-radius:6px; }',
+	'.gg-pick-l { max-height:330px; overflow:auto; } .gg-pick-l > .gg-empty { margin:0; padding:0 12px 10px; font-size:13px; }',
+	'.gg-pick-o { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:0 10px; align-items:center; margin:0; padding:8px 12px; border-top:1px solid var(--gg-line-2); font-size:13px; color:var(--gg-ink); } .gg-pick-o b { font-weight:500; } .gg-pick-o em { font-style:normal; font-size:12px; color:var(--gg-ink-3); }',
+	'.gg-adv .gg-pick-o input[type="checkbox"] { width:15px; height:15px; margin:0; } .gg-pick-o.is-off { color:var(--gg-ink-3); } .gg-pick-f { display:flex; justify-content:flex-end; gap:8px; padding:10px 12px; border-top:1px solid var(--gg-line); }',
+	'.gg-rt-note { margin:0 0 14px; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--gg-line-2); font-size:13.5px; line-height:1.5; color:var(--gg-ink); } .gg-rt-note.is-warn { border-color:var(--gg-warn-line); background:var(--gg-warn-tint); color:var(--gg-warn-ink); }',
+	'.gg-adv .gg-rt-note a { color:var(--gg-accent-ink); } .gg-rt-rest { line-height:28px; font-size:13.5px; color:var(--gg-ink); }',
+	'@media (max-width:640px) { .gg-rt-f, .gg-rt-g { grid-template-columns:minmax(0,1fr); } .gg-rt-f > label, .gg-rt-l { font-weight:600; padding:0; } .gg-adv .gg-rt-line select { width:100%; } .gg-rt-h { flex-direction:column; align-items:stretch; } .gg-src-c { grid-template-columns:20px minmax(0,1fr); } .gg-src-s { grid-column:2; } }',
 	// a phone: one column as the main page; the way back on top, the list folded to the section shown
 	// (a tap unfolds it on the side's band), the versions at the bottom of the card
 	'@media (max-width:860px) {',
@@ -261,7 +292,35 @@ function mark(size) {
 }
 
 // the sections of the page, in the side list's order
-var SECTION_KEYS = [ 'subscription', 'rules', 'devices', 'log', 'advanced', 'backup' ];
+var SECTION_KEYS = [ 'subscription', 'routing', 'rules', 'devices', 'log', 'advanced', 'backup' ];
+
+// Whose lists the user can choose (lib/routing.sh): the name, the project on GitHub, about how many MB
+// and whether they are kept in memory, and the set recommended for them
+var AUTHORS = {
+	'roscomvpn': { name: 'RoscomVPN', repo: 'hydraponique/roscomvpn-routing', mb: 0.35, ram: false, set: { rest: 'proxy',
+		block: [ 'geosite:win-spy', 'geosite:category-ads' ], proxy: [ 'geosite:youtube', 'geosite:telegram' ], direct: [ 'geosite:category-ru', 'geosite:whitelist', 'geoip:direct' ] } },
+	'allow-domains': { name: 'allow-domains', repo: 'itdoginfo/allow-domains', mb: 0.1, ram: false, set: { rest: 'direct',
+		block: [], proxy: [ 'geosite:russia-inside' ], direct: [] } },
+	'loyalsoldier': { name: 'Loyalsoldier', repo: 'Loyalsoldier/v2ray-rules-dat', mb: 28, ram: true, set: { rest: 'proxy',
+		block: [], proxy: [], direct: [ 'geosite:category-ru', 'geosite:category-gov-ru', 'geosite:category-bank-ru', 'geoip:ru' ] } }
+};
+
+// where a category can go, in the order xray checks them
+var GROUPS = [ 'block', 'proxy', 'direct' ];
+
+// a category as the router takes it (lib/routing.sh)
+function isCategory(c) { return /^(geosite|geoip):[a-z0-9_.!@-]+$/.test(c); }
+
+// N as the page's language writes it
+function fmtNum(n, opts) { return n.toLocaleString(document.documentElement.lang || undefined, opts); }
+
+// MB with two digits that say something: 0.35, 28
+function fmtMb(n) { return _('%s MB').format(fmtNum(n, { maximumSignificantDigits: 2 })); }
+
+function authorLink(source) {
+	var repo = 'github.com/' + AUTHORS[source].repo;
+	return E('a', { 'class': 'gg-src-a', 'href': 'https://' + repo, 'target': '_blank', 'rel': 'noopener' }, [ repo + ' ↗' ]);
+}
 
 // SAVED (the section the browser tab remembers) when it is one of them, else the first
 function sectionKey(saved) {
@@ -633,6 +692,11 @@ return view.extend({
 	rules: null,
 	devices: [],
 	apps: { requests: [], devices: [] },
+	routing: null,     // the router's answer: whose routing is in force
+	choice: null,      // the user's own as the page shows it: {source, rest, block, proxy, direct}
+	choiceSaved: '',   // the same as the settings have it, as JSON
+	lists: {},         // the lists of the author chosen: {state: 'downloading' | 'ready' | 'error', code, categories, count: {name: number or null}}
+	picking: null,     // the group a category is being added to
 
 	// The device of section SID as the router knows it now (lib/devices.sh): by its MAC (any of the
 	// entries of a MAC with several addresses), or by its address; null when the router has not
@@ -652,7 +716,8 @@ return view.extend({
 			L.resolveDefault(uci.load('gatygo'), null),
 			L.resolveDefault(callRules(), null),
 			L.resolveDefault(callDevices(), []),
-			L.resolveDefault(callApps(), null)
+			L.resolveDefault(callApps(), null),
+			L.resolveDefault(callRouting(), null)
 		]);
 	},
 
@@ -959,6 +1024,294 @@ return view.extend({
 		return m.render();
 	},
 
+	// the user's own routing as the settings have it, read as the router reads it (lib/routing.sh):
+	// without a known author there are no lists; a malformed or repeated category is left out
+	routingOf: function() {
+		var x = uci.get('gatygo', 'routing') || {}, seen = {};
+		var c = { source: AUTHORS.hasOwnProperty(x.source) ? x.source : null, rest: x.rest == 'direct' ? 'direct' : 'proxy' };
+		GROUPS.forEach(function(g) {
+			c[g] = c.source ? L.toArray(x[g]).filter(function(n) { return isCategory(n) && !seen[n] && (seen[n] = true); }) : [];
+		});
+		return c;
+	},
+
+	// The user's own routing goes to the settings with the forms, when it was changed
+	stageRouting: function() {
+		var c = this.choice, now = JSON.stringify(c);
+		if (!c || now == this.choiceSaved || (!c.source && !JSON.parse(this.choiceSaved).source)) return;
+		this.choiceSaved = now;
+		if (!c.source) return uci.remove('gatygo', 'routing');
+		if (!uci.get('gatygo', 'routing')) uci.add('gatygo', 'routing', 'routing');
+		uci.set('gatygo', 'routing', 'source', c.source);
+		uci.set('gatygo', 'routing', 'rest', c.rest);
+		GROUPS.forEach(function(g) {
+			if (c[g].length) uci.set('gatygo', 'routing', g, c[g]);
+			else uci.unset('gatygo', 'routing', g);
+		});
+	},
+
+	// The lists of the author chosen, downloaded by the router when it does not have them; THEN() once
+	// they are here, its answer is the control to focus. Of another author than before (lists.other) the
+	// categories he does not have leave the page then. Asked for every 2 s while they download; the
+	// router tells an error once, the next call would download again: that is for Try again.
+	loadLists: function(then) {
+		var self = this, source = this.choice.source, mine = this.lists = { state: 'downloading', other: this.lists.other, then: then };
+		var ask = function() {
+			return L.resolveDefault(callRoutingLists(source), {}).then(function(r) {
+				// another author was chosen
+				if (self.lists !== mine) return;
+				if (r.state == 'downloading') return void window.setTimeout(function() {
+					if (self.lists === mine && document.body.contains(self.routingBox)) ask();
+				}, 2000);
+				mine.state = (r.state == 'ready' && Array.isArray(r.categories)) ? 'ready' : 'error';
+				mine.code = r.code;
+				if (mine.state == 'ready') {
+					mine.categories = r.categories.filter(function(c) { return isCategory(c.name); });
+					mine.count = {};
+					mine.categories.forEach(function(c) { mine.count[c.name] = c.count; });
+					if (mine.other) GROUPS.forEach(function(g) { self.choice[g] = self.choice[g].filter(function(n) { return n in mine.count; }); });
+					return self.paintRouting(then && then());
+				}
+				self.paintRouting();
+			});
+		};
+		this.paintRouting();
+		ask();
+	},
+
+	// the saved author's lists are read when the section is shown, only when the router has them
+	openLists: function() {
+		var c = this.choice;
+		if (c && c.source && !this.lists.state && !this.routingReadonly && this.routing.files.where
+		    && c.source == JSON.parse(this.choiceSaved).source) this.loadLists();
+	},
+
+	handleSource: function(source) {
+		this.choice.source = source;
+		this.picking = null;
+		this.lists = { other: true };
+		if (!source) return this.paintRouting('src:');
+		this.loadLists();
+		this.paintRouting('source');
+	},
+
+	// what needs the lists: RUN now, or once they are here
+	withLists: function(run) {
+		if (this.lists.state == 'ready') this.paintRouting(run());
+		else this.loadLists(run);
+	},
+
+	// what is said beside a category: how many sites or addresses, as far as it is known
+	countText: function(cat, words) {
+		var n = (this.lists.count || {})[cat];
+		if (cat.indexOf('geoip:') == 0) return n == null ? _('addresses') : _('addresses · %s').format(fmtNum(n));
+		return n == null ? '' : words ? N_(n, '%d site', '%d sites').format(n) : fmtNum(n);
+	},
+
+	// the list to choose categories for group TO from; one that has its place already says where
+	renderPicker: function(to) {
+		var self = this, c = this.choice, place = {}, picked = [];
+		var word = { block: _('already blocked'), proxy: _('already in the tunnel'), direct: _('already direct') };
+		GROUPS.forEach(function(g) { c[g].forEach(function(n) { place[n] = g; }); });
+		var cats = this.lists.categories, close = function() { self.picking = null; self.paintRouting('add:' + to); };
+		var rows = cats.filter(function(x) { return !place[x.name]; }).concat(cats.filter(function(x) { return place[x.name]; })).map(function(x) {
+			var at = place[x.name], name = x.name.replace(/^[^:]*:/, '');
+			// as text, never as HTML: the names come from the author's files
+			return { name: name, node: E('label', { 'class': 'gg-pick-o' + (at ? ' is-off' : '') }, [
+				E('input', { 'type': 'checkbox', 'checked': at ? '' : null, 'disabled': at ? '' : null, 'change': function(ev) {
+					picked = picked.filter(function(n) { return n != x.name; }).concat(ev.currentTarget.checked ? x.name : []);
+					paint();
+				} }),
+				E('b', {}, [ name ]), E('em', {}, [ at ? word[at] : self.countText(x.name, true) ])
+			]) };
+		});
+		var none = E('p', { 'class': 'gg-empty' }, _('Nothing found.'));
+		var go = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action important', 'click': function() {
+			c[to] = c[to].concat(picked);
+			close();
+		} });
+		var paint = function() {
+			go.disabled = !picked.length;
+			go.textContent = picked.length ? _('Add: %d').format(picked.length) : _('Add');
+		};
+		var find = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'data-key': 'find', 'placeholder': _('Find a category'), 'aria-label': _('Find a category'), 'input': function(ev) {
+			var q = ev.currentTarget.value.trim().toLowerCase(), n = 0;
+			rows.forEach(function(r) { var on = r.name.indexOf(q) >= 0; r.node.style.display = on ? '' : 'none'; n += on; });
+			none.style.display = n ? 'none' : '';
+		} });
+		none.style.display = rows.length ? 'none' : '';
+		paint();
+		return E('div', { 'class': 'gg-pick', 'role': 'group', 'aria-label': _('Find a category'),
+			'keydown': function(ev) { if (ev.key == 'Escape') close(); } }, [
+			find, E('div', { 'class': 'gg-pick-l' }, rows.map(function(r) { return r.node; }).concat(none)),
+			E('div', { 'class': 'gg-pick-f' }, [ E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': close }, _('Cancel')), go ])
+		]);
+	},
+
+	// The section drawn from what the router said and what was chosen. FOCUS: the control to go to; else
+	// the one in use keeps the focus.
+	paintRouting: function(focus) {
+		var self = this, box = this.routingBox, c = this.choice, r = this.routing, l = this.lists, ro = this.routingReadonly ? '' : null;
+		var saved = JSON.parse(this.choiceSaved), cur = document.activeElement;
+		focus = focus || (box.contains(cur) ? cur.getAttribute('data-key') : null);
+		var norules = (r.mode == 'own'), meta = this.panes.routing.querySelector('.gg-meta');
+		if (!c.source) {
+			dom.content(meta, norules && !saved.source ? _('Your subscription has no routing rules, so everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use.')
+				: _('Without lists everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use.'));
+			var card = function(source, name, size, desc) {
+				var on = (c.source == source);
+				return E('div', { 'class': 'gg-src-c' + (on ? ' is-on' : '') }, [
+					E('span', { 'class': 'gg-src-dot' }),
+					E('button', { 'type': 'button', 'class': 'gg-src-b', 'aria-pressed': on ? 'true' : 'false', 'disabled': ro, 'data-key': 'src:' + (source || ''),
+						'click': function() { if (!on) self.handleSource(source); } }, [ name ]),
+					E('span', { 'class': 'gg-src-s' }, [ size ]), E('span', { 'class': 'gg-src-d' }, [ desc ])
+				]);
+			};
+			dom.content(box, E('div', { 'class': 'gg-src', 'role': 'group', 'aria-label': _('Lists') }, [
+				card(null, _('No lists'), '', saved.source ? _('Everything through the VPN. Nothing is downloaded.') : _('Everything through the VPN, as now. Nothing is downloaded.'))
+			].concat(Object.keys(AUTHORS).map(function(k) {
+				var a = AUTHORS[k];
+				return card(k, a.name, (a.ram ? _('%s · in memory') : _('%s · on the router')).format(fmtMb(a.mb)), authorLink(k));
+			}))));
+		}
+		else {
+			dom.content(meta, norules ? _('Your subscription has no routing rules. Decide yourself what goes through the VPN and what goes around it.')
+				: _('Decide yourself what goes through the VPN and what goes around it.'));
+			var a = AUTHORS[c.source], f = r.files, here = (c.source == saved.source && f.where), day = here ? new Date(f.time * 1000) : null;
+			var lang = document.documentElement.lang || undefined, wait = (l.state == 'downloading') ? '' : ro;
+			var about = (l.state == 'downloading') ? E('span', { 'class': 'spinning' }, _('Downloading the lists…'))
+				: (l.state == 'error') ? E('span', {}, [ E('span', { 'class': 'gg-err' }, [
+					(l.code == 'download_failed') ? _('The lists could not be downloaded. Check the router’s internet connection.')
+					: (l.code == 'no_room') ? _('The router has too little memory for these lists.')
+					: (l.code == 'damaged') ? _('The lists came damaged.') : _('The lists could not be loaded.') ]),
+					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'data-key': 'source-again', 'click': function() { self.loadLists(l.then); } }, _('Try again')) ])
+				: E('span', {}, [ (here || l.state == 'ready') ? [
+					l.state == 'ready' ? N_(l.categories.length, '%d category', '%d categories').format(l.categories.length) : '',
+					fmtMb(here ? f.size / 1048576 : a.mb), (here ? f.where == 'ram' : a.ram) ? _('kept in memory') : _('kept on the router')
+				].filter(String).join(', ') + '.' : '', here ? ' ' + (day.toDateString() == new Date().toDateString()
+					? _('Updated today at %s.').format(day.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }))
+					: _('Updated on %s.').format(day.toLocaleDateString(lang))) : '' ]);
+			var select = E('select', { 'id': 'gg-rt-source', 'class': 'cbi-input-select', 'data-key': 'source', 'disabled': ro,
+				'change': function(ev) { self.handleSource(ev.currentTarget.value || null); } },
+				[ E('option', { 'value': '' }, _('No lists')) ].concat(Object.keys(AUTHORS).map(function(k) { return E('option', { 'value': k }, [ AUTHORS[k].name ]); })));
+			select.value = c.source;
+			var rest = segmented([ [ 'proxy', _('Into the tunnel') ], [ 'direct', _('Directly') ] ], c.rest, _('Everything else'), function(v) { c.rest = v; });
+			rest.node.querySelectorAll('button').forEach(function(b) { b.disabled = (ro != null); b.setAttribute('data-key', 'rest:' + b.getAttribute('data-value')); });
+			var chip = function(g, n) {
+				var name = n.replace(/^[^:]*:/, ''), count = self.countText(n);
+				var missing = l.state == 'ready' ? !(n in l.count) : c.source == saved.source && r.missing.indexOf(n) >= 0;
+				return E('span', { 'class': 'gg-chip' }, [ E('span', {}, [ name ]),
+					missing ? E('span', { 'class': 'gg-tag' }, _('not in the lists')) : count ? E('em', {}, [ count ]) : '',
+					E('button', { 'type': 'button', 'class': 'gg-chip-x', 'disabled': ro, 'data-key': 'x:' + n, 'title': _('Remove'), 'aria-label': _('Remove %s').format(name), 'click': function() {
+						c[g] = c[g].filter(function(x) { return x != n; });
+						self.picking = null;
+						self.paintRouting('add:' + g);
+					} }, '✕') ]);
+			};
+			var title = { block: _('Block'), proxy: _('Into the tunnel'), direct: _('Directly') };
+			dom.content(box, [
+				E('div', { 'class': 'gg-rt-f' }, [ E('label', { 'for': 'gg-rt-source' }, _('Lists')), E('div', {}, [
+					E('div', { 'class': 'gg-rt-line' }, [ select, authorLink(c.source) ]), E('div', { 'class': 'gg-rt-small', 'role': 'status' }, about) ]) ]),
+				E('div', { 'class': 'gg-rt-f' }, [ E('span', { 'class': 'gg-rt-l' }, _('Everything else')), E('div', {}, [
+					rest.node, E('div', { 'class': 'gg-rt-small' }, _('Where the sites go that are in none of the categories below.')) ]) ]),
+				E('div', { 'class': 'gg-rt-h' }, [ E('p', {}, _('Checked from top to bottom, the first match counts. My rules come before all the categories.')),
+					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'disabled': wait, 'data-key': 'set', 'click': function() {
+						self.withLists(function() {
+							self.picking = null;
+							c.rest = a.set.rest;
+							GROUPS.forEach(function(g) { c[g] = a.set[g].filter(function(n) { return n in self.lists.count; }); });
+							return 'set';
+						});
+					} }, _('Recommended set')) ])
+			].concat(GROUPS.map(function(g, i) {
+				return E('div', { 'class': 'gg-rt-g' }, [ E('h4', {}, [ E('i', {}, [ String(i + 1) ]), title[g] ]),
+					E('div', { 'class': 'gg-chips' }, c[g].map(function(n) { return chip(g, n); }).concat(
+						E('button', { 'type': 'button', 'class': 'gg-chip-add', 'disabled': wait, 'data-key': 'add:' + g, 'aria-label': _('Add') + ': ' + title[g],
+							'aria-expanded': self.picking == g ? 'true' : 'false', 'click': function() {
+								self.withLists(function() { self.picking = g; return 'find'; });
+							} }, [ '+ ' + _('Add') ]))),
+					(self.picking == g && l.state == 'ready') ? self.renderPicker(g) : '' ]);
+			})));
+		}
+		var to = focus && Array.prototype.filter.call(box.querySelectorAll('[data-key]'), function(el) { return el.getAttribute('data-key') == focus; })[0];
+		if (to) to.focus();
+	},
+
+	// what stands above the user's own routing: the provider's could not be read, or the choice saved is
+	// not in force yet
+	paintRoutingNotes: function() {
+		var r = this.routing, note = function(text, warn) { return E('p', { 'class': 'gg-rt-note' + (warn ? ' is-warn' : ''), 'role': 'status' }, text); };
+		dom.content(this.routingNotes, [
+			(r.mode == 'unreadable') ? note(_('Your provider’s routing could not be read. Your own settings apply.'), true) : '',
+			!r.pending ? '' : note((r.source && !r.files.where) ? _('Your choice is saved. It comes into force once the geo files are downloaded.')
+				: _('Your choice is saved but is not in force yet.')) ]);
+	},
+
+	// ask again while the choice saved is on its way into force
+	pollRouting: function(left) {
+		if (left <= 0 || !this.routing.pending) return;
+		window.setTimeout(L.bind(function() {
+			L.resolveDefault(callRouting(), null).then(L.bind(function(r) {
+				if (r && r.mode == this.routing.mode && JSON.stringify(r) != JSON.stringify(this.routing)) {
+					this.routing = r;
+					this.paintRoutingNotes();
+					if (!this.picking) this.paintRouting();
+					if (this.section == 'routing') this.openLists();
+				}
+				this.pollRouting(left - 1);
+			}, this));
+		}, this), 3000);
+	},
+
+	// The provider's rules, to look at: the same groups. Categories and rules of several conditions as
+	// they are; of many single sites and addresses only how many, the list unfolds.
+	renderProvider: function() {
+		var self = this, r = this.routing, text = _('Your provider sets the routing, it cannot be changed here. To block a site, or to direct one that is not here, use [My rules].').split(/[\[\]]/);
+		var line = function(t) { return E('p', { 'class': 'gg-meta' }, t); };
+		var chip = function(x) {
+			// as text, never as HTML: the names come from the subscription
+			return E('span', { 'class': 'gg-chip' }, [ x.kind == 'address' ? _('addresses: %s').format(x.name) : x.kind == 'protocol' ? _('protocol %s').format(x.name)
+				: x.kind == 'port' ? _('port %s').format(x.name) : x.name ]);
+		};
+		var group = function(title, items, more) {
+			var kinds = { domain: [], ip: [] }, chips = [], fold = [];
+			items.forEach(function(x) { (kinds[x.kind] || chips).push(x); });
+			[ kinds.domain, kinds.ip ].forEach(function(k) {
+				// a group of nothing but many sites still shows a few
+				var n = k.length <= 5 ? 5 : chips.length ? 0 : 3;
+				chips = chips.concat(k.slice(0, n));
+				fold = fold.concat(k.slice(n));
+			});
+			var row = E('div', { 'class': 'gg-chips' }, chips.map(chip)), n = fold.length + more;
+			if (!n) return E('div', { 'class': 'gg-rt-g is-view' }, [ E('h4', {}, title), row ]);
+			var only = function(kind) { return !more && fold.every(function(x) { return x.kind == kind; }); };
+			var label = only('domain') ? N_(n, '%d more site', '%d more sites') : only('ip') ? N_(n, '%d more address', '%d more addresses') : N_(n, '%d more item', '%d more items');
+			var list = E('div', { 'class': 'gg-chip-list' }, [ fold.map(function(x) { return x.name; }).join(', '),
+				more ? (fold.length ? ' ' : '') + _('%d more are not shown here.').format(more) : '' ]);
+			var btn = E('button', { 'type': 'button', 'class': 'gg-chip-more', 'click': function() { open(!list.parentNode); } });
+			var open = function(on) {
+				btn.textContent = on ? _('Collapse') : label.format(n);
+				btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+				if (on) row.appendChild(list); else if (list.parentNode) row.removeChild(list);
+			};
+			row.appendChild(btn);
+			open(false);
+			return E('div', { 'class': 'gg-rt-g is-view' }, [ E('h4', {}, title), row ]);
+		};
+		var title = { block: _('Blocked'), proxy: _('Into the tunnel'), direct: _('Directly') };
+		return [
+			E('div', { 'class': 'gg-rt-note' }, [ text[0], E('a', { 'href': '#', 'click': function(ev) {
+				ev.preventDefault();
+				self.showSection('rules');
+				self.rows.rules.focus();
+			} }, [ text[1] ]), text[2] ]),
+			r.pending ? line(_('These rules are not in force yet.')) : '',
+			r.saved ? line(_('Your own choice is kept. It applies if your provider stops setting the routing.')) : '',
+			r.mixed ? line(_('The order of the rules is set by your provider.')) : ''
+		].concat(GROUPS.filter(function(g) { return r.groups[g].length || r.more[g]; }).map(function(g) { return group(title[g], r.groups[g], r.more[g]); }),
+			E('div', { 'class': 'gg-rt-g is-view' }, [ E('h4', {}, _('Everything else')), E('div', { 'class': 'gg-rt-rest' }, [ title[r.rest] ]) ]));
+	},
+
 	renderCheck: function() {
 		var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': 'example.com', 'aria-label': _('Site or address') });
 		var res = E('div', { 'class': 'gg-check-res' });
@@ -1211,6 +1564,7 @@ return view.extend({
 	// forms of a page at once: each would send what the other staged, and a section the rules form
 	// creates (a rule turned into a block or back) would be added twice. One after the other.
 	handleSave: function(ev) {
+		this.stageRouting();
 		return Array.prototype.reduce.call(document.getElementById('maincontent').querySelectorAll('.cbi-map'), function(p, el) {
 			return p.then(function() { return dom.callClassMethod(el, 'save'); });
 		}, Promise.resolve());
@@ -1305,6 +1659,7 @@ return view.extend({
 			else this.rows[k].removeAttribute('aria-current');
 		}, this);
 		try { window.sessionStorage.setItem('gatygo-advanced-section', key); } catch (e) {}
+		if (key == 'routing') this.openLists();
 		// drawn while hidden, the log could not scroll to its latest lines
 		if (key == 'log' && this.logBox) this.logBox.scrollTop = this.logBox.scrollHeight;
 		this.listOpen = false;
@@ -1391,12 +1746,14 @@ return view.extend({
 		this.rules = data[2];
 		this.devices = Array.isArray(data[3]) ? data[3] : [];
 		if (data[4] && Array.isArray(data[4].requests) && Array.isArray(data[4].devices)) this.apps = data[4];
+		if (data[5] && data[5].mode) this.routing = data[5];
 		this.panes = {};
 		this.rows = {};
 
 		// [icon, name, the line under it]
 		var info = {
 			subscription: [ 'link', _('Subscription'), _('link, updates') ],
+			routing: [ 'route', _('Routing'), _('what goes into the tunnel, what around it') ],
 			rules: [ 'route', _('My rules'), _('sites around the VPN or through it') ],
 			devices: [ 'devices', _('Devices'), _('go around the VPN') ],
 			log: [ 'log', _('Log'), _('what happened') ],
@@ -1458,7 +1815,9 @@ return view.extend({
 				(st.auto_update === false) ? _('Automatic updates are off.')
 					: st.next_update ? _('Next update in %s.').format(fmtIn(st.next_update)) : '' ]);
 			if (set.advanced) self.fill('advanced', set.advanced);
-			var r = self.rules || {}, note = _('VPN provider rules take priority, but block rules come first of all. A site covers its subdomains.');
+			var r = self.rules || {}, note = (self.routing && self.routing.mode != 'provider')
+				? _('My rules come before the categories in Routing. A site covers its subdomains.')
+				: _('VPN provider rules take priority, but block rules come first of all. A site covers its subdomains.');
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
 				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);
 			self.appReqs = E('div', { 'class': 'gg-reqs' });
@@ -1481,10 +1840,23 @@ return view.extend({
 			// read-only as LuCI's own footer would be: every form read-only (an account that may only read)
 			var forms = Array.prototype.map.call(page.querySelectorAll('.cbi-map'), function(el) { return dom.findClassInstance(el); }).filter(Boolean);
 			var ro = forms.length ? forms.every(function(m) { return m.readonly; }) : true;
+			var theirs = !self.routing || self.routing.mode == 'provider';
 			SECTION_KEYS.forEach(function(k) {
-				if (k != 'log' && k != 'backup') self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
-					: k == 'devices' ? _('Changes start working once saved.') : hint, ro));
+				if (k != 'log' && k != 'backup' && (k != 'routing' || (!theirs && haveUci))) self.panes[k].appendChild(self.saveBar(k == 'rules' ? _('New rules start working once saved.')
+					: k == 'devices' ? _('Changes start working once saved.') : k == 'routing' ? '' : hint, ro));
 			});
+			if (!self.routing) self.fill('routing', E('p', { 'class': 'gg-empty' }, _('The router did not say what its routing is. Reload the page.')));
+			else if (theirs) self.fill('routing', self.renderProvider());
+			else if (!haveUci) self.fill('routing', noUci.cloneNode(true));
+			else {
+				self.routingReadonly = ro;
+				self.choice = self.routingOf();
+				self.choiceSaved = JSON.stringify(self.choice);
+				self.fill('routing', [ self.routingNotes = E('div', {}), self.routingBox = E('div', {}) ]);
+				self.paintRoutingNotes();
+				self.paintRouting();
+				self.pollRouting(40);
+			}
 			self.appsReadonly = ro;
 			self.fill('backup', self.renderBackup(ro), _('The subscription link, the country, the settings, My rules and the devices in one file.'));
 			self.paintApps();

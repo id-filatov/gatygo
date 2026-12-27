@@ -4,6 +4,10 @@ msgstr ""
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%s MB"
+msgstr "%s МБ"
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Cancel"
 msgstr "Отмена"
@@ -282,6 +286,245 @@ msgid "This device is already listed"
 msgstr "Это устройство уже в списке"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "addresses"
+msgstr "адреса"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "addresses · %s"
+msgstr "адреса · %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d site"
+msgid_plural "%d sites"
+msgstr[0] "%d сайт"
+msgstr[1] "%d сайта"
+msgstr[2] "%d сайтов"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "already blocked"
+msgstr "уже в блоке"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "already in the tunnel"
+msgstr "уже в туннеле"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "already direct"
+msgstr "уже напрямую"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Nothing found."
+msgstr "Ничего не найдено."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Add: %d"
+msgstr "Добавить: %d"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Find a category"
+msgstr "Найти категорию"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your subscription has no routing rules, so everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use."
+msgstr "В вашей подписке нет правил маршрутизации, поэтому через VPN идёт всё, кроме домашней сети. Чтобы часть сайтов шла мимо VPN, выберите, чьи списки использовать."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Without lists everything but the home network goes through the VPN. To let some sites go around the VPN, choose whose lists to use."
+msgstr "Без списков через VPN идёт всё, кроме домашней сети. Чтобы часть сайтов шла мимо VPN, выберите, чьи списки использовать."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Lists"
+msgstr "Списки"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "No lists"
+msgstr "Без списков"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Everything through the VPN. Nothing is downloaded."
+msgstr "Всё через VPN. Ничего не скачивается."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Everything through the VPN, as now. Nothing is downloaded."
+msgstr "Всё через VPN, как сейчас. Ничего не скачивается."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%s · in memory"
+msgstr "%s · в памяти"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%s · on the router"
+msgstr "%s · на роутере"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your subscription has no routing rules. Decide yourself what goes through the VPN and what goes around it."
+msgstr "В вашей подписке нет правил маршрутизации. Решите сами, что идёт через VPN, а что мимо."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Decide yourself what goes through the VPN and what goes around it."
+msgstr "Решите сами, что идёт через VPN, а что мимо."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Downloading the lists…"
+msgstr "Списки скачиваются…"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The lists could not be downloaded. Check the router’s internet connection."
+msgstr "Не удалось скачать списки. Проверьте интернет на роутере."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The router has too little memory for these lists."
+msgstr "Роутеру не хватает памяти для этих списков."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The lists came damaged."
+msgstr "Списки скачались повреждёнными."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The lists could not be loaded."
+msgstr "Не удалось загрузить списки."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "Try again"
+msgstr "Повторить"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d category"
+msgid_plural "%d categories"
+msgstr[0] "%d категория"
+msgstr[1] "%d категории"
+msgstr[2] "%d категорий"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "kept in memory"
+msgstr "хранятся в памяти"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "kept on the router"
+msgstr "хранятся на роутере"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Updated today at %s."
+msgstr "Обновлены сегодня в %s."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Updated on %s."
+msgstr "Обновлены %s."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Into the tunnel"
+msgstr "В туннель"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Directly"
+msgstr "Напрямую"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Everything else"
+msgstr "Всё остальное"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "not in the lists"
+msgstr "нет в списках"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Remove"
+msgstr "Убрать"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Remove %s"
+msgstr "Убрать %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Block"
+msgstr "Заблокировать"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Where the sites go that are in none of the categories below."
+msgstr "Куда идут сайты, которых нет ни в одной категории ниже."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Checked from top to bottom, the first match counts. My rules come before all the categories."
+msgstr "Проверяется сверху вниз, срабатывает первое совпадение. «Мои правила» важнее всех категорий."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Recommended set"
+msgstr "Рекомендуемый набор"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your provider’s routing could not be read. Your own settings apply."
+msgstr "Не удалось прочитать маршрутизацию провайдера. Действуют ваши настройки."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your choice is saved. It comes into force once the geo files are downloaded."
+msgstr "Ваш выбор сохранён. Он начнёт действовать, когда скачаются geo-файлы."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your choice is saved but is not in force yet."
+msgstr "Ваш выбор сохранён, но ещё не действует."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your provider sets the routing, it cannot be changed here. To block a site, or to direct one that is not here, use [My rules]."
+msgstr "Маршрутизацию задаёт ваш провайдер, изменить её здесь нельзя. Заблокировать сайт или направить тот, которого здесь нет, можно в [Моих правилах]."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "addresses: %s"
+msgstr "адреса: %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "protocol %s"
+msgstr "протокол %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "port %s"
+msgstr "порт %s"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d more site"
+msgid_plural "%d more sites"
+msgstr[0] "ещё %d сайт"
+msgstr[1] "ещё %d сайта"
+msgstr[2] "ещё %d сайтов"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d more address"
+msgid_plural "%d more addresses"
+msgstr[0] "ещё %d адрес"
+msgstr[1] "ещё %d адреса"
+msgstr[2] "ещё %d адресов"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d more item"
+msgid_plural "%d more items"
+msgstr[0] "ещё %d пункт"
+msgstr[1] "ещё %d пункта"
+msgstr[2] "ещё %d пунктов"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "%d more are not shown here."
+msgstr "Не показано: %d."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Collapse"
+msgstr "Свернуть"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Blocked"
+msgstr "Заблокировано"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "These rules are not in force yet."
+msgstr "Эти правила ещё не действуют."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Your own choice is kept. It applies if your provider stops setting the routing."
+msgstr "Ваш собственный выбор сохранён. Он будет действовать, если провайдер перестанет задавать маршрутизацию."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The order of the rules is set by your provider."
+msgstr "Порядок правил задаёт провайдер."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "%s → IPv6 is off in the gatygo settings"
 msgstr "%s → IPv6 отключён в настройках gatygo"
 
@@ -557,6 +800,14 @@ msgid "link, updates"
 msgstr "ссылка, обновления"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Routing"
+msgstr "Маршрутизация"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "what goes into the tunnel, what around it"
+msgstr "что в туннель, что мимо"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "My rules"
 msgstr "Мои правила"
 
@@ -632,6 +883,10 @@ msgid "Next update in %s."
 msgstr "Следующее обновление через %s."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "My rules come before the categories in Routing. A site covers its subdomains."
+msgstr "«Мои правила» важнее категорий из «Маршрутизации». Сайт действует вместе с поддоменами."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "VPN provider rules take priority, but block rules come first of all. A site covers its subdomains."
 msgstr "Правила VPN-провайдера в приоритете, но правила блокировки главнее всего. Сайт действует вместе с поддоменами."
 
@@ -676,6 +931,10 @@ msgid "Changes start working once saved."
 msgstr "Изменения начнут работать после сохранения."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The router did not say what its routing is. Reload the page."
+msgstr "Роутер не сообщил, какая у него маршрутизация. Обновите страницу."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The subscription link, the country, the settings, My rules and the devices in one file."
 msgstr "Ссылка подписки, страна, настройки, «Мои правила» и устройства одним файлом."
 
@@ -690,10 +949,6 @@ msgstr "Это не ссылка и не ключ. Ссылка начинает
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "You stay connected with the previous settings."
 msgstr "Подключение остаётся с прежними настройками."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "Try again"
-msgstr "Повторить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Stopped by itself"
@@ -796,6 +1051,10 @@ msgid "It says: “%s”."
 msgstr "Текст сообщения: «%s»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The new settings did not pass the check"
+msgstr "Новые настройки не прошли проверку"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The new settings from your provider did not pass the check"
 msgstr "Новые настройки от провайдера не прошли проверку"
 
@@ -804,8 +1063,32 @@ msgid "gatygo tests every update before using it, and this one failed."
 msgstr "gatygo проверяет каждое обновление перед применением, и это обновление проверку не прошло."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The new settings did not pass the check"
-msgstr "Новые настройки не прошли проверку"
+msgid "The new settings could not be saved"
+msgstr "Не удалось сохранить новые настройки"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The router could not write them: its storage may be full."
+msgstr "Роутер не смог их записать: возможно, на нём кончилось место."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The country will change a little later"
+msgstr "Страна сменится чуть позже"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The geo files are not here yet"
+msgstr "Geo-файлы ещё не скачаны"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The routing needs them, so the new settings cannot be used yet."
+msgstr "Они нужны для маршрутизации, поэтому новые настройки пока не применить."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The new routing is not in force yet"
+msgstr "Новая маршрутизация ещё не действует"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The subscription is updated, but the geo files for the routing could not be downloaded or do not fit. The next update tries again."
+msgstr "Подписка обновлена, но geo-файлы для маршрутизации не скачались или не подошли. При следующем обновлении gatygo попробует снова."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "gatygo tests the config before using it. Change back what you changed last, then Save & Apply."
@@ -960,16 +1243,16 @@ msgid "Waiting for the geo files"
 msgstr "Ждёт geo-файлы"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Loyalsoldier’s new geo files lack what the rules of your subscription need. Update now updates the subscription."
-msgstr "В новых geo-файлах Loyalsoldier нет того, что нужно правилам вашей подписки. «Обновить сейчас» обновит подписку."
+msgid "The new geo files lack what the routing rules need. Update now updates the subscription."
+msgstr "В новых geo-файлах нет того, что нужно правилам маршрутизации. «Обновить сейчас» обновит подписку."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Couldn’t download the geo files from GitHub. Trying again every minute."
-msgstr "Не удалось скачать geo-файлы с GitHub. Новая попытка — каждую минуту."
+msgid "Couldn’t download the geo files. Trying again every minute."
+msgstr "Не удалось скачать geo-файлы. Повторяем каждую минуту."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Downloading the geo files from GitHub after a reboot (about 28 MB)…"
-msgstr "После перезагрузки скачиваются geo-файлы с GitHub (около 28 МБ)…"
+msgid "Downloading the geo files after a reboot…"
+msgstr "После перезагрузки скачиваются geo-файлы…"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Until then devices at home have no internet."
