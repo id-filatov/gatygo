@@ -29,7 +29,7 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
   Advanced → Routing: [RoscomVPN](https://github.com/hydraponique/roscomvpn-routing),
   [allow-domains](https://github.com/itdoginfo/allow-domains) or
   [Loyalsoldier](https://github.com/Loyalsoldier/v2ray-rules-dat). Put their categories into
-  Block, Into the tunnel or Directly; Everything else goes into the tunnel or directly.
+  Block, Through the VPN or Directly; Everything else goes through the VPN or directly.
 - Loyalsoldier's lists take about 28 MB of RAM and are downloaded again after a reboot; the VPN
   starts after that (by default the home network stays offline meanwhile). The provider's
   rules use the same lists when they need geo files and come without them.

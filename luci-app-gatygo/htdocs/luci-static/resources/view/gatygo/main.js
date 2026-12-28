@@ -503,10 +503,10 @@ return view.extend({
 		// the provider's own expiry notice (sub-expire) takes the place of this one
 		if (exp && exp * 1000 < Date.now() && !(st.provider && st.provider.expire_notice))
 			return { bad: true, state: _('Subscription expired'), title: _('Your subscription ended on %s').format(new Date(exp * 1000).toLocaleDateString()),
-				text: _('The VPN servers no longer accept this router, so sites may not open. Renew the subscription with your provider, then press Update now.') };
+				text: _('The VPN servers no longer accept this router, so sites may not open. Renew the subscription with your VPN provider, then press Update now.') };
 		if (total && used >= total)
 			return { bad: true, state: _('Traffic used up'), title: _('You have used all %s of this period').format(fmtBytes(total)),
-				text: _('The VPN servers stop serving this router until your provider resets the counter or you buy more traffic. After that press Update now.') };
+				text: _('The VPN servers stop serving this router until your VPN provider resets the counter or you buy more traffic. After that press Update now.') };
 		if (lu.result != 'error' && lu.result != 'warning')
 			return null;
 
@@ -514,32 +514,32 @@ return view.extend({
 		switch (lu.code) {
 		case 'fetch_failed':
 			p.title = _('Couldn’t update the subscription');
-			p.text = _('Your provider’s server did not answer %s.').format(fmtAgo(+lu.time)) + kept +
+			p.text = _('Your VPN provider’s server did not answer %s.').format(fmtAgo(+lu.time)) + kept +
 				((running && st.next_update) ? ' ' + _('gatygo tries again in %s.').format(fmtIn(st.next_update)) : '');
 			p.action = retry;
 			break;
 		case 'device_limit':
 			p.title = _('Too many devices on this subscription');
-			p.text = _('Your provider limits the number of devices and the limit is reached. Remove a device in your provider’s account, then try again.') + kept;
+			p.text = _('Your VPN provider limits the number of devices and the limit is reached. Remove a device in your account, then try again.') + kept;
 			p.action = retry;
 			break;
 		case 'not_recognised':
-			p.title = _('Your provider’s server did not recognise this router');
-			p.text = _('It answered, but not with a list of countries. Ask your provider whether routers are supported.') + kept;
+			p.title = _('Your VPN provider’s server did not recognise this router');
+			p.text = _('It answered, but not with a list of countries. Ask your VPN provider whether routers are supported.') + kept;
 			p.action = retry;
 			break;
 		case 'key_unsupported':
 			p.title = _('gatygo cannot use this key');
-			p.text = _('Check that you copied the whole key, or ask your provider for another one.') + kept;
+			p.text = _('Check that you copied the whole key, or ask your VPN provider for another one.') + kept;
 			break;
 		case 'provider_message':
 			// what the provider says in place of the servers, as it wrote it
-			p = { title: _('Your provider sent a message instead of countries'), text: _('It says: “%s”.').format(lu.text) + kept, action: retry };
+			p = { title: _('Your VPN provider sent a message instead of countries'), text: _('It says: “%s”.').format(lu.text) + kept, action: retry };
 			break;
 		case 'test_failed':
 			// with lists of the user's own the fault may be theirs
 			p.title = uci.get('gatygo', 'routing', 'source') ? _('The new settings did not pass the check')
-				: _('The new settings from your provider did not pass the check');
+				: _('The new settings from your VPN provider did not pass the check');
 			p.text = _('gatygo tests every update before using it, and this one failed.') + kept;
 			p.action = retry;
 			break;
@@ -552,16 +552,16 @@ return view.extend({
 			// a country chosen meanwhile is saved; an update could build nothing
 			if (lu === ls) {
 				p.title = _('The country will change a little later');
-				p.text = _('Your choice is saved. It comes into force once the geo files are downloaded.');
+				p.text = _('Your choice is saved and comes into force once the geo files are downloaded.');
 				break;
 			}
-			p.title = _('The geo files are not here yet');
+			p.title = _('The geo files are not downloaded yet');
 			p.text = _('The routing needs them, so the new settings cannot be used yet.') + kept;
 			p.action = retry;
 			break;
 		case 'lists_pending':
 			p.title = _('The new routing is not in force yet');
-			p.text = _('The subscription is updated, but the geo files for the routing could not be downloaded or do not fit. The next update tries again.');
+			p.text = _('The subscription is updated, but the geo files could not be downloaded or do not fit. The next update tries again.');
 			p.action = retry;
 			break;
 		case 'settings_failed':
@@ -658,11 +658,11 @@ return view.extend({
 		if (!error && failed) {
 			// the provider's message is told whole above it
 			detail = (lu.code == 'provider_message') ? null : lu.message;
-			error = (lu.code == 'fetch_failed') ? _('This link did not work. Check that you copied the whole link from your provider.')
-				: (lu.code == 'not_recognised') ? _('The server answered, but not with a list of countries. Ask your provider whether routers are supported.')
-				: (lu.code == 'key_unsupported') ? _('gatygo cannot use this key. Check that you copied the whole key, or ask your provider for another one.')
-				: (lu.code == 'provider_message') ? _('Your provider sent a message instead of countries: “%s”.').format(lu.text)
-				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your provider’s account and try again.')
+			error = (lu.code == 'fetch_failed') ? _('This link did not work. Check that you copied the whole link from your VPN provider.')
+				: (lu.code == 'not_recognised') ? _('The server answered, but not with a list of countries. Ask your VPN provider whether routers are supported.')
+				: (lu.code == 'key_unsupported') ? _('gatygo cannot use this key. Check that you copied the whole key, or ask your VPN provider for another one.')
+				: (lu.code == 'provider_message') ? _('Your VPN provider sent a message instead of countries: “%s”.').format(lu.text)
+				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your VPN provider’s account and try again.')
 				: (lu.code == 'core_failed') ? _('gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again.')
 				: _('gatygo could not set up the connection.');
 		}
@@ -715,15 +715,15 @@ return view.extend({
 						: st.next_update ? _('Next update in %s.').format(fmtIn(st.next_update)) : '' ]));
 		}
 		else if (geoWait) {
-			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot ' + (geoWait.block ? 'bad' : 'warn') }), _('Waiting for the geo files'),
+			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot ' + (geoWait.block ? 'bad' : 'warn') }), (geoWait.state == 'unfit') ? _('The VPN is not running') : _('Starting the VPN'),
 				E('span', { 'class': 'gg-state-sep' }, '·'), country(st.profile_used, true) ]));
-			main.push(E('p', { 'class': 'gg-meta' }, [
+			main.push(E('p', { 'class': 'gg-meta' + ((geoWait.state == 'unfit' || geoWait.state == 'failed') ? '' : ' spinning') }, [
 				(geoWait.state == 'unfit')
-					? _('The new geo files lack what the routing rules need. Update now updates the subscription.')
+					? _('The new geo files do not fit the routing rules. Press Update now to update the subscription.')
 				: (geoWait.state == 'failed')
 					? _('Couldn’t download the geo files. Trying again every minute.')
-					: E('span', { 'class': 'spinning' }, _('Downloading the geo files after a reboot…')),
-				' ', geoWait.block ? _('Until then devices at home have no internet.') : _('Until then devices at home use the regular internet.') ]));
+					: _('The router was rebooted. The geo files are downloading, then the VPN starts by itself.'),
+				' ', geoWait.block ? _('Until it starts there is no internet access.') : _('Until it starts traffic goes directly, without the VPN.') ]));
 		}
 		else {
 			var state = (problem && problem.crashed) ? problem.state : null;
@@ -763,7 +763,7 @@ return view.extend({
 		var others = !measuring && profiles.some(function(p) { return p.remarks != st.profile_used && times[p.remarks] != null; });
 		if (measuring || pg.time != null) {
 			measure = E('p', { 'class': 'gg-measure' + (silent ? ' bad' : '') }, [
-				E('span', {}, measuring ? _('Measuring response time…') : silent ? _('No server answered: your provider has an outage, or the router has no internet.')
+				E('span', {}, measuring ? _('Measuring response time…') : silent ? _('No server answered: your VPN provider has an outage, or the router has no internet.')
 					: _('Response time measured %s').format(fmtAgo(+pg.time))),
 				E('button', { 'class': 'gg-icon-btn', 'type': 'button', 'disabled': measuring ? '' : null, 'title': _('Measure again'), 'aria-label': _('Measure again'),
 					'data-key': 'remeasure', 'click': ui.createHandlerFn(this, 'handlePing') }, icon('refresh')) ]);
@@ -856,10 +856,10 @@ return view.extend({
 			return E('a', { 'class': 'gg-ilink', 'href': url, 'target': '_blank', 'rel': 'noopener noreferrer', 'title': label, 'aria-label': label, 'data-key': key }, icon(ic));
 		};
 		if (st.title) sub.push(E('span', {}, [ st.title ]));
-		if (web(pv.site)) sub.push(ilink(pv.site, 'world', _('Provider’s website'), 'site'));
+		if (web(pv.site)) sub.push(ilink(pv.site, 'world', _('VPN provider’s website'), 'site'));
 		if (web(pv.support)) sub.push(ilink(pv.support, 'message', _('Support'), 'support'));
 		if (st.url_moved)
-			sub.push(E('span', { 'class': 'gg-moved', 'title': _('Your provider moved the subscription to a new address on %s').format(new Date(st.url_moved * 1000).toLocaleDateString()) }, [
+			sub.push(E('span', { 'class': 'gg-moved', 'title': _('Your VPN provider moved the subscription to a new address on %s').format(new Date(st.url_moved * 1000).toLocaleDateString()) }, [
 				_('new address'), E('button', { 'type': 'button', 'title': _('Hide'), 'aria-label': _('Hide'), 'data-key': 'moved-dismiss',
 					'click': ui.createHandlerFn(this, 'handleMovedDismiss') }, icon('x')) ]));
 		if (sub.length) facts.push(E('div', {}, [ E('dt', {}, _('Subscription')), E('dd', { 'class': 'gg-sub' }, sub) ]));
