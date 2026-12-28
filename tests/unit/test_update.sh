@@ -889,7 +889,7 @@ assert_eq "$_g0 $((_n0 + 1))" "$(_geo_requests) $(_skipped)" "Save & Apply with 
 _choose source=roscomvpn rest=direct proxy=geosite:youtube
 uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=mine.example'; uci set 'gatygo.@rule[0].to=direct'
 _save; assert_eq "$_g0 geosite:youtube>proxy direct" "$(_geo_requests) $(_rules) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "other categories: at once, from the files there"
-assert_eq "domain:mine.example geosite:youtube" "$(jq -r '[.routing.rules[].domain[0]? // empty] | join(" ")' "$GATYGO_STATE/xray.json")" "my rules go ahead of the categories"
+assert_eq "geosite:youtube domain:mine.example" "$(_names)" "my rules go after the categories"
 uci delete 'gatygo.@rule[0]'
 sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
 assert_eq "0 geosite:youtube>proxy geosite:youtube" "$? $(_rules) $(jq -r '[.routing.rules[].domain[0]? // empty] | join(" ")' "$GATYGO_STATE/xray.json")" "a switch of the country keeps the user's routing"
@@ -937,7 +937,7 @@ done
 uci set "gatygo.main.sub_url=$KEY"; sh "$CLI" update 2>>"$tmp/stderr.log"
 # the other settings do not wait for his files: they are built with the choice in force
 GATYGO_GITHUB=$M/geo-missing; _mine; sh "$CLI" apply 2>>"$tmp/stderr.log"
-assert_eq "0 domain:mine.example geosite:youtube proxy" "$? $(_names) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "GitHub is down: my rules work, the author in force stays"
+assert_eq "0 geosite:youtube domain:mine.example proxy" "$? $(_names) $(jq -r '.routing.rules[-1].outboundTag' "$GATYGO_STATE/xray.json")" "GitHub is down: my rules work, the author in force stays"
 uci delete 'gatygo.@rule[0]'; sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"
 assert_eq "0 geosite:youtube ok" "$? $(_names) $(_gatygo_env_get "$GATYGO_RUN/last-select.env" RESULT)" "GitHub is down: the country is switched"
 uci set gatygo.main.profile=''
@@ -1009,7 +1009,7 @@ GATYGO_XRAY="$tmp/bind/xray-no" sh "$CLI" update 2>>"$tmp/stderr.log"
 assert_eq "1 test_failed $_b0" "$? $(_last CODE) $(_built)" "they came, and xray does not take the config: that is the result"
 rm "$GATYGO_RUN/stopped"
 assert_exit 0 "the files are back" gatygo_geo_restore
-sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 domain:mine.example geosite:youtube" "$? $(_names)" "what was saved meanwhile is built"
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 geosite:youtube domain:mine.example" "$? $(_names)" "what was saved meanwhile is built"
 uci delete 'gatygo.@rule[0]'; uci set gatygo.main.profile=''
 unset FREE_KB
 
@@ -1240,7 +1240,7 @@ _pend() { gatygo_routing_pending "$GATYGO_STATE/subscription.json" "$GATYGO_STAT
 _fresh source=roscomvpn proxy=geosite:youtube; _panel ''; assert_eq "0 updated own geosite:youtube>proxy" "$(_up) $(_way_of)" "the user's choice"
 LINK="trojan://k3ysecret@192.0.2.21:443?sni=relay.example#Mine"; _panel "routing: $(_b64 "$OTHER")"
 assert_eq "0 lists_pending provider geosite:youtube>proxy roscomvpn kept waits 1" "$(_up) $(_way_of) $(gatygo_geo_mark) $(_kept) $(_pend) $(grep -c 192.0.2.21 "$GATYGO_STATE/xray.json" | sed 's/^[1-9].*/1/')" "the user's choice in force stays until they come"
-_mine; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 domain:mine.example>direct geosite:youtube>proxy" "$? $(_way_of)" "with my rules"; uci delete 'gatygo.@rule[0]'
+_mine; sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 geosite:youtube>proxy domain:mine.example>direct" "$? $(_way_of)" "with my rules"; uci delete 'gatygo.@rule[0]'
 sh "$CLI" select Mine >/dev/null 2>>"$tmp/stderr.log"; assert_eq "0 applied geosite:youtube>proxy" "$? $(_sel) $(_way_of)" "and a switch of the country"; uci set gatygo.main.profile=''
 _dats "$SRC/away" telegram direct; assert_eq "0 updated provider geosite:telegram>proxy record " "$(_up) $(_way_of) $(gatygo_geo_mark) $(_pend)" "they come: the record is in force"
 # another record, its files elsewhere and away: the one of before

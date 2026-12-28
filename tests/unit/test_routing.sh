@@ -105,7 +105,7 @@ jq 'del(.dns, .routing) | .outbounds |= .[:1]' "$tmp/key.json" > "$tmp/bare.json
 
 # _own NAME OUT OWN [RULES] — the profile NAME with the choice OWN and my rules
 _own() { gatygo_routing_own "$tmp/$1.json" "$tmp/$2.json" "$3" "$DNS" ${4:+"$4"}; }
-# _tr NAME OUT RULES — the router's config of it, my rules ahead of the categories
+# _tr NAME OUT RULES — the router's config of it, my rules among them
 _tr() { gatygo_transform "$tmp/$1.json" "$tmp/$2.json" 12345 5353 255 none 10808 s3cret "$3" 1; }
 MY='[{"domain":"mine.example","to":"direct"},{"domain":"tube.example","to":"block"},{"ip":"203.0.113.0/24","to":"proxy"}]'
 for p in key balancer bare; do
@@ -114,6 +114,10 @@ for p in key balancer bare; do
         assert_exit 0 "$p, $s: made" _own "$p" own "$_set" "$MY"
         assert_exit 0 "$p, $s: transformed" _tr own x "$MY"
         assert_exit 0 "$p, $s: xray run -test accepts it" xray run -test -c "$tmp/x.json"
+        assert_exit 0 "$p, $s: my block, the home network, the categories, my other rules, the catch-all" jq -e \
+            '.routing.rules | (.[2].domain == ["domain:tube.example"]) and (.[3].ip | index("192.168.0.0/16")) != null
+                and [.[-3:-1][] | (.domain // .ip)[0]] == ["domain:mine.example", "203.0.113.0/24"]
+                and (.[-1] | del(.outboundTag, .balancerTag)) == {type: "field", network: "tcp,udp"}' "$tmp/x.json"
     done
 done
 
@@ -138,8 +142,11 @@ assert_exit 0 "no direct names and the rest to the tunnel: dns only gains a tag"
 _asks() { jq -r '[.dns.servers[] | if type == "string" then {address: .} else . end | (if .tag == "gatygo-dns-direct" then "direct" else .address end) + ": " + (.domains // ["*"] | join(" "))] | join(", ")' "$1"; }
 jq '.dns.servers = ["9.9.9.9"]' "$tmp/key.json" > "$tmp/one.json"
 _own one m1 "$ALLOW" '[{"domain":"mine.example","to":"proxy"},{"domain":"inside.example","to":"direct"},{"domain":"a.mine.example","to":"direct"},{"domain":"bad.example","to":"block"},{"ip":"203.0.113.0/24","to":"proxy"}]'
-assert_eq "direct: domain:a.mine.example domain:inside.example, 9.9.9.9: domain:mine.example geosite:russia-inside, direct: *, 9.9.9.9: *" \
-    "$(_asks "$tmp/m1.json")" "my sites, the more specific first, then the categories, then the rest"
+assert_eq "9.9.9.9: geosite:russia-inside, direct: domain:a.mine.example domain:inside.example, 9.9.9.9: domain:mine.example, direct: *, 9.9.9.9: *" \
+    "$(_asks "$tmp/m1.json")" "the categories, then my sites, the more specific first, then the rest"
+_own one m4 "$ROSCOM" '[{"domain":"white.example","to":"proxy"},{"domain":"mine.example","to":"direct"}]'
+assert_eq "9.9.9.9: geosite:youtube geosite:telegram, direct: geosite:category-ru geosite:whitelist domain:mine.example, 9.9.9.9: *" \
+    "$(_asks "$tmp/m4.json")" "my direct site joins the direct categories, my tunnel one goes as the rest"
 _own one m2 "$NONE" '[{"domain":"mine.example","to":"proxy"}]'
 assert_eq "9.9.9.9: *" "$(_asks "$tmp/m2.json")" "all names go to the tunnel anyway: no entries"
 _own one m3 "$NONE" '[{"domain":"mine.example","to":"direct"}]'
@@ -279,9 +286,14 @@ assert_eq "direct" "$(_to - 198.51.100.9)" "its address"
 assert_eq "direct" "$(_to - 192.168.1.5)" "the local network"
 assert_eq "proxy" "$(_to other.example)" "a site in no category"
 assert_eq "direct" "$(_to mine.example)" "my rule over the rest"
-assert_eq "direct proxy proxy" "$(_to gram.example) $(_to white.example) $(_to ads.example)" "my rules over a tunnel, a direct and a block category"
+assert_eq "proxy direct block" "$(_to gram.example) $(_to white.example) $(_to ads.example)" "a tunnel, a direct and a block category over my rules"
 assert_eq "own_block" "$(_to home.example)" "my block over a direct category"
 assert_eq "direct" "$(gatygo_route_to "$tmp/live.json" gatygo-probe home.example)" "a direct site"
+_down
+MY='[{"domain":"mine.example","to":"direct"},{"domain":"gram.example","to":"direct"},{"domain":"white.example","to":"proxy"},{"domain":"ads.example","to":"proxy"},{"domain":"home.example","to":"block"},{"domain":"byaddr.example","to":"proxy"},{"domain":"tube.example","to":"proxy"},{"domain":"other.example","to":"proxy"},{"ip":"198.51.100.0/24","to":"proxy"},{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.0/25","to":"proxy"}]'
+assert_exit 0 "xray answers (my rules' statuses)" _up "$ROSCOM" "$MY"
+assert_eq "works provider_proxy provider_direct provider_block works provider_direct nochange nochange provider_direct works nochange" \
+    "$(gatygo_rules_status "$tmp/live.json" "$MY" | jq -r '[.[].status | tostring] | join(" ")')" "the statuses: a rule beaten by a category says so, one that repeats a category or the rest changes nothing"
 _down
 
 assert_exit 0 "xray answers (allow-domains)" _up "$ALLOW" '[{"domain":"mine.example","to":"proxy"}]'
@@ -305,8 +317,8 @@ assert_eq "192.0.2.3" "$(_ask both.example)" "a name of a tunnel and a direct ca
 _down
 _up "$ALLOW" '[{"domain":"mine.example","to":"proxy"},{"domain":"a.mine.example","to":"direct"},{"domain":"my.inside.example","to":"direct"}]' 'del(.dns.hosts)' \
     '.dns.enableParallelQuery = true | .dns.servers += [{address: "127.0.0.3", domains: ["domain:own.example"]}]'
-assert_eq "192.0.2.3 192.0.2.2 192.0.2.2" "$(_ask mine.example) $(_ask a.mine.example) $(_ask my.inside.example)" \
-    "the rest is direct: my tunnel site, my direct one under it, my direct one in a tunnel category"
+assert_eq "192.0.2.3 192.0.2.2 192.0.2.3" "$(_ask mine.example) $(_ask a.mine.example) $(_ask my.inside.example)" \
+    "the rest is direct: my tunnel site, my direct one under it; my direct one in a tunnel category is asked as it goes"
 assert_eq "192.0.2.2 192.0.2.2 192.0.2.2 192.0.2.2" "$(_ask own.example) $(_ask n1.example) $(_ask n2.example) $(_ask n3.example)" \
     "the rest is direct: neither the names of the profile's server nor a parallel query change it"
 assert_eq "192.0.2.3 192.0.2.2" "$(_ask inside.example) $(_ask other.example)" \
@@ -485,7 +497,7 @@ assert_eq "2 " "$(_known '{"rules":[{"to":"block","domain":["geosite:x"]}]}' "$t
 DNS=192.0.2.53
 # _prov NAME OUT RECORD [RULES] — the profile NAME with the record as gatygo_routing_read has it
 _prov() { printf '%s' "$3" > "$tmp/p.rec"; gatygo_routing_provider "$tmp/$1.json" "$tmp/$2.json" "$tmp/p.rec" "$DNS" ${4:+"$4"}; }
-_ptr() { gatygo_transform "$tmp/$1.json" "$tmp/$2.json" 12345 5353 255 none 10808 s3cret "$3" 2; }
+_ptr() { gatygo_transform "$tmp/$1.json" "$tmp/$2.json" 12345 5353 255 none 10808 s3cret "$3" 1; }
 NODNS='"dns":{"remote":null,"domestic":null,"hosts":{}}'
 MY='[{"domain":"mine.example","to":"direct"},{"domain":"tube.example","to":"block"},{"ip":"203.0.113.0/24","to":"proxy"}]'
 _read "$FLAT" >/dev/null; FULL=$(cat "$tmp/out.rec")

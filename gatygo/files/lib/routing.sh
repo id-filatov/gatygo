@@ -339,13 +339,13 @@ gatygo_routing_known() {
 
 # gatygo_routing_own IN OUT OWN_JSON DIRECT_DNS [USER_RULES] — the selected profile IN with its
 # routing replaced by the user's choice (OWN_JSON, as gatygo_routing_own_json prints it), to OUT, for
-# gatygo_transform with USER_FIRST; DIRECT_DNS as gatygo_direct_dns prints it. USER_RULES, as
+# gatygo_transform with MADE 1; DIRECT_DNS as gatygo_direct_dns prints it. USER_RULES, as
 # gatygo_rules_json prints them, none by default: the names of the user's sites are asked where these
 # go. On any failure (a profile without a tunnel too) exit 1 and leave OUT untouched.
 gatygo_routing_own() { _gatygo_routing_build "$1" "$2" --argjson "$3" "$4" "${5:-[]}"; }
 
 # gatygo_routing_provider IN OUT RECORD DIRECT_DNS [USER_RULES] — the same with the provider's record in the
-# file RECORD, for gatygo_transform with USER_FIRST 2; DIRECT_DNS: when it gives none of its own
+# file RECORD, for gatygo_transform with MADE 1; DIRECT_DNS: when it gives none of its own
 gatygo_routing_provider() { _gatygo_routing_build "$1" "$2" --slurpfile "$3" "$4" "${5:-[]}"; }
 
 # _gatygo_routing_build IN OUT OPTION OWN DIRECT_DNS USER_RULES — OPTION: how jq is given OWN

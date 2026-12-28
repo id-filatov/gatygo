@@ -34,15 +34,15 @@ def sent($targets): own.rules[] | {type: "field"} + del(.to) + $targets[.to];
 # where the profile's traffic goes: tunnel_target as it came
 def tunnel: (.routing.rules // []) as $rules | tunnel_target(.; if has_catch_all($rules) then $rules[-1] else null end);
 
-# The names whose way is not that of the rest, [{to, domains}] in the order of the rules: the user's
-# sites, the more specific first (transform.jq; two different ones of as many labels never match the
-# same name, so these go by direction), the tunnel categories, the direct ones. The provider's rules
-# go before the user's sites; one with a port or a protocol is not for the name alone.
+# The names whose way is not that of the rest, [{to, domains}] in the order of the rules: the
+# provider's (one with a port or a protocol is not for the name alone), or the tunnel categories and
+# the direct ones; then the user's sites, the more specific first (transform.jq; two different ones of
+# as many labels never match the same name, so these go by direction).
 def names:
   [$user_rules | map(select(has("domain") and .to != "block")) | sort_by([-(.domain | split(".") | length), .to])[]
       | {to, domains: ["domain:" + .domain]}] as $mine
-  | (if by_provider then [own.rules[] | select(.to != "block" and keys == ["domain", "to"]) | {to, domains: .domain}] + $mine
-     else $mine + [("proxy", "direct") as $to | {$to, domains: cats($to; "geosite:")} | select(.domains != [])] end)
+  | (if by_provider then [own.rules[] | select(.to != "block" and keys == ["domain", "to"]) | {to, domains: .domain}]
+     else [("proxy", "direct") as $to | {$to, domains: cats($to; "geosite:")} | select(.domains != [])] end) + $mine
   | reduce .[] as $n ([]; if length > 0 and .[-1].to == $n.to then .[-1].domains += $n.domains else . + [$n] end)
   | if length > 0 and .[-1].to == own.rest then .[:-1] else . end;
 

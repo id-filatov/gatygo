@@ -10,8 +10,8 @@
 #   --argjson tproxy_port N   --argjson dns_port N   --argjson mark N
 #   --arg loglevel S          --argjson check_port N   --arg check_pass S
 #   --argjson user_rules [{domain or ip, to: "proxy"|"direct"|"block"}]   (lib/rules.sh)
-#   --argjson user_first 0|1|2   1: the profile's routing is the user's own (routing.jq), 2: the record its
-#                                provider sends beside the servers (routing.jq too)
+#   --argjson made 0|1   1: the profile's routing is of gatygo's making (routing.jq): the user's categories or
+#                        the record its provider sends beside the servers
 
 # in_rule_order: the order of the user's rules, shared with the gatygo app's (apps.sh)
 include "order";
@@ -41,19 +41,18 @@ def block_rules($tag):
         end
         + { outboundTag: $tag });
 
-# The user's tunnel and direct rules as xray rules, in_rule_order. The provider's rules take
-# priority: these go after its explicit ones and before its catch-all, and only take traffic
-# from the LAN and the services check (a TestRoute from another inbound tag sees the provider's
-# rules alone: lib/route.sh). "direct" goes to the first freedom outbound with a tag; a rule with
-# nowhere to go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would
+# The user's tunnel and direct rules as xray rules, in_rule_order. The routing, the provider's or
+# the user's categories, takes priority: these go after its explicit rules and before its
+# catch-all, and only take traffic from the LAN and the services check (a TestRoute from another
+# inbound tag sees the routing alone: lib/route.sh). "direct" goes to the first freedom outbound
+# with a tag; a rule with nowhere to go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would
 # match on xray's first, domain-only pass, ahead of the provider's address rules that only match on
 # the second one: an address condition that takes any address keeps it out of the first pass.
-# With user_first 1 they go ahead of the categories (at the end of this file). With 1 and 2 "proxy" is
-# where the first tunnel rule of the profile goes: its catch-all may be direct.
+# With made 1 "proxy" is where the first tunnel rule of the profile goes: its catch-all may be direct.
 def user_rules($cfg):
   ($cfg.routing.rules // []) as $rules
   | has_catch_all($rules) as $catch
-  | tunnel_target($cfg; if $user_first > 0 then first($rules[] | select(leads_to_tunnel($cfg))) // null
+  | tunnel_target($cfg; if $made == 1 then first($rules[] | select(leads_to_tunnel($cfg))) // null
       elif $catch then $rules[-1] else null end) as $proxy
   | ([($cfg.outbounds // [])[] | select(.protocol == "freedom" and has_tag) | {outboundTag: .tag}] | first) as $direct
   | (($catch | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch") as $second
@@ -101,7 +100,6 @@ def user_rules($cfg):
     { type: "field", inboundTag: ["api"], outboundTag: $api }
   ] + $tagged[:$nb] + ((.routing.rules // []) as $rules | $tagged[$nb:] as $mine
       | if ($mine | length) == 0 then $rules
-        elif $user_first == 1 then $rules[:1] + $mine + $rules[1:]
         elif has_catch_all($rules) then $rules[:-1] + $mine + [$rules[-1]]
         else $rules + $mine
         end)

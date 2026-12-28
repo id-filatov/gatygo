@@ -196,7 +196,7 @@ gatygo_apply_profile() {
     _gatygo_ur=$(gatygo_rules_json)
     mkdir -p "$_gatygo_t/assets"
     gatygo_stage_assets "$2" "$_gatygo_t/assets"
-    _gatygo_uf=0 _gatygo_ar=$(gatygo_routing_record "$1" "${3:-$GATYGO_STATE/headers.env}")
+    _gatygo_made=0 _gatygo_ar=$(gatygo_routing_record "$1" "${3:-$GATYGO_STATE/headers.env}")
     if [ -n "${3:-}" ] && [ -z "${4:-}" ] && [ -z "$_gatygo_ar" ]; then
         _gatygo_ch=$(gatygo_routing_choice "$1" "$3")
     else
@@ -206,7 +206,7 @@ gatygo_apply_profile() {
     # only the record that came last can be turned down
     [ -z "$_gatygo_ar" ] || [ "$_gatygo_ch" = "$(cat "$_gatygo_ar")" ] || _gatygo_ar=''
     if [ -n "$_gatygo_ch" ] && _gatygo_routing_is_record "$_gatygo_ch"; then
-        _gatygo_uf=2
+        _gatygo_made=1
         printf '%s\n' "$_gatygo_ch" > "$_gatygo_t/record"
         gatygo_routing_record_known "$_gatygo_t/record" "$_gatygo_t/assets" "$_gatygo_t/known"
         _gatygo_ak=$?
@@ -215,14 +215,14 @@ gatygo_apply_profile() {
             rm -rf "$_gatygo_t"; _gatygo_apply_without "$@"; return
         fi
     elif [ -n "$_gatygo_ch" ]; then
-        _gatygo_uf=1
+        _gatygo_made=1
         if ! _gatygo_ok=$(gatygo_routing_known "$_gatygo_ch" "$2" "$_gatygo_t/assets") \
             || ! gatygo_routing_own "$_gatygo_t/selected.json" "$_gatygo_t/selected.json" "$_gatygo_ok" "$(gatygo_direct_dns)" "$_gatygo_ur"; then
             rm -rf "$_gatygo_t"; return 1
         fi
     fi
     if ! gatygo_transform "$_gatygo_t/selected.json" "$_gatygo_t/xray.json" "$GATYGO_TPROXY_PORT" "$GATYGO_DNS_PORT" \
-            "$GATYGO_MARK_DEC" "$GATYGO_LOGLEVEL" "$GATYGO_CHECK_PORT" "$(gatygo_check_secret)" "$_gatygo_ur" "$_gatygo_uf"; then
+            "$GATYGO_MARK_DEC" "$GATYGO_LOGLEVEL" "$GATYGO_CHECK_PORT" "$(gatygo_check_secret)" "$_gatygo_ur" "$_gatygo_made"; then
         rm -rf "$_gatygo_t"; return 1
     fi
     if ! gatygo_xray_test "$_gatygo_t/xray.json" "$_gatygo_t/assets"; then rm -rf "$_gatygo_t"; _gatygo_apply_without "$@"; return; fi

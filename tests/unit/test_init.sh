@@ -220,7 +220,7 @@ _names() { jq -r '[.routing.rules[].domain[]?] | join(" ")' "$GATYGO_STATE/xray.
 assert_eq "domain:mine.example" "$(_names)" "my site works at once"
 cp "$tmp/geo-away/"*.dat "$tmp/geo-src/"; _gone "$(_worker)"
 assert_eq "apply wait" "$(cat "$tmp/cli.log")" "the files are back: the config is built again with the settings of now"
-sh "$CLI" apply; assert_eq "domain:mine.example geosite:streaming" "$(_names)" "with the category"
+sh "$CLI" apply; assert_eq "geosite:streaming domain:mine.example" "$(_names)" "with the category"
 # the choice in force names only a category its files lack: the VPN runs without them, but nothing can be
 # built until they are here. What was saved meanwhile follows with them, the choice itself did not change
 uci delete 'gatygo.@rule[0]'; uci set gatygo.routing.direct=geosite:nowhere; sh "$CLI" apply; _c0=$(cat "$GATYGO_STATE/routing.json")
@@ -256,7 +256,7 @@ _waits; assert_eq "1 A 192.0.2.7 geosite:streaming" "$? $(_now)" "the VPN waits 
 sh "$CLI" select B >/dev/null; _stopped_start
 assert_eq "0 B 192.0.2.8 geosite:streaming" "$? $(_now)" "a country chosen while it waited, Stop, the files come, Start: the VPN runs it"
 _waits; _mine; sh "$CLI" apply; _stopped_start
-assert_eq "0 A 192.0.2.7 domain:mine.example geosite:streaming" "$? $(_now)" "and a site of mine saved while it waited"
+assert_eq "0 A 192.0.2.7 geosite:streaming domain:mine.example" "$? $(_now)" "and a site of mine saved while it waited"
 : > "$tmp/cli.log"; start_service; assert_eq "" "$(cat "$tmp/cli.log")" "once is enough: the next start builds nothing"
 uci delete 'gatygo.@rule[0]'; uci delete gatygo.main.profile; mv "$tmp/cli.before" "$tmp/cli"; mv "$tmp/sub.before" "$GATYGO_STATE/subscription.json"
 # back to the router of before

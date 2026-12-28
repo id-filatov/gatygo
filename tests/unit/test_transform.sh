@@ -253,12 +253,9 @@ _t "$tmp/ntg-in.json" "$tmp/ntg.json"
 assert_eq "direct" "$(jq -r '.routing.rules[] | select(.domain == ["domain:rare.example"]) | .outboundTag' "$tmp/ntg.json")" "a direct rule goes to the first freedom outbound with a tag"
 assert_exit 0 "xray run -test accepts it (a freedom outbound without a tag)" xray run -test -c "$tmp/ntg.json"
 
-# --- the user's own routing (lib/routing.sh): the tunnel and direct rules right after the first rule
+# --- the routing is one of gatygo's making (lib/routing.sh): the same order
 gatygo_transform "$tmp/in-0.json" "$tmp/uf.json" 12345 5353 255 warning 10808 s3cret "$UB" 1
-assert_exit 0 "user first: blocks, the first rule, the other user rule, the rest of the rules" jq -e --slurpfile o "$tmp/in-0.json" \
-    '.routing.rules[2:5] == [.routing.rules[] | select(.outboundTag == "gatygo-block")]
-        and .routing.rules[5:] == $o[0].routing.rules[:1] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")] + $o[0].routing.rules[1:]' "$tmp/uf.json"
-assert_exit 0 "xray run -test accepts it (user first)" xray run -test -c "$tmp/uf.json"
+assert_eq "$(jq -c .routing.rules "$tmp/ub.json")" "$(jq -c .routing.rules "$tmp/uf.json")" "made by gatygo: blocks, the routing, the other user rule, the catch-all"
 gatygo_transform "$tmp/in-0.json" "$tmp/uf0.json" 12345 5353 255 warning 10808 s3cret "$UB" 0
 assert_eq "$(sha256sum < "$tmp/ub.json")" "$(sha256sum < "$tmp/uf0.json")" "0 is the default"
 
