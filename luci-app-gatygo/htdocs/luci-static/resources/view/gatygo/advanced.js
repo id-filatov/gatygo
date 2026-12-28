@@ -218,7 +218,7 @@ var CSS = [
 	'.gg-adv .gg-pick-o input[type="checkbox"] { width:15px; height:15px; margin:0; } .gg-pick-o.is-off { color:var(--gg-ink-3); } .gg-pick-f { display:flex; justify-content:flex-end; gap:8px; padding:10px 12px; border-top:1px solid var(--gg-line); }',
 	'.gg-rt-note { margin:0 0 14px; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--gg-line-2); font-size:13.5px; line-height:1.5; color:var(--gg-ink); } .gg-rt-note.is-warn { border-color:var(--gg-warn-line); background:var(--gg-warn-tint); color:var(--gg-warn-ink); }',
 	'.gg-adv .gg-rt-note a { color:var(--gg-accent-ink); } .gg-rt-rest { line-height:28px; font-size:13.5px; color:var(--gg-ink); }',
-	'@media (max-width:640px) { .gg-rt-f, .gg-rt-g { grid-template-columns:minmax(0,1fr); } .gg-rt-f > label, .gg-rt-l { font-weight:600; padding:0; } .gg-adv .gg-rt-line select { width:100%; } .gg-rt-h { flex-direction:column; align-items:stretch; } .gg-src-c { grid-template-columns:20px minmax(0,1fr); } .gg-src-s { grid-column:2; } }',
+	'@media (max-width:640px) { .gg-rt-f, .gg-rt-g { grid-template-columns:minmax(0,1fr); } .gg-rt-f > label, .gg-rt-l { font-weight:600; padding:0; } .gg-rt-small .cbi-button { display:block; margin:8px 0 0; } .gg-adv .gg-rt-line select { width:100%; } .gg-rt-h { flex-direction:column; align-items:stretch; } .gg-src-c { grid-template-columns:20px minmax(0,1fr); } .gg-src-s { grid-column:2; } }',
 	// a phone: one column as the main page; the way back on top, the list folded to the section shown
 	// (a tap unfolds it on the side's band), the versions at the bottom of the card
 	'@media (max-width:860px) {',

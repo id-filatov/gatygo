@@ -789,7 +789,7 @@ msgstr "Устройство целиком ходит мимо VPN, как бе
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "These devices go around the VPN, as without gatygo. My rules do not apply to them."
-msgstr "Эти устройства ходят мимо VPN, как без gatygo. Мои правила на них не действуют."
+msgstr "Эти устройства ходят мимо VPN, как без gatygo. «Мои правила» на них не действуют."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Subscription"

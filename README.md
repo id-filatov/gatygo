@@ -36,10 +36,10 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 - Shows what the VPN provider sends with the subscription: tile descriptions, announcements,
   links to its site and support, the expiry notice. Follows a moved subscription (`new-url`,
   `new-domain`); tries `fallback-url` when the link does not answer.
-- Your own rules (tunnel, direct or block) in Advanced → My rules: a domain, or an IPv4 or IPv6
-  address or subnet. Tunnel and direct apply after the VPN provider's rules or the lists you
-  chose, block before any rule; the page shows what each one does in the current country.
-  Block works while the VPN is on.
+- Your own rules (through the VPN, direct or block) in Advanced → My rules: a domain, or an IPv4
+  or IPv6 address or subnet. Through the VPN and direct apply after the VPN provider's rules or
+  the lists you chose, block before any rule; the page shows what each one does in the current
+  country. Block works while the VPN is on.
 - An address rule works where no site name is seen (Telegram, calls, games); for sites, use the
   domain. gatygo does not take IPv6 or the local network; a rule's status says so.
 - Devices that go direct (Advanced → Devices): chosen from the devices the router knows, or by
