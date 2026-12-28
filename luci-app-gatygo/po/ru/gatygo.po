@@ -313,12 +313,24 @@ msgid "already direct"
 msgstr "уже напрямую"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Add: %d"
+msgstr "Добавить: %d"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Searching…"
+msgstr "Поиск…"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The search failed. Press Enter to try again."
+msgstr "Поиск не удался. Нажмите Enter, чтобы повторить."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Nothing found."
 msgstr "Ничего не найдено."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Add: %d"
-msgstr "Добавить: %d"
+msgid "Category, site or IP address"
+msgstr "Категория, сайт или IP-адрес"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Find a category"

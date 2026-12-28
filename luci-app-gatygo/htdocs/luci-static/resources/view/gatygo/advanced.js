@@ -26,6 +26,7 @@ var callAppsForget = rpc.declare({ object: 'gatygo', method: 'apps_forget', para
 // whose routing is in force, and an author's lists to choose from (lib/routing.sh)
 var callRouting = rpc.declare({ object: 'gatygo', method: 'routing', expect: { } });
 var callRoutingLists = rpc.declare({ object: 'gatygo', method: 'routing_lists', params: [ 'source' ], expect: { } });
+var callRoutingFind = rpc.declare({ object: 'gatygo', method: 'routing_find', params: [ 'source', 'text' ], expect: { } });
 // pending gatygo changes of this session (Save without Apply) would put the old link back
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
@@ -212,7 +213,7 @@ var CSS = [
 	'.gg-adv .gg-chips button:disabled { opacity:.5; cursor:default; } .gg-adv .gg-chips button:focus-visible { outline:2px solid var(--gg-accent); outline-offset:1px; }',
 	'.gg-chip-list { flex-basis:100%; margin-top:4px; padding-top:8px; border-top:1px solid var(--gg-line); font-size:13px; line-height:1.7; color:var(--gg-ink-2); overflow-wrap:anywhere; }',
 	'.gg-pick { grid-column:1/-1; min-width:0; border:1px solid var(--gg-line); border-radius:8px; overflow:hidden; } .gg-adv .gg-pick input[type="text"] { width:calc(100% - 20px); max-width:none; height:34px; margin:10px; border-radius:6px; }',
-	'.gg-pick-l { max-height:330px; overflow:auto; } .gg-pick-l > .gg-empty { margin:0; padding:0 12px 10px; font-size:13px; }',
+	'.gg-pick-l { max-height:330px; overflow:auto; } .gg-pick-l > p { margin:0; padding:0 12px 10px; font-size:13px; }',
 	'.gg-pick-o { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:0 10px; align-items:center; margin:0; padding:8px 12px; border-top:1px solid var(--gg-line-2); font-size:13px; color:var(--gg-ink); } .gg-pick-o b { font-weight:500; } .gg-pick-o em { font-style:normal; font-size:12px; color:var(--gg-ink-3); }',
 	'.gg-adv .gg-pick-o input[type="checkbox"] { width:15px; height:15px; margin:0; } .gg-pick-o.is-off { color:var(--gg-ink-3); } .gg-pick-f { display:flex; justify-content:flex-end; gap:8px; padding:10px 12px; border-top:1px solid var(--gg-line); }',
 	'.gg-rt-note { margin:0 0 14px; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--gg-line-2); font-size:13.5px; line-height:1.5; color:var(--gg-ink); } .gg-rt-note.is-warn { border-color:var(--gg-warn-line); background:var(--gg-warn-tint); color:var(--gg-warn-ink); }',
@@ -1126,7 +1127,9 @@ return view.extend({
 		return n == null ? '' : words ? N_(n, '%d site', '%d sites').format(n) : fmtNum(n);
 	},
 
-	// the list to choose categories for group TO from; one that has its place already says where
+	// the list to choose categories for group TO from; one that has its place already says where. The field
+	// finds by name here; which categories hold a site or an address the router is asked, when the
+	// typing pauses or at Enter, one question at a time.
 	renderPicker: function(to) {
 		var self = this, c = this.choice, place = {};
 		this.picked = [];
@@ -1136,7 +1139,7 @@ return view.extend({
 		var rows = cats.filter(function(x) { return !place[x.name]; }).concat(cats.filter(function(x) { return place[x.name]; })).map(function(x) {
 			var at = place[x.name], name = x.name.replace(/^[^:]*:/, '');
 			// as text, never as HTML: the names come from the author's files
-			return { name: name, node: E('label', { 'class': 'gg-pick-o' + (at ? ' is-off' : '') }, [
+			return { name: name, cat: x.name, node: E('label', { 'class': 'gg-pick-o' + (at ? ' is-off' : '') }, [
 				E('input', { 'type': 'checkbox', 'checked': at ? '' : null, 'disabled': at ? '' : null, 'change': function(ev) {
 					self.picked = self.picked.filter(function(n) { return n != x.name; }).concat(ev.currentTarget.checked ? x.name : []);
 					paint();
@@ -1144,7 +1147,7 @@ return view.extend({
 				E('b', {}, [ name ]), E('em', {}, [ at ? word[at] : self.countText(x.name, true) ])
 			]) };
 		});
-		var none = E('p', { 'class': 'gg-empty' }, _('Nothing found.'));
+		var said = E('p', { 'role': 'status' });
 		var go = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action important', 'click': function() {
 			self.addPicked();
 			close();
@@ -1153,16 +1156,58 @@ return view.extend({
 			go.disabled = !self.picked.length;
 			go.textContent = self.picked.length ? _('Add: %d').format(self.picked.length) : _('Add');
 		};
-		var find = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'data-key': 'find', 'placeholder': _('Find a category'), 'aria-label': _('Find a category'), 'input': function(ev) {
-			var q = ev.currentTarget.value.trim().toLowerCase(), n = 0;
-			rows.forEach(function(r) { var on = r.name.indexOf(q) >= 0; r.node.style.display = on ? '' : 'none'; n += on; });
-			none.style.display = n ? 'none' : '';
-		} });
-		none.style.display = rows.length ? 'none' : '';
+		// what the router is asked now: {text, state: wait, done or error, cats: its answer}; null: nothing
+		var look = null, asking = false, timer;
+		var show = function() {
+			var q = find.value.trim().toLowerCase(), n = 0;
+			rows.forEach(function(r) {
+				var on = r.name.indexOf(q) >= 0 || !!look && look.cats.indexOf(r.cat) >= 0;
+				r.node.style.display = on ? '' : 'none';
+				n += on;
+			});
+			var state = look ? look.state : 'done';
+			said.className = state == 'error' ? 'gg-err' : 'gg-empty';
+			said.style.display = state == 'done' && n ? 'none' : '';
+			dom.content(said, state == 'wait' ? E('span', { 'class': 'spinning' }, _('Searching…'))
+				: state == 'error' ? _('The search failed. Press Enter to try again.') : n ? '' : _('Nothing found.'));
+		};
+		var ask = function() {
+			timer = window.clearTimeout(timer);
+			if (asking || !look || look.state != 'wait' || !document.body.contains(find)) return;
+			var mine = look;
+			asking = true;
+			L.resolveDefault(callRoutingFind(c.source, mine.text), {}).then(function(r) {
+				asking = false;
+				// something else was typed meanwhile
+				if (look !== mine) return timer ? null : ask();
+				mine.state = (r.state == 'ready' && Array.isArray(r.categories)) ? 'done' : 'error';
+				if (mine.state == 'done') mine.cats = r.categories;
+				show();
+			});
+		};
+		var find = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'data-key': 'find', 'placeholder': _('Category, site or IP address'), 'aria-label': _('Category, site or IP address'),
+			'input': function() {
+				// (a subnet is no address)
+				var addr = normAddr(find.value), text = addr ? (addr.indexOf('/') < 0 ? addr : null) : normDomain(find.value);
+				if (text != (look && look.text)) {
+					timer = window.clearTimeout(timer);
+					look = text ? { text: text, state: 'wait', cats: [] } : null;
+					if (look) timer = window.setTimeout(ask, 600);
+				}
+				show();
+			},
+			'keydown': function(ev) {
+				if (ev.key != 'Enter') return;
+				ev.preventDefault();
+				if (look && look.state == 'error') look.state = 'wait';
+				show();
+				ask();
+			} });
+		show();
 		paint();
 		return E('div', { 'class': 'gg-pick', 'role': 'group', 'aria-label': _('Find a category'),
 			'keydown': function(ev) { if (ev.key == 'Escape') close(); } }, [
-			find, E('div', { 'class': 'gg-pick-l' }, rows.map(function(r) { return r.node; }).concat(none)),
+			find, E('div', { 'class': 'gg-pick-l' }, [ said ].concat(rows.map(function(r) { return r.node; }))),
 			E('div', { 'class': 'gg-pick-f' }, [ E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': close }, _('Cancel')), go ])
 		]);
 	},
