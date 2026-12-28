@@ -103,6 +103,8 @@ gatygo route <domain|address>    JSON: where the domain or address goes now
 gatygo routing                   JSON: the routing, the provider's or yours
 gatygo routing lists <source>    JSON: categories of roscomvpn, allow-domains or loyalsoldier;
                                  state "downloading": ask again later
+gatygo routing find <source> <domain|address>
+                                 JSON: which of them hold the domain or address
 gatygo devices                   JSON: the devices the router knows
 gatygo log [N]                   last N lines of the xray and gatygo log
 ```

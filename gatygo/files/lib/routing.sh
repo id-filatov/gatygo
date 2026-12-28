@@ -516,6 +516,13 @@ _gatygo_lists_take() {
 
 _gatygo_lists_say() { jq -nc --arg state "$1" --arg code "${2:-}" '{$state} + (if $code == "" then {} else {$code} end) + {categories: []}'; }
 
+# _gatygo_lists_in_use MARK — exit 0 when the installed files are those marked so, whoever wanted them;
+# sets _gatygo_lu, the URLs of the author's
+_gatygo_lists_in_use() {
+    _gatygo_lu=$(gatygo_geo_author_urls "$1")
+    { [ "$(gatygo_geo_mark)" = "$1" ] || gatygo_geo_source_matches "${_gatygo_lu% *}" "${_gatygo_lu#* }"; } && gatygo_geo_in_place "$1"
+}
+
 # gatygo_routing_lists SOURCE — print {state, categories: [{name, count}]} at once: ready (the author's files
 # are in use, or wait), downloading (it was started, now or before), or error with a code:
 # unknown_source, download_failed, no_room, damaged. An error is told once, the next call tries again.
@@ -526,14 +533,12 @@ gatygo_routing_lists() {
 _gatygo_lists_answer() {
     _gatygo_ld=$GATYGO_RUN/geo-lists _gatygo_lq=$1
     [ "$1" != loyalsoldier ] || _gatygo_lq=default
-    _gatygo_lu=$(gatygo_geo_author_urls "$_gatygo_lq")
     if [ -d "$_gatygo_ld" ]; then
         _gatygo_lists_expire
         [ "$(cat "$_gatygo_ld/.mark" 2>/dev/null)" = "$_gatygo_lq" ] || _gatygo_lists_drop
     fi
     # those in use, whoever wanted them
-    if { [ "$(gatygo_geo_mark)" = "$_gatygo_lq" ] || gatygo_geo_source_matches "${_gatygo_lu% *}" "${_gatygo_lu#* }"; } \
-        && gatygo_geo_in_place "$_gatygo_lq" && _gatygo_lc=$(_gatygo_routing_installed "$_gatygo_lq"); then
+    if _gatygo_lists_in_use "$_gatygo_lq" && _gatygo_lc=$(_gatygo_routing_installed "$_gatygo_lq"); then
         _gatygo_lists_drop
         printf '%s' "$_gatygo_lc" | jq -c '{state: "ready", categories: .}'
         return 0
@@ -593,4 +598,32 @@ _gatygo_lists_download() {
         else _gatygo_lists_alone _gatygo_lists_leave
         fi
     done
+}
+
+# gatygo_routing_find SOURCE TEXT — print {state: ready, categories: [NAME]}: those of the author's that hold
+# the site TEXT (as gatygo_rule_domain_ok takes it, lib/rules.sh) or the address TEXT; or {state: error} with a code:
+# unknown_source, bad_text (exit 1), no_lists (gatygo_routing_lists downloads them, this does not),
+# damaged. The files may go while they are read: the search holds them open, not the lock.
+gatygo_routing_find() {
+    case $1 in roscomvpn | allow-domains) _gatygo_lq=$1 ;; loyalsoldier) _gatygo_lq=default ;; *) _gatygo_lists_say error unknown_source; return 1 ;; esac
+    _gatygo_lx=$2 _gatygo_ln=geosite
+    if ! gatygo_rule_domain_ok "$2"; then
+        _gatygo_ln=geoip
+        _gatygo_lx=$(gatygo_addr_norm "$2") && [ "$_gatygo_lx" = "${_gatygo_lx%/*}" ] || { _gatygo_lists_say error bad_text; return 1; }
+    fi
+    mkdir -p "$GATYGO_RUN"
+    (
+        flock 9
+        _gatygo_ld=$GATYGO_RUN/geo-lists
+        if ! { [ -s "$_gatygo_ld/names.json" ] && [ "$(cat "$_gatygo_ld/.mark")" = "$_gatygo_lq" ]; }; then
+            _gatygo_ld=$GATYGO_ASSETS
+            _gatygo_lists_in_use "$_gatygo_lq" || { _gatygo_lists_say error no_lists; exit; }
+        fi
+        # allow-domains has no addresses
+        case " $(_gatygo_geo_files "$_gatygo_lq") " in *" $_gatygo_ln.dat "*) ;; *) echo '{"state":"ready","categories":[]}'; exit ;; esac
+        if _gatygo_lc=$({ flock -u 9; ucode "${GATYGO_LIB:-/usr/lib/gatygo}/geocat.uc" /proc/self/fd/8 find "$_gatygo_lx"; } 8< "$_gatygo_ld/$_gatygo_ln.dat" 2>/dev/null); then
+            printf '%s' "$_gatygo_lc" | jq -Rnc --arg kind "$_gatygo_ln" '{state: "ready", categories: [inputs | "\($kind):\(.)"]}'
+        else _gatygo_lists_say error damaged
+        fi
+    ) 9< "$GATYGO_RUN"
 }

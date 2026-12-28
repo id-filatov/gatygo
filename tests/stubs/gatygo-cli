@@ -31,6 +31,9 @@ case $1 in
         case ${2:-}:${3:-} in
             :) echo '{"mode":"own"}' ;;
             lists:) echo '{"state":"error","code":"unknown_source","categories":[]}'; exit 1 ;;
+            find:*)
+                if [ -n "${4:-}" ]; then echo '{"state":"ready","categories":["geosite:youtube"]}'
+                else echo '{"state":"error","code":"bad_text","categories":[]}'; exit 1; fi ;;
             *) echo '{"state":"downloading","categories":[]}' ;;
         esac
         ;;

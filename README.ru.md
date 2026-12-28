@@ -106,6 +106,8 @@ gatygo route <domain|address>    JSON: куда пойдёт домен или �
 gatygo routing                   JSON: маршрутизация, провайдера или ваша
 gatygo routing lists <source>    JSON: категории roscomvpn, allow-domains или loyalsoldier;
                                  state "downloading": повторить позже
+gatygo routing find <source> <domain|address>
+                                 JSON: в каких из них есть домен или адрес
 gatygo devices                   JSON: устройства, которые знает роутер
 gatygo log [N]                   последние N строк лога xray и gatygo
 ```

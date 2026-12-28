@@ -881,6 +881,8 @@ expect "routing lists: asked for, they are downloaded" "downloading" 'ubus -S ca
 check "routing lists: ready, every category with its count" 'i=0
     while ubus -S call gatygo routing_lists "{\"source\":\"roscomvpn\"}" > /tmp/rt/lists.json; [ "$(jq -r .state /tmp/rt/lists.json)" = downloading ]; do i=$((i + 1)); [ $i -lt 120 ] || exit 1; sleep 1; done
     jq -e ".state == \"ready\" and (.categories | all(.count > 0)) and ([\"geosite:win-spy\", \"geosite:youtube\", \"geosite:whitelist\", \"geoip:direct\"] - [.categories[].name]) == []" /tmp/rt/lists.json'
+expect "routing find: a site, in the lists that wait" true 'ubus -S call gatygo routing_find "{\"source\":\"roscomvpn\",\"text\":\"www.youtube.com\"}" | jq ".categories | index(\"geosite:youtube\") != null"'
+expect "routing find: an address" true 'ubus -S call gatygo routing_find "{\"source\":\"roscomvpn\",\"text\":\"77.88.8.8\"}" | jq ".categories | index(\"geoip:direct\") != null"'
 # the recommended set
 check "routing: RoscomVPN's set comes into force" "$(choice roscomvpn proxy block=geosite:win-spy block=geosite:category-ads proxy=geosite:youtube proxy=geosite:telegram direct=geosite:category-ru direct=geosite:whitelist direct=geoip:direct); $SAVE; $(settled 120)"
 expect "routing: its small files are on the flash" "own roscomvpn proxy flash false false" "$STATE"

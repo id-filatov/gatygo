@@ -788,6 +788,42 @@ export GATYGO_INIT=/src/tests/stubs/gatygo-init GATYGO_INIT_LOG="$tmp/init.log";
 sh "$CLI" forget 2>/dev/null; assert_eq "0  0 0" "$? $(ls -A "$GATYGO_RUN") $(ps -o args | grep -c "[b]ind/curl") $(_keepers)" "forget: nothing runs, nothing is left"
 rm "$tmp/hold"; sleep 0.5; assert_eq " 0" "$(ls -A "$GATYGO_RUN") $(grep -c 'geo:' "$SYSLOG_STUB_FILE")" "and nothing comes back"
 _link; _done allow-domains >/dev/null; sh "$CLI" forget 2>/dev/null; sleep 0.3; assert_eq " 0 0" "$(ls -A "$GATYGO_RUN") $(_keepers) $(ps -o args | grep -c '[s]leep 3600')" "files that wait and their process, too"
+
+# --- gatygo routing find: the categories of an author that hold a site or an address
+cp "$FIXTURES/geo/geosite.dat" "$R1/"; cp "$FIXTURES/geo/geoip.dat" "$R2/"; cp "$tmp/allow/geosite.dat" "$A1/"
+_find() { sh "$CLI" routing find "$1" "$2" 2>/dev/null | jq -c 'if .state == "ready" then .categories else [.state, .code, .categories] end'; }
+_clean; _a0=$(_asked)
+for _v in '' someone default '../x' 'roscomvpn; reboot'; do assert_eq '["error","unknown_source",[]]' "$(_find "$_v" example.org)" "refused: '$_v'"; done
+for _v in '' example 'a b.example' 'EXAMPLE.org' 'example.org.' '.example.org' 'http://example.org' '$(id).example' 'a;b.example' 'пример.рф' '-x.example' "a.example
+b.example" '192.0.2.0/24' 192.0.2 192.0.2.256 '2001:db8::/32' '2001:db8::g' '1::2::3'; do
+    assert_eq '["error","bad_text",[]]' "$(_find roscomvpn "$_v")" "no site and no address: '$_v'"
+done
+assert_exit 1 "an error of the caller's is a failure" sh "$CLI" routing find roscomvpn example
+assert_eq '["error","no_lists",[]]' "$(_find roscomvpn example.org)" "the files are not here"
+assert_eq "$_a0 " "$(_asked) $(ls -A "$GATYGO_RUN")" "nothing is downloaded or written for it"
+_done roscomvpn >/dev/null
+assert_eq '["geosite:local"] ["geosite:streaming"] []' "$(_find roscomvpn www.example.org) $(_find roscomvpn cdn.example.net) $(_find roscomvpn nowhere.test)" "sites, in the files that wait"
+assert_eq '["geoip:local"] ["geoip:private"] ["geoip:private"] []' "$(_find roscomvpn 192.0.2.7) $(_find roscomvpn 10.1.2.3) $(_find roscomvpn FE80:0::1) $(_find roscomvpn 8.8.8.8)" "addresses"
+assert_eq '["error","no_lists",[]] ready 6' "$(_find allow-domains example.org) $(_told roscomvpn)" "another author's are not here; these stay"
+# an hour is an hour, and what is still coming is not read
+_old; _t0=$(date -r "$GATYGO_RUN/geo-lists" +%s); _find roscomvpn example.org >/dev/null
+assert_eq "$_t0" "$(date -r "$GATYGO_RUN/geo-lists" +%s)" "a search does not lengthen their stay"
+mv "$GATYGO_RUN/geo-lists/names.json" "$tmp/names.keep"; assert_eq '["error","no_lists",[]]' "$(_find roscomvpn example.org)" "a download that has not ended"
+mv "$tmp/names.keep" "$GATYGO_RUN/geo-lists/names.json"
+# the files go while they are searched: they are read to the end, and nobody waits for the search
+printf '#!/bin/sh\n: > "%s"\nwhile [ -e "%s" ]; do sleep 0.1; done\nexec /usr/bin/ucode "$@"\n' "$tmp/searching" "$tmp/hold" > "$tmp/bind/ucode"; chmod +x "$tmp/bind/ucode"
+touch "$GATYGO_RUN/geo-lists"; : > "$tmp/hold"; _find roscomvpn example.org > "$tmp/found" & _s=$!
+for _ in $(seq 1 50); do [ ! -e "$tmp/searching" ] || break; sleep 0.1; done
+assert_exit 0 "the lock is free while it reads" flock -n "$GATYGO_RUN" true
+gatygo_routing_lists_drop; assert_exit 1 "the files are gone" test -e "$GATYGO_RUN/geo-lists"
+rm "$tmp/hold" "$tmp/bind/ucode"; wait "$_s"; assert_eq '["geosite:local"]' "$(cat "$tmp/found")" "it finds all the same"
+# the installed files; allow-domains has no addresses
+_clean; cp "$FIXTURES/geo/"*.dat "$GATYGO_ASSETS/"; gatygo_geo_record a b default
+assert_eq '["geosite:local"] ["geoip:local"]' "$(_find loyalsoldier example.org) $(_find loyalsoldier 192.0.2.7)" "the files in use"
+assert_eq '["error","no_lists",[]]' "$(_find roscomvpn example.org)" "are not another author's"
+echo damaged > "$GATYGO_ASSETS/geosite.dat"; assert_eq '["error","damaged",[]]' "$(_find loyalsoldier example.org)" "damaged"
+_clean; cp "$tmp/allow/geosite.dat" "$GATYGO_ASSETS/"; gatygo_geo_record a '' allow-domains
+assert_eq '["geosite:russia-inside"] [] []' "$(_find allow-domains www.inside.example) $(_find allow-domains 192.0.2.7) $(_find allow-domains 2001:db8::1)" "allow-domains: an address is in none, no error"
 kill "$_mock"; PATH=$_path
 
 rm -rf "$tmp"
