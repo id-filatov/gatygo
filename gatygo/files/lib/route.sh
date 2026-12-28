@@ -4,12 +4,13 @@
 # app/router/command/command.proto, not in its documentation nor in `xray api`; it goes over
 # HTTP/2 without TLS with curl, the protobuf written and read here (no grpc tools on the router).
 # The user's rules only take traffic from the LAN's inbound (transform.jq): asked from an inbound
-# tag no rule names, xray answers with the provider's rules alone.
+# tag no rule names, xray answers with the routing alone: the provider's rules or the user's
+# categories.
 # The requests are built by the shell itself (printf escapes, no process per byte) and one curl
 # sends all of them over one connection, with a fixed handful of jq: the cost of the statuses
 # hardly grows with the rules (an address rule adds a short awk or two: addr.sh).
 # An address rule is asked with an address alone: those are the connections it takes (a site's
-# name, when xray sees it, goes by the domain rules and the provider's catch-all first).
+# name, when xray sees it, goes by the domain rules and the routing's catch-all first).
 # Requires config.sh.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/addr.sh"
@@ -308,16 +309,17 @@ _gatygo_route_by() {
 
 # gatygo_rules_status XRAY_JSON RULES_JSON — print [{domain or ip, to, status, by}] for the rules, in
 # their order. U: where the connection goes now, from the LAN's inbound; P: where it would go
-# without the user's rules. status: provider_<U> when U is not the rule's direction (the provider's
-# rule came first), nochange when P already was, works otherwise; null when xray did not answer.
-# A block rule's U is gatygo's own blackhole (own_block): nochange when the provider blocks it too,
+# without the user's rules. status: provider_<U> when U is not the rule's direction (a rule of
+# the routing came first: the provider's, or a category of the user's), nochange when P already was,
+# works otherwise; null when xray did not answer.
+# A block rule's U is gatygo's own blackhole (own_block): nochange when the routing blocks it too,
 # works otherwise. Any other rule U takes there is under a block of the user's: blocked_by, and by
 # names that block (_gatygo_route_by; found none: no status). by is null for every other status.
 # Without TLS sniffing a domain block never takes a connection: a domain rule U = own_block is under
 # an address block (a domain block there changes nothing).
 # A domain rule is asked with its domain. When the LAN's connections carry no domain (no TLS
 # sniffing), no domain rule can take them: asked with the address alone, nochange, or
-# provider_<U> when the provider's rules alone send the address there too (a user's address rule
+# provider_<U> when the routing alone sends the address there too (a user's address rule
 # may be what took it). An address rule is asked at one address of it: the first one outside the
 # local network and the user's narrower address rules (none: nochange, the narrower ones decide);
 # for a block rule only the narrower blocks count, the others come after it in xray. local,

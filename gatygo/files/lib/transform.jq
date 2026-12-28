@@ -45,9 +45,10 @@ def block_rules($tag):
 # the user's categories, takes priority: these go after its explicit rules and before its
 # catch-all, and only take traffic from the LAN and the services check (a TestRoute from another
 # inbound tag sees the routing alone: lib/route.sh). "direct" goes to the first freedom outbound
-# with a tag; a rule with nowhere to go is left out. Without a catch-all under IPIfNonMatch, a domain rule at the end would
-# match on xray's first, domain-only pass, ahead of the provider's address rules that only match on
-# the second one: an address condition that takes any address keeps it out of the first pass.
+# with a tag; a rule with nowhere to go is left out. Without a catch-all under IPIfNonMatch, a
+# domain rule at the end would match on xray's first, domain-only pass, ahead of the provider's
+# address rules that only match on the second one: an address condition that takes any address keeps
+# it out of the first pass.
 # With made 1 "proxy" is where the first tunnel rule of the profile goes: its catch-all may be direct.
 def user_rules($cfg):
   ($cfg.routing.rules // []) as $rules

@@ -290,7 +290,7 @@ assert_eq "proxy direct block" "$(_to gram.example) $(_to white.example) $(_to a
 assert_eq "own_block" "$(_to home.example)" "my block over a direct category"
 assert_eq "direct" "$(gatygo_route_to "$tmp/live.json" gatygo-probe home.example)" "a direct site"
 _down
-MY='[{"domain":"mine.example","to":"direct"},{"domain":"gram.example","to":"direct"},{"domain":"white.example","to":"proxy"},{"domain":"ads.example","to":"proxy"},{"domain":"home.example","to":"block"},{"domain":"byaddr.example","to":"proxy"},{"domain":"tube.example","to":"proxy"},{"domain":"other.example","to":"proxy"},{"ip":"198.51.100.0/24","to":"proxy"},{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.0/25","to":"proxy"}]'
+MY='[{"domain":"mine.example","to":"direct"},{"domain":"gram.example","to":"direct"},{"domain":"white.example","to":"proxy"},{"domain":"ads.example","to":"proxy"},{"domain":"home.example","to":"block"},{"domain":"byaddr.example","to":"proxy"},{"domain":"tube.example","to":"proxy"},{"domain":"other.example","to":"proxy"},{"ip":"198.51.100.0/24","to":"proxy"},{"ip":"203.0.113.0/25","to":"direct"},{"ip":"203.0.113.128/25","to":"proxy"}]'
 assert_exit 0 "xray answers (my rules' statuses)" _up "$ROSCOM" "$MY"
 assert_eq "works provider_proxy provider_direct provider_block works provider_direct nochange nochange provider_direct works nochange" \
     "$(gatygo_rules_status "$tmp/live.json" "$MY" | jq -r '[.[].status | tostring] | join(" ")')" "the statuses: a rule beaten by a category says so, one that repeats a category or the rest changes nothing"

@@ -2,10 +2,10 @@
 # The user's own routing rules: `config rule` sections of /etc/config/gatygo, a domain (option
 # domain, with its subdomains) or an address or subnet (option ip, addr.sh), and where it goes,
 # proxy or direct. transform.jq puts them after the routing (the provider's or the user's
-# categories), before the rule for everything else. Block rules are `config block`
-# sections, a domain or an address alone: a gatygo without them (rolled back by an upgrade from the
-# page) neither reads nor rewrites them, and transform.jq puts them ahead of every rule. The page
-# checks what it saves; this checks again: the file can be edited by hand. Requires config.sh.
+# categories), before the rule for everything else. Block rules are `config block` sections, a
+# domain or an address alone: a gatygo without them (rolled back by an upgrade from the page)
+# neither reads nor rewrites them, and transform.jq puts them ahead of every rule. The page checks
+# what it saves; this checks again: the file can be edited by hand. Requires config.sh.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/addr.sh"
 
