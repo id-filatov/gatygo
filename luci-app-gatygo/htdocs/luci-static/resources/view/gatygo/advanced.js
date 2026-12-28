@@ -598,6 +598,14 @@ function normAddr(s) {
 	return m < 128 ? out + '/' + m : out;
 }
 
+// what is typed or pasted to find the categories that hold it -> the one address or site to ask the router
+// for, or a subnet (it has a "/"); null for anything else. More than a rule takes: an address with a port, a
+// path or in brackets, an IPv4 address written as ::ffff:1.2.3.4, a site as *.example.com
+function normFind(s) {
+	s = s.trim().replace(/(^|\[)::ffff:(\d+\.\d+\.\d+\.\d+)/i, '$1$2').replace(/^([a-z]+:\/\/)?\*\./i, '$1');
+	return normAddr(s) || normAddr('http://' + s) || normDomain(s);
+}
+
 // "8C-79-F5-1A-22-0B" -> "8c:79:f5:1a:22:0b": a device's MAC in the one form the router stores
 // (lib/devices.sh): ':' or '-' (not both), any case; null for anything else, a multicast or an
 // all-zero MAC included
@@ -1131,18 +1139,20 @@ return view.extend({
 
 	// the list to choose categories for group TO from; one that has its place already says where. The field
 	// finds by name here; which categories hold a site or an address the router is asked, when the
-	// typing pauses or at Enter, one question at a time.
+	// typing pauses or at Enter, one question at a time. When the lists have gone from the router meanwhile
+	// (an hour unused), they are loaded again, and this.pickBack {text, picked} is what the new list goes on with.
 	renderPicker: function(to) {
-		var self = this, c = this.choice, place = {};
-		this.picked = [];
+		var self = this, c = this.choice, place = {}, back = this.pickBack;
+		this.pickBack = null;
 		var word = { block: _('already blocked'), proxy: _('already through the VPN'), direct: _('already direct') };
 		GROUPS.forEach(function(g) { c[g].forEach(function(n) { place[n] = g; }); });
+		this.picked = back ? back.picked.filter(function(n) { return !place[n] && n in self.lists.count; }) : [];
 		var cats = this.lists.categories, close = function() { self.picking = null; self.paintRouting('add:' + to); };
 		var rows = cats.filter(function(x) { return !place[x.name]; }).concat(cats.filter(function(x) { return place[x.name]; })).map(function(x) {
 			var at = place[x.name], name = x.name.replace(/^[^:]*:/, '');
 			// as text, never as HTML: the names come from the author's files
 			return { name: name, cat: x.name, node: E('label', { 'class': 'gg-pick-o' + (at ? ' is-off' : '') }, [
-				E('input', { 'type': 'checkbox', 'checked': at ? '' : null, 'disabled': at ? '' : null, 'change': function(ev) {
+				E('input', { 'type': 'checkbox', 'checked': at || self.picked.indexOf(x.name) >= 0 ? '' : null, 'disabled': at ? '' : null, 'change': function(ev) {
 					self.picked = self.picked.filter(function(n) { return n != x.name; }).concat(ev.currentTarget.checked ? x.name : []);
 					paint();
 				} }),
@@ -1158,7 +1168,8 @@ return view.extend({
 			go.disabled = !self.picked.length;
 			go.textContent = self.picked.length ? _('Add: %d').format(self.picked.length) : _('Add');
 		};
-		// what the router is asked now: {text, state: wait, done or error, cats: its answer}; null: nothing
+		// what the router is asked now: {text, state: wait, done or error, cats: its answer}, or
+		// a subnet, which is not asked for (state: subnet); null: nothing
 		var look = null, asking = false, timer;
 		var show = function() {
 			var q = find.value.trim().toLowerCase(), n = 0;
@@ -1171,7 +1182,8 @@ return view.extend({
 			said.className = state == 'error' ? 'gg-err' : 'gg-empty';
 			said.style.display = state == 'done' && n ? 'none' : '';
 			dom.content(said, state == 'wait' ? E('span', { 'class': 'spinning' }, _('Searching…'))
-				: state == 'error' ? _('The search failed. Press Enter to try again.') : n ? '' : _('Nothing found.'));
+				: state == 'error' ? _('The search failed. Press Enter to try again.')
+				: state == 'subnet' ? _('Enter one address, without a subnet mask.') : n ? '' : _('Nothing found.'));
 		};
 		var ask = function() {
 			timer = window.clearTimeout(timer);
@@ -1182,30 +1194,38 @@ return view.extend({
 				asking = false;
 				// something else was typed meanwhile
 				if (look !== mine) return timer ? null : ask();
+				// (once: gone again right after they came, it is an error)
+				if (r.code == 'no_lists' && !mine.again && document.body.contains(find)) {
+					var kept = { text: find.value, picked: self.picked };
+					self.picking = null;
+					return self.loadLists(function() { self.picking = to; self.pickBack = kept; return 'find'; });
+				}
 				mine.state = (r.state == 'ready' && Array.isArray(r.categories)) ? 'done' : 'error';
 				if (mine.state == 'done') mine.cats = r.categories;
 				show();
 			});
 		};
+		var typed = function(pause) {
+			var text = normFind(find.value);
+			if (text != (look && look.text)) {
+				timer = window.clearTimeout(timer);
+				look = text ? { text: text, state: text.indexOf('/') < 0 ? 'wait' : 'subnet', cats: [] } : null;
+				if (look) timer = window.setTimeout(ask, pause);
+			}
+			show();
+		};
 		var find = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'data-key': 'find', 'placeholder': _('Category, site or IP address'), 'aria-label': _('Category, site or IP address'),
-			'input': function() {
-				// (a subnet is no address)
-				var addr = normAddr(find.value), text = addr ? (addr.indexOf('/') < 0 ? addr : null) : normDomain(find.value);
-				if (text != (look && look.text)) {
-					timer = window.clearTimeout(timer);
-					look = text ? { text: text, state: 'wait', cats: [] } : null;
-					if (look) timer = window.setTimeout(ask, 600);
-				}
-				show();
-			},
+			'input': function() { typed(600); },
 			'keydown': function(ev) {
 				if (ev.key != 'Enter') return;
 				ev.preventDefault();
-				if (look && look.state == 'error') look.state = 'wait';
+				if (look && look.state == 'error') { look.state = 'wait'; look.again = false; }
 				show();
 				ask();
 			} });
-		show();
+		if (back) find.value = back.text;
+		typed(0);
+		if (look) look.again = true;
 		paint();
 		return E('div', { 'class': 'gg-pick', 'role': 'group', 'aria-label': _('Find a category'),
 			'keydown': function(ev) { if (ev.key == 'Escape') close(); } }, [

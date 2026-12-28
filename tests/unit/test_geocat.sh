@@ -126,15 +126,31 @@ python3 - "$tmp/many.dat" > "$tmp/edges" <<'PY'
 import sys
 sys.path.insert(0, "/src/tools")
 g = __import__("gen-geodat")
-out = b""; edges = [k * (262144 - 512) for k in (1, 2)]
+out = b""; edges = [k * (262144 - 4096) for k in (1, 2)]
 for i in range(20000):
-    if any(-100 < len(out) - e < 612 for e in edges): print(i)
+    if any(abs(len(out) - e - d) < 200 for e in edges for d in (0, 4096)): print(i)
     out += g.field_bytes(1, g.field_bytes(1, b"C%d" % i) + g.field_bytes(2, g.field_varint(1, 2) + g.field_bytes(2, b"s%d.example" % i)))
 open(sys.argv[1], "wb").write(out)
 PY
 assert_exit 0 "there are such" test "$(wc -l < "$tmp/edges")" -gt 30
 assert_eq "$(sed 's/.*/& c&/' "$tmp/edges")" "$(while read -r _i; do echo "$_i $(_cats "$tmp/many.dat" find "s$_i.example" | _one_line)"; done < "$tmp/edges")" "one category each at the edges of the blocks"
 _in "c19999" "$tmp/many.dat" www.s19999.example "the last one of the file"
+
+# a category of several blocks; in it, across the end of the first block, an expression of 600 characters
+python3 - "$tmp/big.dat" <<'PY'
+import sys
+sys.path.insert(0, "/src/tools")
+g = __import__("gen-geodat")
+def e(t, v): return g.field_bytes(2, g.field_varint(1, t) + g.field_bytes(2, v.encode()))
+big = [e(2, "p%05d.example" % i) for i in range(30000)]  # 20 bytes each
+big.insert(13079, e(1, "^long.test$|" + "z" * 588))  # from byte 261589 of the file
+out = b"".join(g.field_bytes(1, g.field_bytes(1, n) + b) for n, b in ((b"BIG", b"".join(big)), (b"NEXT", e(2, "next.example"))))
+open(sys.argv[1], "wb").write(out)
+PY
+for _i in 00000 13070 13078 13079 13080 13100 26000 29999; do _in "big" "$tmp/big.dat" "p$_i.example" "a category bigger than a block"; done
+_in "big" "$tmp/big.dat" long.test "a long expression at the edge of a block"
+_in "next" "$tmp/big.dat" next.example "the category after it"
+_in "" "$tmp/big.dat" p30000.example "in none of them"
 
 for _f in html cut empty varint overrun missing; do
     for _q in tube.example 192.0.2.1; do

@@ -331,6 +331,10 @@ msgid "The search failed. Press Enter to try again."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Enter one address, without a subnet mask."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Nothing found."
 msgstr ""
 

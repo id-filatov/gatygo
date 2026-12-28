@@ -8,11 +8,13 @@
 // then the entries (field 2: domain, cidr). The names cost a jump over each category, under a
 // second for Loyalsoldier's 28 MB on a router; the entries have to be walked, half a minute there.
 // `find` does not walk them: it looks for the bytes an entry must have, two seconds or so.
+// Its limits, beyond what the three authors have in their files: a keyword with an attribute, or longer than
+// 40 characters, is not found, nor is an entry longer than OVERLAP where two blocks meet.
 
 let fs = require("fs");
 
-// what a category's name is read with; what the blocks of `find` have in common, more than an entry
-const HEAD = 256, BLOCK = 262144, OVERLAP = 512;
+// what a category's name is read with; what the blocks of `find` have in common
+const HEAD = 256, BLOCK = 262144, OVERLAP = 4096;
 
 // the varint of S at P: [value, the place after it], null when it is not whole
 function varint(s, p) {
@@ -137,7 +139,7 @@ function needles_ip(ip) {
 }
 
 // The file is read in blocks; index() and split(), C functions, find the needles, and only the hits are
-// checked here. The blocks overlap: an entry and the head of a category are whole in one of them.
+// checked here. The blocks overlap: an entry (of up to OVERLAP bytes) and the head of a category are whole in one of them.
 function find(path, needles) {
 	let size = fs.stat(path)?.size, f = size ? fs.open(path, "r") : null;
 	if (!f) return null;
