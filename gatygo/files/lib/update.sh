@@ -298,7 +298,7 @@ _gatygo_reload() {
 #   not 200, to mixed-json             the server has no /json: the next way
 #   not 200, to another way            the address refused: the next address, unless it already
 #                                      answered 200 (a refusal of a name: no other name is tried)
-#   200, the device limit reached      stop
+#   200, the device limit reached      stop: a refusal (_gatygo_refusal), whatever servers are beside it
 #   200, a Xray JSON list              done, but for two cases (gatygo_sub_kind):
 #     no server in it is one           it is a message in place of the subscription, kept in
 #                                      _gatygo_told, its headers in DIR/told.env: the next way
@@ -316,7 +316,8 @@ _gatygo_reload() {
 # and _gatygo_refused (1 when SAVED_WAY was refused, or its /json did not answer: the next update
 # starts over); _gatygo_links is 1 when the subscription is a list of links. exit 0 done, 1 no
 # address answered 200, 2 the device limit, 3 an address answered, but no way gave a subscription;
-# with 1 and 3 _gatygo_told may say why.
+# with 1 and 3 _gatygo_told may say why, and DIR/nohwid.env has the headers of an answer that wants the
+# device ID (x-hwid-not-supported). With 2 and with _gatygo_told, DIR/rows.json has the rows.
 _gatygo_sub_download() {
     _gatygo_links=0 _gatygo_lkind=''
     rm -rf "$3/links"
@@ -336,13 +337,23 @@ _gatygo_links_keep() {
     if [ "$_gatygo_lk" = none ]; then
         if [ -z "$_gatygo_told" ]; then
             _gatygo_told=$(gatygo_sub_told "$1/try/body")
-            cp "$1/headers.env" "$1/told.env"
+            _gatygo_rows_keep "$1"
         fi
         return 1
     fi
     [ -z "$_gatygo_lkind" ] || [ "$_gatygo_lk" = many ] || return 1
     rm -rf "$1/links"; mv "$1/try" "$1/links"; cp "$1/headers.env" "$1/hdr" "$1/links/"
     _gatygo_lkind=$_gatygo_lk _gatygo_lgot=$_gatygo_k _gatygo_lused=$_gatygo_addr _gatygo_lat="$_gatygo_kind $_gatygo_addr"
+}
+
+# _gatygo_rows_keep DIR — the answer in DIR refuses: its headers in DIR/told.env, the names in its body,
+# Xray JSON or links, in DIR/rows.json
+_gatygo_rows_keep() {
+    cp "$1/headers.env" "$1/told.env"
+    if gatygo_sub_validate "$1/body" 2>/dev/null; then gatygo_sub_rows "$1/body" > "$1/rows.json"; return; fi
+    rm -rf "$1/try"; mkdir "$1/try"
+    gatygo_sub_links "$1/body" "$1/try"
+    gatygo_sub_rows "$1/try/body" "$1/try/links.json" > "$1/rows.json"
 }
 
 # _gatygo_links_take DIR — the list kept in DIR/links is the subscription
@@ -371,6 +382,7 @@ _gatygo_links_note() {
 _gatygo_sub_ask() {
     _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
     _gatygo_told='' _gatygo_one=''
+    rm -f "$3/nohwid.env"
     if [ -n "${4:-}" ]; then
         _gatygo_addrs=$4
     else
@@ -434,13 +446,14 @@ _gatygo_sub_ask() {
             fi
             [ "$_gatygo_probe" = 1 ] || { _gatygo_answered=1; _gatygo_at="$_gatygo_kind $_gatygo_addr"; }
             gatygo_parse_headers "$3/hdr" > "$3/headers.env"
-            [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || return 2
+            [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || { _gatygo_rows_keep "$3"; return 2; }
+            [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_NOT_SUPPORTED)" != 1 ] || cp "$3/headers.env" "$3/nohwid.env"
             if gatygo_sub_validate "$3/body" 2>/dev/null; then
                 case $_gatygo_k:$(gatygo_sub_kind "$3/body" "$(gatygo_direct_dns)") in
                     *:none)
                         if [ -z "$_gatygo_told" ]; then
                             _gatygo_told=$(gatygo_sub_told "$3/body")
-                            cp "$3/headers.env" "$3/told.env"
+                            _gatygo_rows_keep "$3"
                         fi
                         gatygo_log info "subscription: a message in place of the servers to the $_gatygo_k request"
                         continue ;;
@@ -466,11 +479,59 @@ EOF
 }
 
 # _gatygo_headers_keep FILE — FILE, the parsed headers of an answer, for the page and the next update,
-# with the link they are of (its sha256: the link is a secret): the provider's flags hold for it alone
+# with the link they are of (its sha256: the link is a secret): the provider's flags hold for it alone.
+# Written only when they change (flash wear)
 _gatygo_headers_keep() {
     printf "GATYGO_HEADERS_FOR='%s'\n" "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" >> "$1"
-    _gatygo_install "$1" "$GATYGO_STATE/headers.env" 600
+    [ "$(cat "$1")" = "$(cat "$GATYGO_STATE/headers.env" 2>/dev/null)" ] || _gatygo_install "$1" "$GATYGO_STATE/headers.env" 600
 }
+
+# _gatygo_headers_add FILE — of FILE, the parsed headers of an answer that is no subscription, the traffic
+# with the term and the announcements take the place of the stored ones; what it lacks stays as stored
+_gatygo_headers_add() {
+    if [ ! -f "$GATYGO_STATE/headers.env" ]; then _gatygo_headers_keep "$1"; return; fi
+    (
+        . "$1"
+        _gatygo_ht=''
+        [ -z "$GATYGO_USERINFO_UPLOAD$GATYGO_USERINFO_DOWNLOAD$GATYGO_USERINFO_TOTAL$GATYGO_USERINFO_EXPIRE" ] \
+            || _gatygo_ht='USERINFO_UPLOAD USERINFO_DOWNLOAD USERINFO_TOTAL USERINFO_EXPIRE'
+        [ -z "$GATYGO_ANNOUNCE" ] || _gatygo_ht="$_gatygo_ht ANNOUNCE"
+        [ -z "$GATYGO_INFO_TEXT" ] || _gatygo_ht="$_gatygo_ht INFO_TEXT INFO_COLOR INFO_BUTTON_TEXT INFO_BUTTON_LINK"
+        [ "$GATYGO_EXPIRE_NOTICE" != 1 ] || _gatygo_ht="$_gatygo_ht EXPIRE_NOTICE EXPIRE_LINK"
+        for _gatygo_hn in $_gatygo_ht; do eval "_gatygo_hv=\$GATYGO_$_gatygo_hn"; echo "GATYGO_$_gatygo_hn=$(gatygo_shquote "$_gatygo_hv")"; done > "$1.add"
+        . "$GATYGO_STATE/headers.env"
+        . "$1.add"
+        for _gatygo_hn in $(gatygo_parse_headers /dev/null | cut -d= -f1) GATYGO_HEADERS_FOR; do
+            eval "_gatygo_hv=\$$_gatygo_hn"; echo "$_gatygo_hn=$(gatygo_shquote "$_gatygo_hv")"
+        done > "$1.all"
+    )
+    [ "$(cat "$1.all")" = "$(cat "$GATYGO_STATE/headers.env")" ] || _gatygo_install "$1.all" "$GATYGO_STATE/headers.env" 600
+}
+
+# _gatygo_refusal CODE MESSAGE [TEXT] — the provider gives no servers, and says so: the update in $_gatygo_w
+# ends with that (its headers in told.env, its rows in rows.json). The servers of before are not used any
+# more: they go with their config, refused.json tells the page and the init script (gatygo_sub_refused).
+# What is the user's stays, the country chosen too. xray stops and the home network goes as on_crash says
+# (the init script), unless the VPN is stopped by hand, or a start runs this update and goes on by itself.
+_gatygo_refusal() {
+    _gatygo_headers_keep "$_gatygo_w/told.env"
+    rm -f "$GATYGO_STATE/xray.json" "$GATYGO_STATE/xray.json.new" "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/profile" "$GATYGO_RUN/last-select.env"
+    jq -c --arg code "$1" '{$code, rows: .}' "$_gatygo_w/rows.json" > "$_gatygo_w/refused.json"
+    [ "$(cat "$_gatygo_w/refused.json")" = "$(cat "$GATYGO_STATE/refused.json" 2>/dev/null)" ] \
+        || _gatygo_install "$_gatygo_w/refused.json" "$GATYGO_STATE/refused.json" 600
+    gatygo_fetched_note "$GATYGO_SUB_URL" "$(gatygo_hwid_send)"
+    gatygo_result error "$1" "$2; no VPN until it gives servers again" "" 0 "${3:-}"
+    rm -rf "$_gatygo_w"
+    [ "${GATYGO_STARTING:-}" != 1 ] && [ ! -f "$GATYGO_RUN/stopped" ] && [ -x "$GATYGO_INIT" ] || return 0
+    if [ -f "$GATYGO_RUN/refused" ]; then
+        # refused before, all is in place; but the provider's interval may be another
+        gatygo_procd_locked "the time of the updates" _gatygo_refused_cron
+    else
+        gatygo_update_to_init
+        GATYGO_SELF_START=1 GATYGO_REFUSED=1 "$GATYGO_INIT" start >/dev/null 2>&1
+    fi
+}
+_gatygo_refused_cron() { [ ! -f "$GATYGO_RUN/refused" ] || gatygo_cron_sync "$(gatygo_update_schedule)"; }
 
 # _gatygo_update_geo — the geo step of an update, for the answer in $_gatygo_w (at most daily while the
 # subscription and the URLs are unchanged): the files of the author the user chose, when the provider
@@ -534,7 +595,8 @@ _gatygo_update_geo() {
     fi
 }
 
-# gatygo_update — exit 0 on ok/warning, 1 on error (the current config is never touched then)
+# gatygo_update — exit 0 on ok/warning, 1 on error (the current config is never touched then,
+# but for the provider's refusal: _gatygo_refusal)
 gatygo_update() {
     rm -f "$GATYGO_RUN/direct-names"
     _gatygo_update
@@ -593,19 +655,24 @@ _gatygo_update() {
         rm -f "$GATYGO_STATE/sub-way.env"
         gatygo_log info "subscription: the $_gatygo_asked request failed; the next update tries every way again"
     fi
-    case $_gatygo_dl:$_gatygo_told in
-        [13]:?*)
-            # its headers too: the traffic used up, the end of the plan, an announcement
-            _gatygo_headers_keep "$_gatygo_w/told.env"
-            gatygo_result error provider_message "the provider's server sent a message in place of the subscription: $_gatygo_told; keeping the current config" "" 0 "$_gatygo_told"
-            rm -rf "$_gatygo_w"; return 1 ;;
+    _gatygo_nohwid=0
+    [ ! -f "$_gatygo_w/nohwid.env" ] || _gatygo_nohwid=1
+    case $_gatygo_dl:$_gatygo_nohwid:$_gatygo_told in
+        [13]:?:?*)
+            _gatygo_refusal provider_message "the provider's server sent a message in place of the subscription: $_gatygo_told" "$_gatygo_told"
+            return 1 ;;
+        [13]:1:)
+            mv "$_gatygo_w/nohwid.env" "$_gatygo_w/told.env"; echo '[]' > "$_gatygo_w/rows.json"
+            _gatygo_refusal hwid_required "the provider's server gives the subscription only with a device ID it accepts"
+            return 1 ;;
         1:*)
             gatygo_result error fetch_failed "subscription download failed (HTTP ${_gatygo_code:-none}); keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
         2:*)
-            gatygo_result error device_limit "panel reports the device limit reached for this subscription; keeping the current config"
-            rm -rf "$_gatygo_w"; return 1 ;;
+            _gatygo_refusal device_limit "panel reports the device limit reached for this subscription"
+            return 1 ;;
         3:*)
+            _gatygo_headers_add "$_gatygo_w/headers.env"
             gatygo_result error not_recognised "the panel answered, but none of the ways gatygo asks gave a Xray JSON list or links it can use; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
         4:*)
@@ -701,6 +768,7 @@ _gatygo_update() {
     [ -n "$_gatygo_urls" ] || [ -z "$_gatygo_had" ] || gatygo_geo_drop
     _gatygo_install "$_gatygo_w/body" "$GATYGO_STATE/subscription.json" 600
     _gatygo_headers_keep "$_gatygo_w/headers.env"
+    rm -f "$GATYGO_STATE/refused.json"
     if [ ! -f "$_gatygo_w/provider-routing.json" ]; then rm -f "$GATYGO_STATE/provider-routing.json"
     elif [ "$(cat "$_gatygo_w/provider-routing.json")" != "$(cat "$GATYGO_STATE/provider-routing.json" 2>/dev/null)" ]; then
         _gatygo_install "$_gatygo_w/provider-routing.json" "$GATYGO_STATE/provider-routing.json" 600

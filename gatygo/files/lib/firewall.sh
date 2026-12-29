@@ -19,9 +19,9 @@
 # internet around the VPN. Such a packet is refused instead, as one over the caps. IPv4 only:
 # tproxy takes no IPv6 (ipv6_block, forward6), and DHCPv6 to the router's multicast must pass.
 #
-# gatygo_nft_ruleset closed: the VPN waits for its geo files with on_crash=block, and the router's
-# DNS is the regular one for their download: the home network's DNS is refused as well (the
-# router's own lookups do not pass prerouting).
+# gatygo_nft_ruleset closed: the VPN waits for its geo files, or the provider refuses to give servers,
+# with on_crash=block, and the router's DNS is the regular one for the download: the home network's
+# DNS is refused as well (the router's own lookups do not pass prerouting).
 #
 # The devices that go direct (devices.sh) live as if gatygo were not there, whether xray runs, waits
 # for its geo files or quit with on_crash=block: they leave prerouting before everything above
@@ -217,15 +217,15 @@ _gatygo_fw_refresh() {
 # gatygo_direct_dns_follow — the resolver outside the tunnel is the WAN's DNS unless set (dns.sh),
 # and a WAN can get it after gatygo started (a boot) or get another one: what is in place and names
 # another resolver is put in place again. The ruleset of the devices going direct (closed while
-# the VPN waits for its geo files, as the init script left it) and dnsmasq's entries for the relay
-# names (gatygo's, kept with the user's in the backup); nothing that is not in place: a VPN stopped
-# stays as it is. gatygo resolver-check, when a network interface comes up or changes.
+# the VPN waits for its geo files or the provider refuses, as the init script left it) and
+# dnsmasq's entries for the relay names (gatygo's, kept with the user's in the backup); nothing that
+# is not in place: a VPN stopped stays as it is. gatygo resolver-check, when a network interface comes up or changes.
 gatygo_direct_dns_follow() {
     _gatygo_new=$(gatygo_direct_dns)
     _gatygo_was=$(nft list chain inet gatygo dns_redirect 2>/dev/null | sed -n 's/.* dnat ip to \([0-9.]*\)$/\1/p' | head -n 1)
     if [ -n "$_gatygo_was" ] && [ "$_gatygo_was" != "$_gatygo_new" ]; then
         gatygo_log info "the resolver outside the tunnel is now $_gatygo_new (was $_gatygo_was): the devices going direct ask it"
-        if [ -f "$GATYGO_RUN/geo-wait" ]; then gatygo_fw_apply closed; else gatygo_fw_apply; fi
+        if [ -f "$GATYGO_RUN/geo-wait" ] || [ -f "$GATYGO_RUN/refused" ]; then gatygo_fw_apply closed; else gatygo_fw_apply; fi
     fi
     [ -f "$GATYGO_STATE/dnsmasq.backup" ] || return 0
     _gatygo_was=$(uci -q get 'dhcp.@dnsmasq[0].server' 2>/dev/null | tr ' ' '\n' | sed -n 's|^/[^/]*/\([0-9.]*\)$|\1|p' | head -n 1)

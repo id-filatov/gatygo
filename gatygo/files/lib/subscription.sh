@@ -77,6 +77,14 @@ gatygo_sub_told() {
     jq -r "$_GATYGO_JQ_PROFILES"' | [.[0:5][] | .remarks // "" | tostring | split("\n") | join(" ") | select(. != "")] | join(" / ") | .[0:300]' "$1"
 }
 
+# gatygo_sub_rows FILE [LINKS_JSON] — the names in a refusal's body, in order, as a JSON array: the messages
+# a list of links has beside its servers (gatygo_sub_links), then the profiles of FILE. The provider's
+# text: 200 names of 200 characters at most, no control characters
+gatygo_sub_rows() {
+    jq -c --slurpfile l "${2:-/dev/null}" "(\$l[0].messages // []) + ($_GATYGO_JQ_PROFILES | map(.remarks // \"\"))
+        | map(tostring | explode | map(if . < 32 or . == 127 then 32 else . end) | implode | .[0:200] | select(. != \"\")) | .[0:200]" "$1" 2>/dev/null || echo '[]'
+}
+
 # gatygo_sub_profiles FILE — compact JSON [{remarks, description, balanced}] in display order.
 gatygo_sub_profiles() {
     jq -c "$_GATYGO_JQ_PROFILES | map({remarks, description: (.meta.serverDescription // \"\"),

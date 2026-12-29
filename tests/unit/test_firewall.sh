@@ -148,7 +148,10 @@ assert_exit 1 "no table (the VPN stopped): none is made" test -e "$tmp/loaded"
 _live 1.1.1.1; touch "$GATYGO_RUN/geo-wait"; _reset
 gatygo_direct_dns_follow
 assert_eq "1" "$(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded" 2>/dev/null)" "the VPN waits for its geo files: the ruleset stays closed"
-rm -f "$GATYGO_RUN/geo-wait" "$tmp/live"
+rm -f "$GATYGO_RUN/geo-wait"; echo block > "$GATYGO_RUN/refused"; _reset
+gatygo_direct_dns_follow
+assert_eq "1" "$(grep -c 'th dport 53 counter jump conn_refuse' "$tmp/loaded" 2>/dev/null)" "so it does while the provider refuses"
+rm -f "$GATYGO_RUN/refused" "$tmp/live"
 # dnsmasq's entries for the relay names, when gatygo's are in place (its backup of the user's)
 printf '{"outbounds":[{"settings":{"vnext":[{"address":"relay.example.com"}]}}]}' > "$GATYGO_STATE/xray.json"
 uci add_list 'dhcp.@dnsmasq[0].server=/corp.example/10.1.1.1'

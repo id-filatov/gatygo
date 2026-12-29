@@ -37,8 +37,8 @@ _gatygo_env() {
     gatygo_fw_remove() { echo fw_remove >> "$tmp/calls"; }
     gatygo_dns_restore() { echo dns_restore >> "$tmp/calls"; }
     gatygo_dns_apply() { echo dns_apply >> "$tmp/calls"; }
-    gatygo_cron_sync() { :; }
-    gatygo_cron_remove() { :; }
+    gatygo_cron_sync() { echo "cron $1" >> "$tmp/cron"; }
+    gatygo_cron_remove() { echo "cron removed" >> "$tmp/cron"; }
     gatygo_relay_note() { [ -z "${RELAY_SLOW:-}" ] || { sleep 5; echo relay_note >> "$tmp/calls"; }; }
 }
 CLI=/src/gatygo/files/gatygo
@@ -47,7 +47,7 @@ _wait() { _gatygo_env_get "$GATYGO_RUN/geo-wait" "$1"; }
 _worker() { cat "$GATYGO_RUN/geo-retry" 2>/dev/null; }
 # _gone PID — wait (up to 30 s) until PID is gone; busybox `kill -0 ""` means the whole process group
 _gone() { [ -n "$1" ] || return 0; _i=0; while kill -0 "$1" 2>/dev/null && [ "$_i" -lt 30 ]; do _i=$((_i + 1)); sleep 1; done; }
-_reset() { : > "$tmp/calls"; : > "$tmp/procd.log"; : > "$GATYGO_INIT_LOG"; : > "$tmp/cli.log"; rm -rf "$GATYGO_RUN/geo" "$GATYGO_RUN/stopped"; }
+_reset() { : > "$tmp/calls"; : > "$tmp/procd.log"; : > "$GATYGO_INIT_LOG"; : > "$tmp/cli.log"; : > "$tmp/cron"; rm -rf "$GATYGO_RUN/geo" "$GATYGO_RUN/stopped" "$GATYGO_RUN/refused"; }
 # _holders — the processes but this one that hold procd's lock file open (rc.common: fd 1000)
 _holders() { _n=0; for _f in /proc/[0-9]*/fd/1000; do [ "$(readlink "$_f" 2>/dev/null)" = "$tmp/procd.lock" ] && _n=$((_n + 1)); done; echo "$_n"; }
 
@@ -388,6 +388,68 @@ uci set gatygo.main.enabled=1
 _reset; touch "$GATYGO_RUN/stopped"; pkgname=gatygo start_service; assert_eq "1 on" "$(_xray) $(_off)" "autostart on: an install starts it (the removal before it stopped it)"
 _reset; PKG_UPGRADE=1 pkgname=gatygo start_service; assert_eq "1 on" "$(_xray) $(_off)" "autostart on, no mark: the upgrade starts it"
 _reset; touch "$GATYGO_RUN/stopped"; PKG_UPGRADE=1 pkgname=gatygo start_service; assert_eq "0 off" "$(_xray) $(_off)" "autostart on, stopped by hand: stays off"
+
+# --- the provider refuses (lib/update.sh leaves refused.json and no config): no xray, the home network as
+#     on_crash says, the updates go on
+uci set gatygo.main.enabled=1; PKG_UPGRADE='' pkgname='' _gatygo_booting=''
+_cli() { tr '\n' ' ' < "$tmp/cli.log" | sed 's/ $//'; }
+# (every call of the init script is a process of its own: nothing of the last one)
+_refuse() { _reset; GATYGO_REFUSED='' _gatygo_booting=''; rm -f "$GATYGO_STATE/xray.json" "$GATYGO_STATE/subscription.json"; echo '{"code":"device_limit","rows":["A"]}' > "$GATYGO_STATE/refused.json"; }
+_start() { start_service && service_started; }
+_block() { sh "$CLI" status | jq -c '[.refused.block, .running, .geo.wait]'; }
+_refuse; echo "GATYGO_GEO_WAIT='unfit'" > "$GATYGO_RUN/geo-wait"; uci set gatygo.main.on_crash=block
+exec 1000>"$tmp/procd.lock"; _start; assert_eq "0" "$?" "Start during a refusal"; exec 1000>&-
+sleep 1
+assert_eq "dns_restore fw_apply closed" "$(_calls)" "block: the home network is closed, the router's own DNS is the regular one"
+assert_eq " update cron 12 [true,false,null]" "$(cat "$tmp/procd.log") $(_cli) $(cat "$tmp/cron") $(_block)" "no xray; the provider is asked again; the cron line stays; the page is told"
+assert_eq "0" "$(_holders)" "a Stop does not wait for the answer"
+_refuse; uci set gatygo.main.on_crash=direct; GATYGO_REFUSED=1; _start; GATYGO_REFUSED=''; sleep 1
+assert_eq "dns_restore fw_remove  [false,false,null]" "$(_calls) $(_cli) $(_block)" "direct: the rules and the DNS are taken back; just asked: not asked again"
+# Save & Apply switches on_crash: at once, whatever the provider answers
+_refuse; uci set gatygo.main.on_crash=block; start() { _start; }; reload_service; sleep 1
+assert_eq "dns_restore fw_apply closed update settings [true,false,null]" "$(_calls) $(_cli) $(_block)" "Save & Apply: the home network follows, one question to the provider"
+sleep 3; _refuse; uci set gatygo.main.on_crash=direct; reload_service
+assert_eq "dns_restore fw_remove" "$(_calls)" "and back"
+# Stop: the internet is open, and it is a Stop
+sleep 3; _refuse; uci set gatygo.main.on_crash=block; _start; : > "$tmp/calls"; stop_service
+assert_eq "dns_restore fw_remove off [false,false,null]" "$(_calls) $(_off) $(_block)" "Stop during a refusal opens the internet"
+assert_eq "cron removed" "$(tail -n 1 "$tmp/cron")" "and ends the updates"
+: > "$tmp/calls"; GATYGO_SELF_START=1; _start; GATYGO_SELF_START=''
+assert_eq " off" "$(_calls) $(_off)" "a start of gatygo's own after it does nothing"
+sleep 3; : > "$tmp/cli.log"; reload_service; sleep 1
+assert_eq " apply wait update settings off" "$(_calls) $(_cli) $(_off)" "nor does Save & Apply"
+# a reboot
+sleep 3; _refuse; rm -rf "$GATYGO_RUN"; boot
+assert_eq "dns_restore fw_apply closed " "$(_calls) $(_cli)" "a boot during a refusal: closed at once"
+assert_exit 0 "the provider is asked once the network is up" pgrep -f "^sleep 30$"
+for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
+uci set gatygo.main.update_interval=off; _refuse; rm -rf "$GATYGO_RUN"; boot; sleep 1
+assert_eq "dns_restore fw_apply closed  1" "$(_calls) $(_cli) $(pgrep -f "^sleep 30$" >/dev/null; echo $?)" "updates only by hand: a boot does not ask"
+_refuse; _start; sleep 1; assert_eq "update" "$(_cli)" "Start does"
+uci delete gatygo.main.update_interval; sleep 3
+uci set gatygo.main.enabled=0; _refuse; rm -rf "$GATYGO_RUN"; boot
+assert_eq "stop dns_restore fw_remove off" "$(_calls) $(_off)" "autostart off: a boot leaves it open"
+# a package upgrade with autostart off: on stays on, a first install starts nothing
+_refuse; echo block > "$GATYGO_RUN/refused"; PKG_UPGRADE=1; pkgname=gatygo; _start; assert_eq "dns_restore fw_apply closed on" "$(_calls) $(_off)" "an upgrade during a refusal: as it was"
+_refuse; PKG_UPGRADE=''; _start; assert_eq " off" "$(_calls) $(_off)" "an install over kept settings: off"
+pkgname=''; uci set gatygo.main.enabled=1
+for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
+# the first setup: the start's own update is refused
+_refuse; rm -f "$GATYGO_STATE/refused.json"; cp "$tmp/cli" "$tmp/cli.before"
+printf '#!/bin/sh\necho "$* starting=${GATYGO_STARTING:-}" >> %s\necho "{\\"code\\":\\"provider_message\\",\\"rows\\":[]}" > %s\nexit 1\n' "$tmp/cli.log" "$GATYGO_STATE/refused.json" > "$tmp/cli"
+_start; sleep 1; assert_eq "dns_restore dns_restore fw_apply closed update starting=1  [true,false,null]" "$(_calls) $(_cli) $(cat "$tmp/procd.log") $(_block)" "the first setup refused: the same state, asked once"
+mv "$tmp/cli.before" "$tmp/cli"; GATYGO_REFUSED=''
+# the link is taken away in the settings: nobody is left to refuse
+_l=$(uci get gatygo.main.sub_url); uci delete gatygo.main.sub_url; : > "$tmp/calls"; reload_service
+assert_eq "stop dns_restore fw_remove off" "$(_calls) $(_off)" "no link any more: open"
+uci set gatygo.main.sub_url="$_l"
+# servers again: the usual start, no trace of the refusal
+_refuse; echo block > "$GATYGO_RUN/refused"; rm -f "$GATYGO_STATE/refused.json"; cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
+GATYGO_SELF_START=1; start_service; GATYGO_SELF_START=''
+assert_eq "open xray open watch" "$(tr '\n' ' ' < "$tmp/procd.log" | sed 's/ $//')" "servers again: xray runs"
+assert_exit 1 "the refusal is over" test -e "$GATYGO_RUN/refused"
+start() { echo start >> "$tmp/calls"; }; uci delete gatygo.main.on_crash
+
 # no subscription (just installed): nothing to start; a link saved in the settings is applied, not started
 uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/xray.json"
 _reset; start_service; assert_eq "0 off" "$? $(_off)" "no link: nothing to start"

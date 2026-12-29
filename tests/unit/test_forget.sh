@@ -15,7 +15,8 @@ _populate() {
     for f in subscription.json xray.json headers.env last-update.env profile geo-urls.env geo-source.env check.secret dnsmasq.backup; do
         echo x > "$GATYGO_STATE/$f"
     done
-    for f in check.json ping.json crash.env crash.log swap-result stopped boot-update-done; do echo x > "$GATYGO_RUN/$f"; done
+    for f in check.json ping.json crash.env crash.log swap-result stopped refused boot-update-done; do echo x > "$GATYGO_RUN/$f"; done
+    echo '{"code":"device_limit","rows":[]}' > "$GATYGO_STATE/refused.json"
     for f in geosite.dat geoip.dat other.dat; do echo x > "$GATYGO_ASSETS/$f"; done
     echo x > "$GATYGO_CORE_DIR/xray"
     : > "$UCI_STUB_FILE"

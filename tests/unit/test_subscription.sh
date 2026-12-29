@@ -68,6 +68,10 @@ unset -f nslookup
 assert_eq "Not supported / Install it" "$(gatygo_sub_told "$tmp/k2.json")" "the message: the names of the profiles"
 jq -n '[range(9) | {remarks: "line \(.)\nnext", outbounds: [{}]}]' > "$tmp/k8.json"
 assert_eq "line 0 next / line 1 next / line 2 next / line 3 next / line 4 next" "$(gatygo_sub_told "$tmp/k8.json")" "in one line, five of them at most"
+assert_eq '9 "line 0 next" "line 8 next"' "$(gatygo_sub_rows "$tmp/k8.json" | jq -r '"\(length) \(.[0] | tojson) \(.[-1] | tojson)"')" "the rows of a refusal: all of them"
+jq -n '[range(300) | {remarks: ("é" * 300), outbounds: [{}]}]' > "$tmp/k9.json"
+assert_eq "200 200" "$(gatygo_sub_rows "$tmp/k9.json" | jq -r '"\(length) \(.[0] | length)"')" "within bounds"
+echo '<html>' > "$tmp/k9.json"; assert_eq "[]" "$(gatygo_sub_rows "$tmp/k9.json")" "none in a web page"
 
 # --- profiles: everything, balancer configs first
 _p=$(gatygo_sub_profiles "$FIX")

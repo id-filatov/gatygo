@@ -39,8 +39,8 @@ _gatygo_su_write() {
         && mv "$_gatygo_su_f.tmp" "$_gatygo_su_f"
 }
 
-# The link and Send device ID of the last good download, in $GATYGO_STATE/fetched.env (the link as
-# its sha256: it is a secret). With updates only by hand, Save & Apply downloads again only when
+# The link and Send device ID of the last download that was good, or that the provider refused, in
+# $GATYGO_STATE/fetched.env (the link as its sha256: it is a secret). With updates only by hand, Save & Apply downloads again only when
 # the settings no longer match them (`gatygo update settings`). An update notes them, and so does a
 # move by the provider: the link it writes to the settings is not one changed by hand.
 

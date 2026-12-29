@@ -43,15 +43,17 @@ usage() {
 # The first run from the page: store the link, turn autostart on, start the VPN. `start` downloads
 # the subscription when there is no config yet. Done here and not through a UCI apply: the
 # init script's reload trigger only exists while procd knows the service (not after a stop).
-# With a config there already `start` runs that one: the new link is downloaded right after.
+# With a config there already `start` runs that one: the new link is downloaded right after. So it is
+# while a provider refuses (`start` waits for no answer then), the link of before too.
 cmd_connect() {
 	case $1 in http://?* | https://?*) ;; *) gatygo_is_key "$1" || usage ;; esac
 	_init=${GATYGO_INIT:-/etc/init.d/gatygo}
 	_kept=0
 	[ ! -s "$GATYGO_STATE/xray.json" ] || _kept=1
+	if gatygo_sub_refused; then _kept=1; rm -f "$GATYGO_STATE/fetched.env"; fi
 	uci set gatygo.main.sub_url="$1" && uci set gatygo.main.enabled=1 && uci commit gatygo || return 1
 	"$_init" enable
-	"$_init" start
+	GATYGO_REFUSED=$_kept "$_init" start
 	[ "$_kept" = 0 ] || cmd_update settings
 }
 
@@ -212,7 +214,8 @@ cmd_rules() {
 		fi
 	fi
 	_applied=$(cat "$GATYGO_STATE/rules.json" 2>/dev/null)
-	if gatygo_updating || [ "${_applied:-[]}" != "$_rules" ]; then _pending=true; fi
+	# (no config to carry them while the provider refuses)
+	if gatygo_updating || { ! gatygo_sub_refused && [ "${_applied:-[]}" != "$_rules" ]; }; then _pending=true; fi
 	if [ "$_available$_api$_pending" = truetruefalse ]; then
 		_status=$(gatygo_rules_status "$GATYGO_STATE/xray.json" "$_rules")
 	else
@@ -310,14 +313,18 @@ cmd_update() {
 	gatygo_dns_unless_running
 	gatygo_update
 	_rc=$?
-	if gatygo_xray_running; then
+	# refused: what is around the VPN is the init script's (procd may still list an xray that is exiting)
+	if gatygo_sub_refused; then
+		:
+	elif gatygo_xray_running; then
 		gatygo_load_config
 		gatygo_dns_if_running "$GATYGO_STATE/xray.json" gatygo_cron_sync "$(gatygo_update_schedule)"
 	# the VPN waited with default geo files that did not fit its config: an update that went
-	# through brought a config and files that do
-	elif [ "$_rc" = 0 ] && [ -f "$GATYGO_RUN/geo-wait" ] && [ ! -f "$GATYGO_RUN/stopped" ]; then
+	# through brought a config and files that do. Or the provider refused until now
+	elif [ "$_rc" = 0 ] && { [ -f "$GATYGO_RUN/geo-wait" ] || [ -f "$GATYGO_RUN/refused" ]; } && [ ! -f "$GATYGO_RUN/stopped" ]; then
 		gatygo_update_unlock
-		"$GATYGO_INIT" start >/dev/null 2>&1
+		trap - EXIT
+		GATYGO_SELF_START=1 "$GATYGO_INIT" start >/dev/null 2>&1
 	fi
 	return $_rc
 }
@@ -368,6 +375,10 @@ cmd_select() {
 		return 2
 	}
 	trap gatygo_update_unlock EXIT
+	if gatygo_sub_refused; then
+		gatygo_select_result error refused "the provider gives no servers now; the saved profile stays"
+		return 1
+	fi
 	uci set gatygo.main.profile="$1" && uci commit gatygo
 	gatygo_load_config
 	[ -s "$GATYGO_STATE/subscription.json" ] || {
@@ -428,6 +439,8 @@ cmd_apply() {
 	done
 	trap gatygo_update_unlock EXIT
 	_upgrade_rebuilds && return 0
+	# the provider refuses: there is no subscription, the update that brings one builds it
+	if gatygo_sub_refused; then return 0; fi
 	_sub=$GATYGO_STATE/subscription.json _hdr=$GATYGO_STATE/headers.env
 	# the VPN waits for its geo files (lib/geo.sh): no config can be tested without them, and the start
 	# they bring builds it with the settings as they are then; but one that needs none any more is
@@ -523,9 +536,15 @@ cmd_status() {
 	_interval=$(gatygo_update_interval_hours)
 	_auto=true
 	gatygo_auto_update || _auto=false
-	[ "$_running$_auto" = truetrue ] && _next=$(gatygo_next_update "$_interval")
+	{ [ "$_running" = true ] || [ -f "$GATYGO_RUN/refused" ]; } && [ "$_auto" = true ] && _next=$(gatygo_next_update "$_interval")
 	_profiles='[]'
-	[ -s "$GATYGO_STATE/subscription.json" ] && _profiles=$(gatygo_sub_profiles "$GATYGO_STATE/subscription.json")
+	# the provider refuses (lib/update.sh): why, the names it sent, and whether the home network is closed
+	_refused=/dev/null _block=false
+	if gatygo_sub_refused; then
+		_refused=$GATYGO_STATE/refused.json
+		[ "$(cat "$GATYGO_RUN/refused" 2>/dev/null)" != block ] || _block=true
+	fi
+	[ "$_refused" = /dev/null ] && [ -s "$GATYGO_STATE/subscription.json" ] && _profiles=$(gatygo_sub_profiles "$GATYGO_STATE/subscription.json")
 	_upgrade=$(gatygo_upgrade_status_json)
 	# when the provider moved the subscription to the link in use, until the notice is hidden
 	_moved=$(gatygo_suburl_moved "$GATYGO_SUB_URL")
@@ -546,6 +565,7 @@ cmd_status() {
 			--arg result "${RESULT:-}" --arg code "${CODE:-}" --arg time "${TIME:-}" --arg message "${MESSAGE:-}" --arg text "${TEXT:-}" \
 			--argjson last_select "$_select" --arg interval "$_interval" --argjson auto_update "$_auto" --arg next "$_next" \
 			--argjson upgrade "$_upgrade" --arg moved "$_moved" --argjson geowait "$_geowait" \
+			--slurpfile refused "$_refused" --argjson block "$_block" \
 			--arg announce "${GATYGO_ANNOUNCE:-}" --arg site "${GATYGO_SITE_URL:-}" --arg support "${GATYGO_SUPPORT_URL:-}" \
 			--arg info_text "${GATYGO_INFO_TEXT:-}" --arg info_color "${GATYGO_INFO_COLOR:-}" \
 			--arg info_btext "${GATYGO_INFO_BUTTON_TEXT:-}" --arg info_blink "${GATYGO_INFO_BUTTON_LINK:-}" \
@@ -564,6 +584,7 @@ cmd_status() {
 			  userinfo: {upload: $up, download: $down, total: $total, expire: $expire},
 			  last_update: {result: $result, code: $code, time: $time, message: $message, text: $text},
 			  last_select: $last_select,
+			  refused: ($refused[0] // null | if . then . + {$block} else . end),
 			  update_interval: ($interval | tonumber), auto_update: $auto_update,
 			  next_update: (if $next == "" then null else ($next | tonumber) end),
 			  geo: {geosite_mtime: $geosite, geoip_mtime: $geoip, wait: $geowait},

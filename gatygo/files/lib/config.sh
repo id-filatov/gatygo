@@ -46,6 +46,11 @@ _gatygo_env_get() {
     sed -n "s/^$2='\(.*\)'\$/\1/p" "$1" 2>/dev/null | head -n 1 | sed "s/'\\\\''/'/g"
 }
 
+# gatygo_sub_refused — exit 0 while the provider refuses to give servers (lib/update.sh): refused.json has
+# the code and the rows it sent, and there is no config. $GATYGO_RUN/refused: the VPN would be on, and
+# the init script treats the home network as on_crash says (what is in there).
+gatygo_sub_refused() { [ -f "$GATYGO_STATE/refused.json" ]; }
+
 # gatygo_os_version — DISTRIB_RELEASE of the running OpenWrt (x-ver-os header)
 gatygo_os_version() {
     sed -n "s/^DISTRIB_RELEASE='\(.*\)'/\1/p" "$GATYGO_SYSROOT/etc/openwrt_release" 2>/dev/null

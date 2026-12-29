@@ -94,17 +94,20 @@ assert_eq "🌐 Auto" "$(_last PROFILE)" "fell back to the first balancer profil
 uci set gatygo.main.profile="📍 Bravo"; gatygo_update 2>>"$tmp/stderr.log"
 _sha_de=$(sha256sum < "$GATYGO_STATE/xray.json")
 
-# --- panel errors keep the current config
+# --- the provider's refusal is obeyed (more below); other errors keep the current config
 uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub-maxdev
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "device limit -> error"
 case $(_last MESSAGE) in *"device limit"*) _t_ok ;; *) _t_bad "message mentions the device limit: $(_last MESSAGE)" ;; esac
 assert_eq "device_limit" "$(_last CODE)" "CODE=device_limit"
-assert_eq "$_sha_de" "$(sha256sum < "$GATYGO_STATE/xray.json")" "config untouched on device limit"
-assert_eq "📍 Bravo" "$(cat "$GATYGO_STATE/profile")" "a failed update does not forget the profile in use"
+assert_exit 1 "device limit: the old config is not used any more" test -e "$GATYGO_STATE/xray.json"
+assert_exit 1 "nor are the old servers" test -e "$GATYGO_STATE/subscription.json"
+uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub; gatygo_update 2>>"$tmp/stderr.log"
+assert_eq "$_sha_de" "$(sha256sum < "$GATYGO_STATE/xray.json")" "servers again: the saved country, as before"
 uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub-broken
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "HTTP 500 -> error"
 assert_eq "fetch_failed" "$(_last CODE)" "CODE=fetch_failed"
 assert_eq "$_sha_de" "$(sha256sum < "$GATYGO_STATE/xray.json")" "config untouched on HTTP error"
+assert_eq "📍 Bravo" "$(cat "$GATYGO_STATE/profile")" "a failed update does not forget the profile in use"
 uci set gatygo.main.sub_url=http://127.0.0.1:1/sub
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "unreachable -> error"
 uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub
@@ -383,16 +386,16 @@ uci set gatygo.main.sub_url="$_sub"; mv "$tmp/lu.keep" "$GATYGO_STATE/last-updat
 
 # --- a switch keeps the update's outcome: a failed update stays failed and its time stays its own;
 #     the switch has a record of its own until the next update applies the saved country again
-uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub-maxdev
+uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub-broken
 gatygo_update 2>>"$tmp/stderr.log"
 uci set gatygo.main.sub_url="$_sub"
 _t0=$(_last TIME)
 assert_eq "null" "$(sh "$CLI" status | jq -c .last_select)" "no switch yet: nothing to show"
 sleep 1
 assert_exit 0 "a switch after a failed update goes through" sh "$CLI" select "📍 Bravo"
-assert_eq "error device_limit $_t0" "$(_last RESULT) $(_last CODE) $(_last TIME)" "the failed update stays as it was"
+assert_eq "error fetch_failed $_t0" "$(_last RESULT) $(_last CODE) $(_last TIME)" "the failed update stays as it was"
 assert_eq "ok applied" "$(sh "$CLI" status | jq -r '"\(.last_select.result) \(.last_select.code)"')" "the switch reports its own result"
-assert_eq "error device_limit" "$(sh "$CLI" status | jq -r '"\(.last_update.result) \(.last_update.code)"')" "status keeps the update's"
+assert_eq "error fetch_failed" "$(sh "$CLI" status | jq -r '"\(.last_update.result) \(.last_update.code)"')" "status keeps the update's"
 gatygo_update 2>>"$tmp/stderr.log"
 assert_eq "ok null" "$(_last RESULT) $(sh "$CLI" status | jq -c .last_select)" "the next update: the switch's result is done with"
 
@@ -605,7 +608,7 @@ _mark; gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a saved way that 
 assert_eq "/sub gatygo/dev;/sub $MX|mixed" "$(_asked)|$(_way)" "the others follow, the saved one is not asked twice"
 
 # --- a message in place of the subscription: Xray JSON whose servers are none (a provider that does
-# not serve gatygo's name). It is no subscription: the next name is asked, and what works stays
+# not serve gatygo's name). It is no subscription: the next name is asked; a message to every name is a refusal
 _names0=${NSLOOKUP_STUB_FILE:-}
 export NSLOOKUP_STUB_FILE="$tmp/names"
 printf 'one.example.com 192.0.2.10\nstub.example.com 192.0.2.11\n' > "$NSLOOKUP_STUB_FILE"
@@ -619,12 +622,12 @@ _to sub-stubexact; assert_eq "0 happ" "$? $(_way)" "a message to every name but 
 uci set gatygo.main.sub_url=$M/sub-stub
 printf "GATYGO_WAY='gatygo'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub-stub" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0 mixed" "$? $(_way)" "gatygo's name saved: the next one all the same"
-_xr=$(sha256sum < "$GATYGO_STATE/xray.json"); _sj=$(sha256sum < "$GATYGO_STATE/subscription.json"); _pr=$(cat "$GATYGO_STATE/profile")
 _to sub-stuball; assert_eq "1" "$?" "a message to every name"
 assert_eq "7" "$(_asked | tr ';' '\n' | grep -c .)" "every way is asked once"
 assert_eq "error provider_message" "$(_last RESULT) $(_last CODE)" "CODE=provider_message"
 assert_eq "Your plan has ended" "$(_last TEXT)" "what the provider says is kept for the page"
-assert_eq "$_xr $_sj $_pr" "$(sha256sum < "$GATYGO_STATE/xray.json") $(sha256sum < "$GATYGO_STATE/subscription.json") $(cat "$GATYGO_STATE/profile")" "the config, the countries and the profile stay"
+assert_eq "" "$(cd "$GATYGO_STATE" && ls xray.json subscription.json profile 2>/dev/null)" "the config, the countries and the profile in use go"
+assert_eq '{"code":"provider_message","rows":["Your plan has ended"]}' "$(cat "$GATYGO_STATE/refused.json")" "the refusal is kept with its rows"
 assert_eq "5 5" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_USERINFO_DOWNLOAD) $(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_USERINFO_TOTAL)" "the traffic and the notices that came with it are the page's"
 assert_eq "$(printf '%s' "$M/sub-stuball" | sha256sum | cut -d' ' -f1) -rw-------" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR) $(ls -l "$GATYGO_STATE/headers.env" | cut -c1-10)" "noted as this link's, 0600"
 assert_eq "provider_message Your plan has ended" "$(sh "$CLI" status | jq -r '"\(.last_update.code) \(.last_update.text)"')" "the status has it"
@@ -639,6 +642,96 @@ assert_eq "/sub-one gatygo/dev;/sub-one $MX" "$(_asked)" "after one more request
 _to sub-oneown; assert_eq "0 gatygo 1" "$? $(_way) $(jq length "$GATYGO_STATE/subscription.json")" "one server to gatygo's name, nothing to the next: it is the subscription"
 assert_eq "/sub-oneown gatygo/dev;/sub-oneown $MX" "$(_asked)" "after one more request too"
 assert_eq "Example VPN" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_PROFILE_TITLE)" "with the headers of its own answer"
+
+# --- the provider refuses: the old servers are not used any more, xray stops, and the VPN comes back by
+# itself with the servers. The init script here notes what it is called with
+printf '#!/bin/sh\n[ "$1" = running ] || echo "$1 self=${GATYGO_SELF_START:-} asked=${GATYGO_REFUSED:-}" >> %s\n[ "$1" != running ]\n' "$tmp/refused.log" > "$tmp/refused-init"; chmod +x "$tmp/refused-init"
+_init0=$GATYGO_INIT; GATYGO_INIT=$tmp/refused-init
+# _answers BODY HEADER... — what /sub-file gives to every name
+_answers() { printf '%s' "$1" > "$tmp/geo-src/sub.body"; shift; printf '%s\n' "$@" > "$tmp/geo-src/sub.headers"; }
+_row() { jq -nc --arg r "$1" '{remarks: $r, outbounds: [{tag: "proxy", protocol: "vless", settings: {vnext: [{address: "0.0.0.0", port: 1, users: [{id: "00000000-0000-0000-0000-000000000000"}]}]}}]}'; }
+_calls() { tr '\n' ';' < "$tmp/refused.log"; : > "$tmp/refused.log"; }
+_refused() { sh "$CLI" status | jq -c .refused; }
+_h() { _gatygo_env_get "$GATYGO_STATE/headers.env" "GATYGO_$1"; }
+_up() { sh "$CLI" update 2>>"$tmp/stderr.log"; }
+_page='<html>not a subscription</html>' _traffic='subscription-userinfo: upload=1; download=2; total=3; expire=4102444800'
+uci set gatygo.main.profile="📍 Bravo"; _to sub; _calls >/dev/null; rm -f "$GATYGO_RUN/stopped" "$GATYGO_RUN/refused"
+assert_eq "null" "$(_refused)" "status: nothing is refused"
+# the limit beside real servers: a refusal, their names are the rows, all of them
+_to sub-maxdev; assert_eq "1 device_limit start self=1 asked=1;" "$? $(_last CODE) $(_calls)" "the device limit: the init script is told to take xray down"
+assert_eq "device_limit 22 false" "$(_refused | jq -r '"\(.code) \(.rows | length) \(.block)"')" "status: the refusal with every name"
+assert_eq "[] " "$(sh "$CLI" status | jq -r '"\(.profiles) \(.profile_used)"')" "no countries, none in use"
+assert_eq "📍 Bravo" "$(uci get gatygo.main.profile)" "the saved country is the user's"
+assert_eq "-rw-------" "$(ls -l "$GATYGO_STATE/refused.json" | cut -c1-10)" "refused.json is 0600"
+# it goes on: nothing is done twice, nothing written again
+echo block > "$GATYGO_RUN/refused"; touch -d '2026-01-01 00:00:00' "$GATYGO_STATE/refused.json" "$GATYGO_STATE/headers.env"
+export GATYGO_CRONTAB="$tmp/refused.cron" GATYGO_CRON_INIT=/src/tests/stubs/cron-init
+_up; assert_eq "1 " "$? $(_calls)" "the same refusal again: the init script is not called"
+assert_eq "2026-01-01" "$(date -r "$GATYGO_STATE/refused.json" +%Y-%m-%d)" "the flash is not written"
+assert_eq "2026-01-01" "$(date -r "$GATYGO_STATE/headers.env" +%Y-%m-%d)" "nor with the same headers"
+assert_eq "0 */3 * * * /usr/bin/gatygo update # gatygo" "$(cat "$GATYGO_CRONTAB")" "the cron line follows the provider's interval"
+assert_eq "true true" "$(sh "$CLI" status | jq -r '"\(.refused.block) \(.next_update != null)"')" "status: the home network is closed, the updates go on"
+# no old config back, no crash
+: > "$GATYGO_INIT_LOG"
+assert_exit 0 "apply during a refusal: nothing to do" sh "$CLI" apply
+assert_exit 1 "no config from it" test -e "$GATYGO_STATE/xray.json"
+assert_eq "device_limit" "$(_last CODE)" "the update's result stays"
+uci set gatygo.main.update_interval=off; sh "$CLI" apply; assert_eq "device_limit" "$(_last CODE)" "with updates only by hand too"
+_mark; sh "$CLI" update settings; assert_eq "0 " "$? $(_asked)" "Save & Apply with nothing of the subscription's changed does not ask the provider then"
+uci delete gatygo.main.update_interval
+assert_exit 1 "a country cannot be chosen" sh "$CLI" select "📍 Alpha"
+assert_eq "📍 Bravo refused" "$(uci get gatygo.main.profile) $(sh "$CLI" status | jq -r .last_select.code)" "the saved one stays"
+assert_eq '[]' "$(sh "$CLI" ping | jq -c .profiles)" "ping: nothing to measure"
+assert_eq 'false false none false []' "$(sh "$CLI" check | jq .available) $(sh "$CLI" route example.com | jq .available) $(sh "$CLI" routing | jq -r .mode) $(sh "$CLI" nodes | jq .api) $(sh "$CLI" nodes | jq -c .nodes)" "check, route, routing, nodes"
+uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=rare.example'; uci set 'gatygo.@rule[0].to=direct'
+assert_eq 'false false 1' "$(sh "$CLI" rules | jq -r '"\(.available) \(.pending) \(.rules | length)"')" "rules: saved, nothing is on its way"
+uci delete 'gatygo.@rule[0]'
+assert_exit 0 "relay-check" sh "$CLI" relay-check
+# an ordinary failure during it: the refusal stays
+uci set gatygo.main.sub_url=$M/sub-broken; _up; assert_eq "1 fetch_failed device_limit" "$? $(_last CODE) $(_refused | jq -r .code)" "no answer: still refused"
+# servers again
+_calls >/dev/null; _to sub; _up; assert_eq "0 start self=1 asked=;" "$? $(_calls)" "servers again: the VPN is started by itself"
+assert_eq "null 22 📍 Bravo" "$(_refused) $(sh "$CLI" status | jq -r '"\(.profiles | length) \(.profile_used)"')" "with the saved country"
+rm -f "$GATYGO_RUN/refused"; _up; assert_eq "" "$(_calls)" "once"
+# the VPN is stopped by hand: nothing is closed or started, then or after
+touch "$GATYGO_RUN/stopped"; _to sub-maxdev; _up; assert_eq "device_limit false " "$(_refused | jq -r '"\(.code) \(.block)"') $(_calls)" "stopped: the refusal is noted, no more"
+_to sub; _up; assert_eq "null " "$(_refused) $(_calls)" "servers again: still stopped"
+rm -f "$GATYGO_RUN/stopped"
+# an update the init script runs itself (a start without a config): the start does the rest
+export GATYGO_STARTING=1; _to sub-maxdev; assert_eq "device_limit " "$(_refused | jq -r .code) $(_calls)" "inside a start: no second one"; unset GATYGO_STARTING
+# the limit without rows; what its answer says of the traffic is the page's
+_to sub; _calls >/dev/null; _answers "$_page" 'x-hwid-max-devices-reached: true' "$_traffic"
+_to sub-file; assert_eq '{"code":"device_limit","rows":[],"block":false}' "$(_refused)" "the limit and no rows: an empty list"
+assert_eq "1 2 3 4102444800" "$(_h USERINFO_UPLOAD) $(_h USERINFO_DOWNLOAD) $(_h USERINFO_TOTAL) $(_h USERINFO_EXPIRE)" "the traffic and the term of this answer"
+# every row, in order, on one line each and of a bounded length
+_answers "$(for _i in 1 2 3 4 5 6; do _row "row $_i"; done | jq -sc --arg long "$(printf 'x%.0s' $(seq 1 300))" '.[1].remarks = "two\nlines" | .[5].remarks = $long')" 'x-hwid-max-devices-reached: true'
+_to sub-file; assert_eq '["row 1","two lines","row 3","row 4","row 5"] 200' "$(_refused | jq -c '.rows[:5]') $(_refused | jq '.rows[5] | length')" "all the rows, not five"
+_answers "$(printf 'vless://%s@0.0.0.0:1#Limit%%20reached\nvless://%s@relay-1.example.com:443?security=none#Alpha\n' 00000000-0000-0000-0000-000000000000 11111111-1111-1111-1111-111111111111)" 'x-hwid-max-devices-reached: true'
+_to sub-file; assert_eq '["Limit reached","Alpha"]' "$(_refused | jq -c .rows)" "links alike: the messages and the servers"
+# the provider needs the device ID
+_to sub; _answers "$_page" 'x-hwid-not-supported: true' "$_traffic"
+_to sub-file; assert_eq '1 hwid_required {"code":"hwid_required","rows":[],"block":false} 2' "$? $(_last CODE) $(_refused) $(_h USERINFO_DOWNLOAD)" "x-hwid-not-supported and no servers: a refusal"
+_answers "[$(_row 'Turn the device ID on')]" 'x-hwid-not-supported: true'
+_to sub-file; assert_eq 'provider_message ["Turn the device ID on"]' "$(_last CODE) $(_refused | jq -c .rows)" "with a message: the message"
+_answers "$(cat "$FIXTURES/subscription.json")" 'x-hwid-not-supported: true'
+_to sub-file; assert_eq "0 null" "$? $(_refused)" "with servers: no refusal"
+# no subscription and no refusal: the old servers stay; what the answer says of the traffic is kept, what it
+# does not say wipes nothing
+_to sub-msgs; _a0=$(_h ANNOUNCE) _i0=$(_h INFO_TEXT) _x0=$(sha256sum < "$GATYGO_STATE/xray.json")
+_answers "$_page" 'content-type: text/html'
+_to sub-file; assert_eq "not_recognised null $_x0" "$(_last CODE) $(_refused) $(sha256sum < "$GATYGO_STATE/xray.json")" "a web page: the old servers stay"
+assert_eq "$_a0|$_i0|123456789|Example VPN" "$(_h ANNOUNCE)|$(_h INFO_TEXT)|$(_h USERINFO_DOWNLOAD)|$(_h PROFILE_TITLE)" "and what is stored"
+_answers "$_page" "$_traffic"
+_to sub-file; assert_eq "$_a0|2|4102444800" "$(_h ANNOUNCE)|$(_h USERINFO_DOWNLOAD)|$(_h USERINFO_EXPIRE)" "its traffic and term are kept, the announcement stays"
+_answers "$_page" "announce: It's over"
+_to sub-file; assert_eq "It's over|2|Example VPN|3" "$(_h ANNOUNCE)|$(_h USERINFO_DOWNLOAD)|$(_h PROFILE_TITLE)|$(_h UPDATE_INTERVAL)" "its announcement is kept, the rest stays"
+# connect with a link that is refused, and with another one after it: asked at once, not left to the next update
+rm -f "$GATYGO_STATE"/*.json; _to sub-maxdev; echo block > "$GATYGO_RUN/refused"; _calls >/dev/null; uci set gatygo.main.update_interval=off
+_mark; sh "$CLI" connect "$M/sub-maxdev" 2>>"$tmp/stderr.log"
+assert_eq "enable self= asked=;start self= asked=1; /sub-maxdev" "$(_calls) $(_asked | sed 's/ .*//')" "the same link by hand: the provider is asked"
+sh "$CLI" connect "$M/sub" 2>>"$tmp/stderr.log"; assert_eq "null 22" "$(_refused) $(jq length "$GATYGO_STATE/subscription.json")" "another link: its countries"
+uci delete gatygo.main.update_interval
+GATYGO_INIT=$_init0; rm -f "$GATYGO_RUN/refused"; unset GATYGO_CRONTAB GATYGO_CRON_INIT; uci set gatygo.main.profile=''
 
 # --- the router's DNS goes through the tunnel: with its servers dead no name is found, the panel's
 # either. The resolver outside the tunnel is asked then (here the nslookup stub knows the name alone)
@@ -806,6 +899,7 @@ assert_eq "streisand  22" "$(_way) $(_gatygo_env_get "$GATYGO_STATE/sub-way.env"
 uci set gatygo.main.sub_url=$M/sub-linksmsg
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "a list that is a message is no subscription"
 assert_eq "provider_message The app is too old / Update it" "$(_last CODE) $(_last TEXT)" "the message is told"
+assert_eq '["The app is too old","Update it"]' "$(sh "$CLI" status | jq -c .refused.rows)" "and its lines are the rows"
 
 # --- a server's key in the link's place: nothing is downloaded
 uci set "gatygo.main.sub_url=hysteria2://k3ysecret@relay-9.example.com:443?sni=n.example#My server"
