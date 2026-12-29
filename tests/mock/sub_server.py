@@ -40,6 +40,8 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
   GET /sub-linksmsg  a base64 list that is a message, to everyone
   GET /sub-file     the file sub.body of GEO_DIR as it is, to every name, with the headers in sub.headers
                     there ("Name: value" lines), 400 to /json
+  GET /sub-ownfile  /sub-file to "gatygo/...", /json too; to the rest what sub.rest says: an HTTP status,
+                    "drop" (no answer) or "page" (200 and a web page)
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
@@ -247,7 +249,16 @@ class H(BaseHTTPRequestHandler):
             names = {k.lower() for k, _ in extra}
             hdrs = [h for h in hdrs if h[0].lower() not in names] + extra + always
             self._send(200, BODY_NOGEO if path == "/sub-nogeo" else BODY, hdrs)
-        elif path == "/sub-file":
+        elif path in ("/sub-file", "/sub-ownfile"):
+            if path == "/sub-ownfile" and not ua.startswith("gatygo/"):
+                rest = open(os.path.join(GEO_DIR, "sub.rest")).read().strip()
+                if rest == "drop":
+                    self.close_connection = True
+                elif rest == "page":
+                    self._send(200, b"<html>maintenance</html>", [("Content-Type", "text/html")])
+                else:
+                    self._send(int(rest), b"refused", [("Content-Type", "text/plain")])
+                return
             if json_path:
                 self._send(400)
                 return

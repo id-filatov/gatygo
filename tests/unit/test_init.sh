@@ -442,12 +442,23 @@ mv "$tmp/cli.before" "$tmp/cli"; GATYGO_REFUSED=''
 # the link is taken away in the settings: nobody is left to refuse
 _l=$(uci get gatygo.main.sub_url); uci delete gatygo.main.sub_url; : > "$tmp/calls"; reload_service
 assert_eq "stop dns_restore fw_remove off" "$(_calls) $(_off)" "no link any more: open"
+assert_exit 1 "and no refusal" test -e "$GATYGO_STATE/refused.json"
+_refuse; touch "$GATYGO_RUN/stopped"; reload_service; assert_eq "" "$(_calls)" "the VPN stopped before: nothing to stop"
+assert_exit 1 "the refusal goes too" test -e "$GATYGO_STATE/refused.json"
+_refuse; start_service; assert_exit 1 "so it does at a start" test -e "$GATYGO_STATE/refused.json"
 uci set gatygo.main.sub_url="$_l"
 # servers again: the usual start, no trace of the refusal
 _refuse; echo block > "$GATYGO_RUN/refused"; rm -f "$GATYGO_STATE/refused.json"; cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
 GATYGO_SELF_START=1; start_service; GATYGO_SELF_START=''
 assert_eq "open xray open watch" "$(tr '\n' ' ' < "$tmp/procd.log" | sed 's/ $//')" "servers again: xray runs"
 assert_exit 1 "the refusal is over" test -e "$GATYGO_RUN/refused"
+_refuse; touch "$GATYGO_RUN/stopped"; start_service; assert_eq "block" "$(cat "$GATYGO_RUN/refused" 2>&1)" "a Start after a Stop: marked before service_started"
+# a start sees the refusal, and the update that runs ends it before the start is over: the mark is still
+# there for that update, which starts the VPN
+_refuse; echo block > "$GATYGO_RUN/refused"; start_service; rm -f "$GATYGO_STATE/refused.json"
+assert_exit 0 "the mark stays until xray is started" test -e "$GATYGO_RUN/refused"
+_reset; echo block > "$GATYGO_RUN/refused"; start_service; assert_eq "1 block" "$? $(cat "$GATYGO_RUN/refused" 2>&1)" "a start that comes to nothing keeps it too"
+cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
 start() { echo start >> "$tmp/calls"; }; uci delete gatygo.main.on_crash
 
 # no subscription (just installed): nothing to start; a link saved in the settings is applied, not started

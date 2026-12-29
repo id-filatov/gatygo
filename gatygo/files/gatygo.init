@@ -55,7 +55,7 @@ boot() {
 
 start_service() {
 	_gatygo_env
-	if _gatygo_unset; then _gatygo_mark_stopped; return 0; fi
+	if _gatygo_unset; then rm -f "$GATYGO_STATE/refused.json"; _gatygo_mark_stopped; return 0; fi
 	_gatygo_own_start=0
 	[ "${GATYGO_GEO_START:-}${GATYGO_SELF_START:-}" = '' ] || _gatygo_own_start=1
 	# a package upgrade calls `start` too (default_postinst, with PKG_UPGRADE=1): a VPN stopped by
@@ -81,10 +81,11 @@ start_service() {
 	# the old core an upgrade kept for its rollback, left behind when the power went mid-way
 	gatygo_locked upgrade || rm -rf "$GATYGO_CORE_DIR.prev"
 	gatygo_crash_clear
-	rm -f "$GATYGO_RUN/refused"
 	# no xray: procd stops the one that runs; service_started does the rest
 	if gatygo_sub_refused; then
 		rm -f "$GATYGO_RUN/geo-wait" "$GATYGO_RUN/geo-start"
+		# at once: an update that ends the refusal before service_started starts the VPN by it
+		echo "$GATYGO_ON_CRASH" > "$GATYGO_RUN/refused"
 		return 0
 	fi
 	# geo files that are not the provider's live in RAM (lib/geo.sh): after a reboot they come again in
@@ -134,6 +135,8 @@ start_service() {
 	if [ "${GATYGO_GEO_START:-}" = 1 ] || { [ -f "$GATYGO_RUN/apply-wanted" ] && ! gatygo_xray_running; }; then
 		/usr/bin/gatygo apply >/dev/null 2>&1
 	fi
+	# (not before: an update that ends the refusal meanwhile starts the VPN by it)
+	rm -f "$GATYGO_RUN/refused"
 	procd_open_instance xray
 	procd_set_param command "$GATYGO_XRAY" run -c "$GATYGO_STATE/xray.json"
 	# the core's pin is a part of the instance: a replaced core means a restart; so does a new
@@ -249,6 +252,7 @@ reload_service() {
 	_gatygo_env
 	if _gatygo_unset; then
 		# the link was taken away while its provider refused: nothing is left to wait for
+		rm -f "$GATYGO_STATE/refused.json"
 		[ ! -f "$GATYGO_RUN/refused" ] || stop
 		return 0
 	fi

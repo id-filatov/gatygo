@@ -634,6 +634,7 @@ assert_eq "provider_message Your plan has ended" "$(sh "$CLI" status | jq -r '"\
 _to sub-stubrefuse; assert_eq "1 provider_message" "$? $(_last CODE)" "a message to gatygo's name, a refusal to the next: the message is the answer"
 assert_eq "/sub-stubrefuse gatygo/dev;/sub-stubrefuse $MX" "$(_asked)" "and no other name after the refusal"
 assert_eq "App not supported / Install <b>Another</b> app" "$(_last TEXT)" "as the provider wrote it"
+assert_eq "provider_message" "$(jq -r .code "$GATYGO_STATE/refused.json")" "the refusal there was stays in force"
 _to sub; assert_eq "ok " "$(_last RESULT) $(_last TEXT)" "a good update: no text is left"
 # one server to gatygo's name: a message on a server that has an address, or all there is. One more name tells
 _to sub-stubreal; assert_eq "0 mixed 22" "$? $(_way) $(jq length "$GATYGO_STATE/subscription.json")" "one server to gatygo's name, many to the next: the many"
@@ -715,6 +716,52 @@ _answers "[$(_row 'Turn the device ID on')]" 'x-hwid-not-supported: true'
 _to sub-file; assert_eq 'provider_message ["Turn the device ID on"]' "$(_last CODE) $(_refused | jq -c .rows)" "with a message: the message"
 _answers "$(cat "$FIXTURES/subscription.json")" 'x-hwid-not-supported: true'
 _to sub-file; assert_eq "0 null" "$? $(_refused)" "with servers: no refusal"
+# gatygo's own name alone gets the message, or the wish for the device ID: no refusal, the servers stay
+# whatever the other names' requests end with
+_to sub; _calls >/dev/null
+_st() { sha256sum < "$GATYGO_STATE/xray.json"; sha256sum < "$GATYGO_STATE/subscription.json"; }
+_s0=$(_st)
+_own() { echo "$1" > "$tmp/geo-src/sub.rest"; uci set gatygo.main.sub_url=$M/sub-ownfile; _way_own; _up; echo "$(_last CODE)|$(_last TEXT)|$(_refused)|$(_calls)|$([ "$(_st)" = "$_s0" ] && echo same)"; }
+_way_own() { rm -f "$GATYGO_STATE/sub-way.env"; }
+for _w in new saved; do
+    [ "$_w" = new ] || _way_own() { printf "GATYGO_WAY='gatygo'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' "$M/sub-ownfile" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"; }
+    _answers "[$(_row 'App not supported')]" 'x-hwid-not-supported: true'
+    for _r in drop 502 429; do assert_eq "fetch_failed||null||same" "$(_own $_r)" "a message to gatygo's name ($_w), $_r to the rest: an outage"; done
+    assert_eq "not_recognised||null||same" "$(_own page)" "a message to gatygo's name ($_w), a web page to the rest: not recognised"
+    assert_eq "provider_message|App not supported|null||same" "$(_own 403)" "a message to gatygo's name ($_w), 403 to the rest: it is told, nothing goes"
+    _answers "$_page" 'x-hwid-not-supported: true'
+    for _r in drop 502 429 403; do assert_eq "fetch_failed||null||same" "$(_own $_r)" "the device ID wanted of gatygo's name ($_w), $_r to the rest: no refusal"; done
+    assert_eq "not_recognised||null||same" "$(_own page)" "the device ID wanted of gatygo's name ($_w), a web page to the rest"
+done
+case $(_own 502; _last MESSAGE) in *"HTTP 502"*) _t_ok ;; *) _t_bad "the message has the main request's status: $(_last MESSAGE)" ;; esac
+echo drop > "$tmp/geo-src/sub.rest"; _way_own; _up; case $(_last MESSAGE) in *"HTTP none"*) _t_ok ;; *) _t_bad "none without an answer: $(_last MESSAGE)" ;; esac
+_answers "$_page" 'x-hwid-max-devices-reached: true'; case $(_own drop) in 'device_limit||{"code":"device_limit"'*) _t_ok ;; *) _t_bad "the limit is of the device, not of the name: $(_last CODE)" ;; esac
+_to sub; _calls >/dev/null; _answers "[$(_row 'Your plan has ended')]" "$_traffic"; _to sub-file
+assert_eq 'provider_message ["Your plan has ended"] start self=1 asked=1;' "$(_last CODE) $(_refused | jq -c .rows) $(_calls)" "a message to every name is a refusal"
+assert_eq "" "$(cd "$GATYGO_STATE" && ls xray.json subscription.json 2>/dev/null)" "the servers go"
+# a refusal's answer without some of the headers: what it lacks stays, of the same link
+_answers "$(cat "$FIXTURES/subscription.json")" 'profile-title: Example VPN' 'support-url: https://example.com/support' 'profile-update-interval: 3' 'announce: Hello' 'subscription-always-hwid-enable: 1'
+_to sub-file; _answers "$_page" 'x-hwid-max-devices-reached: true' "$_traffic" 'profile-title: Another name'
+_to sub-file; assert_eq "device_limit|Another name|https://example.com/support|3|Hello|2|1|1" \
+    "$(_last CODE)|$(_h PROFILE_TITLE)|$(_h SUPPORT_URL)|$(_h UPDATE_INTERVAL)|$(_h ANNOUNCE)|$(_h USERINFO_DOWNLOAD)|$(_h HWID_MAX_DEVICES)|$(_h HWID_ALWAYS)" "the title, the support link, the interval stay; what it has replaces"
+_answers "[$(_row Message)]" 'content-type: application/json'
+_to sub-file; assert_eq "provider_message|0|Another name|1" "$(_last CODE)|$(_h HWID_MAX_DEVICES)|$(_h PROFILE_TITLE)|$(_h HWID_ALWAYS)" "the limit is what the last answer says"
+_to sub-maxdev; _to sub-stuball; assert_eq "|" "$(_h SUPPORT_URL)|$(_h ANNOUNCE)" "nothing of another link's provider stays"
+# the refusal cannot be written: nothing is deleted
+_to sub; _calls >/dev/null; mkdir -p "$tmp/nocp"
+printf '#!/bin/sh\ncase "$*" in *refused.json*) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/nocp/cp"; chmod +x "$tmp/nocp/cp"
+uci set gatygo.main.sub_url=$M/sub-maxdev; PATH="$tmp/nocp:$PATH" sh "$CLI" update 2>>"$tmp/stderr.log"
+assert_eq "1 write_failed null  $_s0" "$? $(_last CODE) $(_refused) $(_calls) $(_st)" "no room for refused.json: write_failed, all stays"
+# the refusal ends while status runs
+_to sub-maxdev; _calls >/dev/null; printf '#!/bin/sh\nrm -f "%s/refused.json"\necho "Xray 1.0 (x)"\n' "$GATYGO_STATE" > "$tmp/xray-late"; chmod +x "$tmp/xray-late"
+assert_eq "device_limit 1.0" "$(GATYGO_XRAY="$tmp/xray-late" sh "$CLI" status | jq -r '"\(.refused.code) \(.xray_version)"')" "status answers all the same"
+# servers brought by an update a start runs: that start goes on, no second one
+_to sub-maxdev; echo block > "$GATYGO_RUN/refused"; uci set gatygo.main.sub_url=$M/sub; _calls >/dev/null
+GATYGO_STARTING=1 sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0 null " "$? $(_refused) $(_calls)" "servers again inside a start: no second start"
+# refused again after the servers were back, the mark still there (the start had not come to xray)
+_to sub-maxdev; assert_eq "start self=1 asked=1;" "$(_calls)" "a new refusal: the init script is called"
+rm -f "$GATYGO_RUN/refused"
+
 # no subscription and no refusal: the old servers stay; what the answer says of the traffic is kept, what it
 # does not say wipes nothing
 _to sub-msgs; _a0=$(_h ANNOUNCE) _i0=$(_h INFO_TEXT) _x0=$(sha256sum < "$GATYGO_STATE/xray.json")

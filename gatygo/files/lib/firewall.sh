@@ -219,7 +219,8 @@ _gatygo_fw_refresh() {
 # another resolver is put in place again. The ruleset of the devices going direct (closed while
 # the VPN waits for its geo files or the provider refuses, as the init script left it) and
 # dnsmasq's entries for the relay names (gatygo's, kept with the user's in the backup); nothing that
-# is not in place: a VPN stopped stays as it is. gatygo resolver-check, when a network interface comes up or changes.
+# is not in place: a VPN stopped stays as it is. gatygo resolver-check, when a network interface
+# comes up or changes.
 gatygo_direct_dns_follow() {
     _gatygo_new=$(gatygo_direct_dns)
     _gatygo_was=$(nft list chain inet gatygo dns_redirect 2>/dev/null | sed -n 's/.* dnat ip to \([0-9.]*\)$/\1/p' | head -n 1)

@@ -320,8 +320,10 @@ cmd_update() {
 		gatygo_load_config
 		gatygo_dns_if_running "$GATYGO_STATE/xray.json" gatygo_cron_sync "$(gatygo_update_schedule)"
 	# the VPN waited with default geo files that did not fit its config: an update that went
-	# through brought a config and files that do. Or the provider refused until now
-	elif [ "$_rc" = 0 ] && { [ -f "$GATYGO_RUN/geo-wait" ] || [ -f "$GATYGO_RUN/refused" ]; } && [ ! -f "$GATYGO_RUN/stopped" ]; then
+	# through brought a config and files that do. Or the provider refused until now.
+	# (A start that runs this update goes on by itself.)
+	elif [ "$_rc" = 0 ] && [ "${GATYGO_STARTING:-}" != 1 ] && [ ! -f "$GATYGO_RUN/stopped" ] \
+		&& { [ -f "$GATYGO_RUN/geo-wait" ] || [ -f "$GATYGO_RUN/refused" ]; }; then
 		gatygo_update_unlock
 		trap - EXIT
 		GATYGO_SELF_START=1 "$GATYGO_INIT" start >/dev/null 2>&1
@@ -539,12 +541,11 @@ cmd_status() {
 	{ [ "$_running" = true ] || [ -f "$GATYGO_RUN/refused" ]; } && [ "$_auto" = true ] && _next=$(gatygo_next_update "$_interval")
 	_profiles='[]'
 	# the provider refuses (lib/update.sh): why, the names it sent, and whether the home network is closed
-	_refused=/dev/null _block=false
-	if gatygo_sub_refused; then
-		_refused=$GATYGO_STATE/refused.json
-		[ "$(cat "$GATYGO_RUN/refused" 2>/dev/null)" != block ] || _block=true
-	fi
-	[ "$_refused" = /dev/null ] && [ -s "$GATYGO_STATE/subscription.json" ] && _profiles=$(gatygo_sub_profiles "$GATYGO_STATE/subscription.json")
+	# (read once: an update may end the refusal meanwhile)
+	_block=false
+	_refused=$(jq -c . "$GATYGO_STATE/refused.json" 2>/dev/null)
+	[ "$(cat "$GATYGO_RUN/refused" 2>/dev/null)" != block ] || _block=true
+	[ -z "$_refused" ] && [ -s "$GATYGO_STATE/subscription.json" ] && _profiles=$(gatygo_sub_profiles "$GATYGO_STATE/subscription.json")
 	_upgrade=$(gatygo_upgrade_status_json)
 	# when the provider moved the subscription to the link in use, until the notice is hidden
 	_moved=$(gatygo_suburl_moved "$GATYGO_SUB_URL")
@@ -554,8 +555,9 @@ cmd_status() {
 		# the profile of the installed config; installs from before this file existed only have
 		# the one named by the last result
 		_used=$(cat "$GATYGO_STATE/profile" 2>/dev/null) || _used=${PROFILE:-}
-		[ -s "$GATYGO_STATE/xray.json" ] || _used=''
-		jq -n --argjson running "$_running" --arg pid "$_pid" --arg crashed "$_crashed" --argjson crash "$_crash" --arg version "$GATYGO_VERSION" \
+		{ [ -z "$_refused" ] && [ -s "$GATYGO_STATE/xray.json" ]; } || _used=''
+		# (the rows on stdin: they may be longer than an argument can be)
+		printf '%s' "$_refused" | jq -n --argjson running "$_running" --arg pid "$_pid" --arg crashed "$_crashed" --argjson crash "$_crash" --arg version "$GATYGO_VERSION" \
 			--argjson configured "$_configured" --argjson enabled "$_enabled" --argjson send_hwid "$_send_hwid" \
 			--argjson updating "$_updating" --arg uptime "$_uptime" --arg xray_version "$(gatygo_xray_version)" \
 			--arg profile "$GATYGO_PROFILE" --arg used "$_used" --argjson profiles "$_profiles" \
@@ -565,7 +567,7 @@ cmd_status() {
 			--arg result "${RESULT:-}" --arg code "${CODE:-}" --arg time "${TIME:-}" --arg message "${MESSAGE:-}" --arg text "${TEXT:-}" \
 			--argjson last_select "$_select" --arg interval "$_interval" --argjson auto_update "$_auto" --arg next "$_next" \
 			--argjson upgrade "$_upgrade" --arg moved "$_moved" --argjson geowait "$_geowait" \
-			--slurpfile refused "$_refused" --argjson block "$_block" \
+			--argjson block "$_block" \
 			--arg announce "${GATYGO_ANNOUNCE:-}" --arg site "${GATYGO_SITE_URL:-}" --arg support "${GATYGO_SUPPORT_URL:-}" \
 			--arg info_text "${GATYGO_INFO_TEXT:-}" --arg info_color "${GATYGO_INFO_COLOR:-}" \
 			--arg info_btext "${GATYGO_INFO_BUTTON_TEXT:-}" --arg info_blink "${GATYGO_INFO_BUTTON_LINK:-}" \
@@ -584,7 +586,7 @@ cmd_status() {
 			  userinfo: {upload: $up, download: $down, total: $total, expire: $expire},
 			  last_update: {result: $result, code: $code, time: $time, message: $message, text: $text},
 			  last_select: $last_select,
-			  refused: ($refused[0] // null | if . then . + {$block} else . end),
+			  refused: ([inputs][0] | if . then . + {$block} else . end),
 			  update_interval: ($interval | tonumber), auto_update: $auto_update,
 			  next_update: (if $next == "" then null else ($next | tonumber) end),
 			  geo: {geosite_mtime: $geosite, geoip_mtime: $geoip, wait: $geowait},
