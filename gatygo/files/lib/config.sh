@@ -47,9 +47,9 @@ _gatygo_env_get() {
 }
 
 # gatygo_sub_refused — exit 0 while the provider refuses to give servers (lib/update.sh): refused.json has
-# the code and the rows it sent, and goes before a config. $GATYGO_RUN/refused: the VPN would be on, and
-# the init script treats the home network as on_crash says (what is in there); it stays until xray is
-# started, the update that brings servers looks at it.
+# the code, the rows it sent and `first` (nothing was set up before), and goes before a config.
+# $GATYGO_RUN/refused: the VPN would be on, and the init script treats the home network as on_crash says
+# (what is in there); it stays until xray is started, the update that brings servers looks at it.
 gatygo_sub_refused() { [ -f "$GATYGO_STATE/refused.json" ]; }
 
 # gatygo_os_version — DISTRIB_RELEASE of the running OpenWrt (x-ver-os header)

@@ -637,7 +637,7 @@ assert_eq "7" "$(_asked | tr ';' '\n' | grep -c .)" "every way is asked once"
 assert_eq "error provider_message" "$(_last RESULT) $(_last CODE)" "CODE=provider_message"
 assert_eq "Your plan has ended" "$(_last TEXT)" "what the provider says is kept for the page"
 assert_eq "" "$(cd "$GATYGO_STATE" && ls xray.json subscription.json profile 2>/dev/null)" "the config, the countries and the profile in use go"
-assert_eq '{"code":"provider_message","rows":["Your plan has ended"]}' "$(cat "$GATYGO_STATE/refused.json")" "the refusal is kept with its rows"
+assert_eq '{"code":"provider_message","rows":["Your plan has ended"],"first":false}' "$(cat "$GATYGO_STATE/refused.json")" "the refusal is kept with its rows"
 assert_eq "5 5" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_USERINFO_DOWNLOAD) $(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_USERINFO_TOTAL)" "the traffic and the notices that came with it are the page's"
 assert_eq "$(printf '%s' "$M/sub-stuball" | sha256sum | cut -d' ' -f1) -rw-------" "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR) $(ls -l "$GATYGO_STATE/headers.env" | cut -c1-10)" "noted as this link's, 0600"
 assert_eq "provider_message Your plan has ended" "$(sh "$CLI" status | jq -r '"\(.last_update.code) \(.last_update.text)"')" "the status has it"
@@ -712,7 +712,7 @@ rm -f "$GATYGO_RUN/stopped"
 export GATYGO_STARTING=1; _to sub-maxdev; assert_eq "device_limit " "$(_refused | jq -r .code) $(_calls)" "inside a start: no second one"; unset GATYGO_STARTING
 # the limit without rows; what its answer says of the traffic is the page's
 _to sub; _calls >/dev/null; _answers "$_page" 'x-hwid-max-devices-reached: true' "$_traffic"
-_to sub-file; assert_eq '{"code":"device_limit","rows":[],"block":false}' "$(_refused)" "the limit and no rows: an empty list"
+_to sub-file; assert_eq '{"code":"device_limit","rows":[],"first":false,"block":false}' "$(_refused)" "the limit and no rows: an empty list"
 assert_eq "1 2 3 4102444800" "$(_h USERINFO_UPLOAD) $(_h USERINFO_DOWNLOAD) $(_h USERINFO_TOTAL) $(_h USERINFO_EXPIRE)" "the traffic and the term of this answer"
 # every row, in order, on one line each and of a bounded length
 _answers "$(for _i in 1 2 3 4 5 6; do _row "row $_i"; done | jq -sc --arg long "$(printf 'x%.0s' $(seq 1 300))" '.[1].remarks = "two\nlines" | .[5].remarks = $long')" 'x-hwid-max-devices-reached: true'
@@ -721,11 +721,24 @@ _answers "$(printf 'vless://%s@0.0.0.0:1#Limit%%20reached\nvless://%s@relay-1.ex
 _to sub-file; assert_eq '["Limit reached","Alpha"]' "$(_refused | jq -c .rows)" "links alike: the messages and the servers"
 # the provider needs the device ID
 _to sub; _answers "$_page" 'x-hwid-not-supported: true' "$_traffic"
-_to sub-file; assert_eq '1 hwid_required {"code":"hwid_required","rows":[],"block":false} 2' "$? $(_last CODE) $(_refused) $(_h USERINFO_DOWNLOAD)" "x-hwid-not-supported and no servers: a refusal"
+_to sub-file; assert_eq '1 hwid_required {"code":"hwid_required","rows":[],"first":false,"block":false} 2' "$? $(_last CODE) $(_refused) $(_h USERINFO_DOWNLOAD)" "x-hwid-not-supported and no servers: a refusal"
 _answers "[$(_row 'Turn the device ID on')]" 'x-hwid-not-supported: true'
 _to sub-file; assert_eq 'provider_message ["Turn the device ID on"]' "$(_last CODE) $(_refused | jq -c .rows)" "with a message: the message"
 _answers "$(cat "$FIXTURES/subscription.json")" 'x-hwid-not-supported: true'
 _to sub-file; assert_eq "0 null" "$? $(_refused)" "with servers: no refusal"
+# first: nothing was set up when the refusal came (the page shows the form then). It stays what it was while
+# the refusal goes on
+_first() { echo "$(_refused | jq -r '"\(.code) \(.first)"')"; }
+_unset() { rm -f "$GATYGO_STATE/xray.json" "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/profile" "$GATYGO_STATE/refused.json"; }
+_unset; _answers "$_page" 'x-hwid-max-devices-reached: true'; _to sub-file; assert_eq "device_limit true" "$(_first)" "the first setup is refused"
+_up; assert_eq "device_limit true" "$(_first)" "and again"
+_answers "$_page" 'x-hwid-not-supported: true'; _up; assert_eq "hwid_required true" "$(_first)" "for another reason"
+_to sub-stuball; assert_eq "provider_message true" "$(_first)" "by another link"
+_to sub; assert_eq "null" "$(_refused)" "servers: no refusal"
+_to sub-stuball; assert_eq "provider_message false" "$(_first)" "a working setup is refused"
+_up; assert_eq "provider_message false" "$(_first)" "and again"
+echo '{"code":"device_limit","rows":["A"]}' > "$GATYGO_STATE/refused.json"; assert_eq "device_limit false" "$(_first)" "a refused.json without the key"
+_up; assert_eq "provider_message false" "$(_first)" "and the next refusal over it"
 # gatygo's own name alone gets the message, or the wish for the device ID: no refusal, the servers stay
 # whatever the other names' requests end with
 _to sub; _calls >/dev/null

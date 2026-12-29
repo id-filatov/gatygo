@@ -118,6 +118,7 @@ var CSS = [
 	'.gg-row-ms.wait::before { content:""; width:30px; height:8px; border-radius:4px; background:linear-gradient(90deg, var(--gg-line-2) 25%, var(--gg-line) 50%, var(--gg-line-2) 75%) 0 0 / 200% 100%; animation:gg-shimmer 1.1s linear infinite; }',
 	'.gg-row.is-busy .gg-row-ms { position:relative; color:transparent; } .gg-row.is-busy .gg-row-ms.wait::before { display:none; }',
 	'.gg-row.is-busy .gg-row-ms::after { content:""; position:absolute; right:0; width:12px; height:12px; border-radius:50%; border:2px solid var(--gg-accent); border-right-color:transparent; animation:gg-spin .7s linear infinite; }',
+	'.gg-told { flex:none; padding:10px 12px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); font-size:14px; line-height:1.4; color:var(--gg-ink); }',
 	'.gg-pick { margin-top:16px; padding-top:16px; border-top:1px solid var(--gg-line); }',
 	'.gg-pick .gg-list { flex:none; min-height:0; overflow:visible; padding:0; }',
 	'.gg-pick.is-open .gg-list { margin:0 -24px; padding:10px 24px; background:var(--gg-side); border-block:1px solid var(--gg-line); }',
@@ -224,6 +225,11 @@ function mark() {
 	return svg;
 }
 
+// numbers and dates as LuCI's language writes them, not the browser's
+var LANG = (document.documentElement.lang || '').replace(/_/g, '-') || undefined;
+function fmtNum(n) { return n.toLocaleString(LANG, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+function fmtDate(epoch) { return new Date(epoch * 1000).toLocaleDateString(LANG); }
+
 function fmtDuration(sec) {
 	sec = Math.max(0, Math.floor(sec));
 	var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
@@ -234,9 +240,9 @@ function fmtDuration(sec) {
 
 function fmtBytes(n) {
 	n = +n || 0;
-	var units = [ 'B', 'KB', 'MB', 'GB', 'TB' ], i = 0;
+	var units = [ _('%s B'), _('%s KB'), _('%s MB'), _('%s GB'), _('%s TB') ], i = 0;
 	while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
-	return (i == 0 ? n : n.toFixed(1)) + ' ' + units[i];
+	return units[i].format(i == 0 ? String(n) : fmtNum(n));
 }
 
 function fmtAgo(epoch) {
@@ -261,6 +267,24 @@ function splitFlag(remarks) {
 function country(remarks, idle) {
 	var p = splitFlag(remarks);
 	return E('span', { 'class': 'gg-state-country' + (idle ? ' is-idle' : '') }, [ p.flag ? E('span', {}, p.flag) : '', p.name ]);
+}
+
+// Why there is no xray core and what to do about it: button is the label of the one to press
+function coreText(cause, button) {
+	switch (cause) {
+	case 'no_build': return _('gatygo does not work on routers with this processor.');
+	case 'no_room': return _('The VPN does not work without it. The flash memory is probably full: about 35 MB are needed. Remove packages you do not need and press “%s”.').format(button);
+	case 'damaged': return _('The VPN does not work without it. The downloaded file is damaged or does not suit this router. Press “%s”.').format(button);
+	// 'download', and a failure recorded before there were causes
+	default: return _('The VPN does not work without it. Check whether the router has internet and GitHub opens, then press “%s”.').format(button);
+	}
+}
+
+// The provider gives no servers without a device ID it accepts
+function hwidText(st, button) {
+	return (st.send_hwid || +(st.hwid_flags || {}).always)
+		? _('Your VPN provider did not accept the ID of this router. Contact your VPN provider’s support.')
+		: _('Without it your VPN provider does not send the list of countries. Turn on sending the device ID in Settings, section “Subscription”, and press “%s”.').format(button);
 }
 
 return view.extend({
@@ -422,7 +446,7 @@ return view.extend({
 		this.busyProfile = profile;
 		return this.run('select', callSelect(profile).then(function(r) {
 			if (r && r.result == 'busy')
-				ui.addNotification(null, E('p', _('An update is running. Try again in a minute.')), 'warning');
+				ui.addNotification(null, E('p', _('The country cannot be changed now: the router is updating the subscription or applying settings. Try again in a minute.')), 'warning');
 		}));
 	},
 
@@ -445,7 +469,7 @@ return view.extend({
 	handleUpdate: function(ev) {
 		return this.run('update', callUpdate().then(function(started) {
 			if (!started)
-				ui.addNotification(null, E('p', _('An update is already running.')), 'warning');
+				ui.addNotification(null, E('p', _('The subscription is already being updated.')), 'warning');
 		}));
 	},
 
@@ -464,7 +488,7 @@ return view.extend({
 		var url = this.panel.querySelector('.gg-url').value.trim();
 		// a subscription link, or the key of one server (its name, after the #, may have spaces)
 		if (!/^(https?:\/\/\S+|(vless|trojan|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?|(vmess|ss):\/\/[^\s#]+(#.*)?)$/.test(url)) {
-			this.urlError = _('This is neither a link nor a key. A link starts with https://, a key with its protocol, for example vless://');
+			this.urlError = _('Error. A subscription link starts with https://, and a key with its protocol, for example vless:// or trojan://');
 			this.repaint();
 			return;
 		}
@@ -481,9 +505,10 @@ return view.extend({
 	problem: function(st, running) {
 		var info = st.userinfo || {}, ls = st.last_select || {};
 		// a failed switch goes first: it is the latest thing done here; a failed update shows again after it
-		var lu = (ls.result == 'error' || ls.result == 'warning') ? ls : (st.last_update || {});
+		// (while the provider refuses there is nothing to switch)
+		var lu = (!st.refused && (ls.result == 'error' || ls.result == 'warning')) ? ls : (st.last_update || {});
 		var exp = +info.expire || 0, total = +info.total || 0, used = (+info.upload || 0) + (+info.download || 0);
-		var kept = running ? ' ' + _('You stay connected with the previous settings.') : '';
+		var kept = (running && lu.result == 'error') ? ' ' + _('You stay connected with the previous settings.') : '';
 		var retry = { label: _('Try again'), handler: 'handleUpdate' };
 
 		// xray quit and procd no longer restarts it (or is about to). What the home network has now
@@ -494,19 +519,22 @@ return view.extend({
 			var crash = st.crash || {}, direct = (crash.direct === true);
 			return { bad: !direct, crashed: true, state: _('Stopped by itself'),
 				title: crash.time ? _('The VPN stopped by itself %s').format(fmtAgo(+crash.time)) : _('The VPN stopped by itself'),
-				text: direct ? _('Devices at home use the regular internet since then: what needs the VPN does not open. Press Start to try again.')
-					: _('Devices at home have no internet now. Press Start to try again, or turn the VPN off to use the regular internet.'),
-				detail: [ (st.crashed == 137) ? _('xray was killed (exit code 137), most often because the router ran out of memory')
-					: _('xray exit code %d').format(st.crashed), crash.log ].filter(Boolean).join('\n'),
+				// not noted yet: procd is still trying to restart it
+				text: !st.crash ? _('There is no internet now. The router is trying to start the VPN again, this takes up to a minute.')
+					: direct ? _('The internet works, but without the VPN. Start turns the VPN on. If you press Turn off, the internet keeps working without the VPN.')
+					: _('There is no internet now: it is blocked until the VPN starts. Start turns the VPN on, Turn off brings the internet back without the VPN.'),
+				detail: [ (st.crashed == 137) ? _('Probable cause: the router ran out of memory (xray was killed, exit code 137).')
+					: _('xray quit with an error (exit code %d).').format(st.crashed), crash.log ].filter(Boolean).join('\n'),
 				action: { label: _('Turn off'), handler: 'handleInit', arg: 'stop' } };
 		}
+		// what the provider says in a refusal goes before what its numbers say;
 		// the provider's own expiry notice (sub-expire) takes the place of this one
-		if (exp && exp * 1000 < Date.now() && !(st.provider && st.provider.expire_notice))
-			return { bad: true, state: _('Subscription expired'), title: _('Your subscription ended on %s').format(new Date(exp * 1000).toLocaleDateString()),
-				text: _('The VPN servers no longer accept this router, so sites may not open. Renew the subscription with your VPN provider, then press Update now.') };
-		if (total && used >= total)
+		if (!st.refused && exp && exp * 1000 < Date.now() && !(st.provider && st.provider.expire_notice))
+			return { bad: true, state: _('Subscription expired'), title: _('Your subscription ended on %s').format(fmtDate(exp)),
+				text: _('Pay for the subscription with your VPN provider and press Update now to get the VPN working again.') };
+		if (!st.refused && total && used >= total)
 			return { bad: true, state: _('Traffic used up'), title: _('You have used all %s of this period').format(fmtBytes(total)),
-				text: _('The VPN servers stop serving this router until your VPN provider resets the counter or you buy more traffic. After that press Update now.') };
+				text: _('Buy more traffic from your VPN provider or wait until the counter is reset, and press Update now to get the VPN working again.') };
 		if (lu.result != 'error' && lu.result != 'warning')
 			return null;
 
@@ -515,13 +543,17 @@ return view.extend({
 		case 'fetch_failed':
 			p.title = _('Couldn’t update the subscription');
 			p.text = _('Your VPN provider’s server did not answer %s.').format(fmtAgo(+lu.time)) + kept +
-				((running && st.next_update) ? ' ' + _('gatygo tries again in %s.').format(fmtIn(st.next_update)) : '');
+				(st.next_update ? ' ' + _('gatygo tries again in %s.').format(fmtIn(st.next_update)) : '');
 			p.action = retry;
 			break;
 		case 'device_limit':
 			p.title = _('Too many devices on this subscription');
 			p.text = _('Your VPN provider limits the number of devices and the limit is reached. Remove a device in your account, then try again.') + kept;
 			p.action = retry;
+			break;
+		case 'hwid_required':
+			p.title = _('Your VPN provider needs the device ID');
+			p.text = hwidText(st, _('Update now'));
 			break;
 		case 'not_recognised':
 			p.title = _('Your VPN provider’s server did not recognise this router');
@@ -538,14 +570,22 @@ return view.extend({
 			break;
 		case 'test_failed':
 			// with lists of the user's own the fault may be theirs
-			p.title = uci.get('gatygo', 'routing', 'source') ? _('The new settings did not pass the check')
-				: _('The new settings from your VPN provider did not pass the check');
-			p.text = _('gatygo tests every update before using it, and this one failed.') + kept;
+			if (uci.get('gatygo', 'routing', 'source')) {
+				p.title = _('The new settings did not fit');
+				p.text = running ? _('xray does not start with them, so the VPN works with the previous ones. Try other categories or another source of the lists.')
+					: _('xray does not start with them. Try other categories or another source of the lists.');
+			}
+			else {
+				p.title = _('The new settings from your VPN provider did not fit');
+				p.text = running ? _('xray does not start with them, so the VPN works with the previous ones. Try to update the subscription later or write to your VPN provider’s support.')
+					: _('xray does not start with them. Try to update the subscription later or write to your VPN provider’s support.');
+			}
 			p.action = retry;
 			break;
 		case 'write_failed':
-			p.title = _('The new settings could not be saved');
-			p.text = _('The router could not write them: its storage may be full.') + kept;
+			p.title = _('Couldn’t save the subscription update');
+			p.text = _('The router’s flash memory is probably full. Remove packages you do not need and press Try again.') +
+				(running ? ' ' + _('The VPN works with the previous settings.') : '');
 			p.action = retry;
 			break;
 		case 'geo_wait':
@@ -566,13 +606,14 @@ return view.extend({
 			break;
 		case 'settings_failed':
 			// updates only by hand: no download follows Save & Apply to report what went wrong
-			p.title = _('The new settings did not pass the check');
-			p.text = _('gatygo tests the config before using it. Change back what you changed last, then Save & Apply.') + kept;
+			p.title = _('The changes were not applied');
+			p.text = running ? _('xray does not start with the new settings, so the VPN works with the previous ones. Undo the last change and press Save & Apply.')
+				: _('xray does not start with the new settings. Undo the last change and press Save & Apply.');
 			break;
 		case 'profile_missing':
 			if (!st.profile || st.profile == st.profile_used) return null;
 			p.title = _('%s is no longer in your subscription').format(splitFlag(st.profile).name);
-			p.text = _('gatygo uses %s instead. Tap another country if you prefer.').format(splitFlag(st.profile_used).name);
+			p.text = (running ? _('The VPN is switched to %s. Keep it or choose another one.') : _('Now %s is selected. Keep it or choose another one.')).format(splitFlag(st.profile_used).name);
 			// choosing the replacement makes it the saved country, so the warning does not come back
 			p.action = { label: _('Keep this country'), handler: 'handleSelect', arg: st.profile_used };
 			break;
@@ -582,14 +623,14 @@ return view.extend({
 			p.action = { label: _('Try again'), handler: 'handleSelect', arg: st.profile };
 			break;
 		case 'core_failed':
-			p.title = _('Couldn’t download the xray core');
-			p.text = _('gatygo downloads it from GitHub once after it is installed or updated. Check the router’s internet connection, then try again.');
-			p.action = retry;
+			p.title = _('Couldn’t install the xray core');
+			p.text = coreText(lu.text, retry.label);
+			if (lu.text != 'no_build') p.action = retry;
 			break;
 		case 'no_cache':
-			p.title = _('There is no list of countries yet');
-			p.text = _('Press Try again to download it.');
-			p.action = retry;
+			p.title = _('The subscription needs an update');
+			p.text = _('There is no list of countries on the router. Press Update now to download it.');
+			p.action = { label: _('Update now'), handler: 'handleUpdate' };
 			break;
 		default:
 			p.title = (lu.result == 'error') ? _('The last update failed') : _('The last update finished with a warning');
@@ -634,7 +675,7 @@ return view.extend({
 		// a dash stands for no reply, so the four fit in one line.
 		var items = c.services.map(function(sv) {
 			var ms = sv.ms, st = busy ? 'wait' : (ms == null) ? 'none' : 'ok', b = brand(sv.name);
-			var said = busy ? '' : (ms == null) ? _('no reply') : (ms < 1000) ? _('%d ms').format(ms) : _('%s s').format((ms / 1000).toFixed(1));
+			var said = busy ? '' : (ms == null) ? _('no reply') : (ms < 1000) ? _('%d ms').format(ms) : _('%s s').format(fmtNum(ms / 1000));
 			return E('li', { 'class': 'gg-check is-' + st, 'style': '--brand:' + b[1], 'title': said ? sv.name + ': ' + said : sv.name }, [
 				E('span', { 'class': 'gg-badge' }, icon(b[0])), E('span', { 'class': 'gg-sr' }, [ sv.name ]),
 				E('span', { 'class': 'gg-check-ms ' + (busy ? 'wait' : ms == null ? 'none' : ms < 1000 ? 'good' : ms < 2000 ? 'slow' : 'bad') },
@@ -663,12 +704,13 @@ return view.extend({
 				: (lu.code == 'key_unsupported') ? _('gatygo cannot use this key. Check that you copied the whole key, or ask your VPN provider for another one.')
 				: (lu.code == 'provider_message') ? _('Your VPN provider sent a message instead of countries: “%s”.').format(lu.text)
 				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your VPN provider’s account and try again.')
-				: (lu.code == 'core_failed') ? _('gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again.')
+				: (lu.code == 'hwid_required') ? _('Your VPN provider needs the device ID') + '. ' + hwidText(st, _('Update'))
+				: (lu.code == 'core_failed') ? _('Couldn’t install the xray core') + '. ' + coreText(lu.text, _('Update'))
 				: _('gatygo could not set up the connection.');
 		}
 		return [
 			E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' }), _('Not set up yet') ]),
-			E('p', { 'class': 'gg-meta' }, _('Paste the subscription link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). gatygo connects your whole home network.')),
+			E('p', { 'class': 'gg-meta' }, _('Paste a subscription link or a key (vless, vmess, trojan, ss or hysteria2).')),
 			E('form', { 'class': 'gg-field' + (error ? ' is-bad' : ''), 'novalidate': '', 'submit': ui.createHandlerFn(this, 'handleConnect') }, [
 				E('input', { 'class': 'cbi-input-text gg-url', 'type': 'url', 'placeholder': _('Paste a link or key'), 'aria-label': _('Subscription link or key'), 'autocomplete': 'off', 'data-key': 'url', 'value': failed ? this.link : null }),
 				E('button', { 'class': 'cbi-button cbi-button-action important', 'type': 'submit', 'disabled': dis, 'data-key': 'connect' }, failed ? _('Update') : _('Connect'))
@@ -679,21 +721,30 @@ return view.extend({
 	},
 
 	renderPanel: function(st) {
-		var running = st.running === true, updating = st.updating === true, hasConfig = !!st.profile_used;
-		// after a reboot the VPN waits for the default geo files (they are kept in RAM)
-		var geoWait = (!running && st.geo && st.geo.wait) || null;
+		var updating = st.updating === true, hasConfig = !!st.profile_used;
 		var profiles = Array.isArray(st.profiles) ? st.profiles : [], lu = st.last_update || {};
 		var up = st.upgrade || {};
+		// the provider refuses to give servers: no countries and no VPN, in their place the names it sent
+		// (none when the last update ended otherwise: they are of the answer before it)
+		var refused = hasConfig ? null : (st.refused || null);
+		var told = (refused && refused.code == lu.code && Array.isArray(refused.rows)) ? refused.rows : [];
+		// nothing was ever set up and nothing to show: the form with the link and the error
+		if (refused && refused.first && !told.length) refused = null;
+		var ready = hasConfig || !!refused;
+		// (at a refusal xray goes a moment after the countries)
+		var running = st.running === true && !refused;
+		// after a reboot the VPN waits for the default geo files (they are kept in RAM)
+		var geoWait = (!running && st.geo && st.geo.wait) || null;
 		// E() writes every non-null attribute, so a boolean false would still disable the control
 		var dis = (!!this.busy || updating) ? '' : null;
-		var problem = (hasConfig && this.busy != 'select') ? this.problem(st, running) : null;
+		var problem = (ready && this.busy != 'select') ? this.problem(st, running) : null;
 		var main = [];
 
-		if (!hasConfig && (updating || this.busy == 'connect')) {
+		if (!ready && (updating || this.busy == 'connect')) {
 			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot warn' }), _('Setting up') ]));
 			main.push(E('p', { 'class': 'gg-meta' }, E('span', { 'class': 'spinning' }, _('Downloading the subscription…'))));
 		}
-		else if (!hasConfig) {
+		else if (!ready) {
 			main = this.renderSetup(st, dis);
 		}
 		else if (this.busy == 'select' && running) {
@@ -721,21 +772,22 @@ return view.extend({
 				(geoWait.state == 'unfit')
 					? _('The new geo files do not fit the routing rules. Press Update now to update the subscription.')
 				: (geoWait.state == 'failed')
-					? _('Couldn’t download the geo files. Trying again every minute.')
+					? _('Couldn’t download the geo files. gatygo tries again by itself.')
 					: _('The router was rebooted. The geo files are downloading, then the VPN starts by itself.'),
 				' ', geoWait.block ? _('Until it starts there is no internet access.') : _('Until it starts traffic goes directly, without the VPN.') ]));
 		}
 		else {
 			var state = (problem && problem.crashed) ? problem.state : null;
-			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' + (state ? ' bad' : '') }), state || _('Disconnected'),
-				E('span', { 'class': 'gg-state-sep' }, '·'), country(this.busyProfile || st.profile_used, true) ]));
+			main.push(E('p', { 'class': 'gg-state' }, [ E('span', { 'class': 'gg-dot' + ((state || (refused && refused.block)) ? ' bad' : '') }), state || _('Disconnected') ]
+				.concat(refused ? [] : [ E('span', { 'class': 'gg-state-sep' }, '·'), country(this.busyProfile || st.profile_used, true) ])));
 			main.push(E('p', { 'class': 'gg-meta' }, (updating || this.busy == 'update')
 				? E('span', { 'class': 'spinning' }, _('Updating the subscription…'))
-				: state ? '' : _('Your home network is using the regular internet. Start connects to the selected country right away.')));
+				: state ? '' : (refused && refused.block) ? _('There is no internet now: it is blocked until the VPN starts.')
+				: _('The VPN is off, devices go online directly.')));
 		}
 
 		// the response time of a profile: its fastest server, from the router and not through the VPN
-		var pg = this.ping || {}, measuring = (pg.measuring === true), times = Object.create(null);
+		var pg = (!refused && this.ping) || {}, measuring = (pg.measuring === true), times = Object.create(null);
 		(Array.isArray(pg.profiles) ? pg.profiles : []).forEach(function(p) { times[p.remarks] = p.ms; });
 
 		var selected = (this.busy == 'select') ? this.busyProfile : st.profile_used;
@@ -763,7 +815,7 @@ return view.extend({
 		var others = !measuring && profiles.some(function(p) { return p.remarks != st.profile_used && times[p.remarks] != null; });
 		if (measuring || pg.time != null) {
 			measure = E('p', { 'class': 'gg-measure' + (silent ? ' bad' : '') }, [
-				E('span', {}, measuring ? _('Measuring response time…') : silent ? _('No server answered: your VPN provider has an outage, or the router has no internet.')
+				E('span', {}, measuring ? _('Measuring response time…') : silent ? _('No server answered: the router has no internet, or your VPN provider has an outage.')
 					: _('Response time measured %s').format(fmtAgo(+pg.time))),
 				E('button', { 'class': 'gg-icon-btn', 'type': 'button', 'disabled': measuring ? '' : null, 'title': _('Measure again'), 'aria-label': _('Measure again'),
 					'data-key': 'remeasure', 'click': ui.createHandlerFn(this, 'handlePing') }, icon('refresh')) ]);
@@ -785,18 +837,25 @@ return view.extend({
 				// folded, the outage sentence stays: the services check leaves it to this line
 				: [ row(cur, 'down'), silent ? E('div', { 'class': 'gg-side-foot' }, [ measure ]) : '' ]);
 		}
+		else if (told.length) {
+			// as text, never as HTML, and as sent: these are not countries, nothing to choose or measure
+			var tiles = E('div', { 'class': 'gg-list', 'role': 'list' }, told.map(function(t) { return E('div', { 'class': 'gg-told', 'role': 'listitem' }, [ t ]); }));
+			if (narrow) pick = E('div', { 'class': 'gg-pick is-open' }, [ tiles ]);
+			else side = E('div', { 'class': 'gg-side' }, [ tiles ]);
+		}
 
 		var button = L.bind(function(cls, label, handler, arg) {
 			return E('button', { 'class': 'cbi-button ' + cls, 'type': 'button', 'disabled': dis, 'data-key': 'act:' + label,
 				'click': (arg != null) ? ui.createHandlerFn(this, handler, arg) : ui.createHandlerFn(this, handler) }, label);
 		}, this);
 		// the on/off button keeps its place whatever the state; Stop then Start is the restart
-		if (hasConfig) {
+		if (ready) {
 			var update = button('cbi-button-action', _('Update now'), 'handleUpdate');
 			// while the geo files download the update would only wait for them
 			if (geoWait && geoWait.state != 'unfit') update.disabled = true;
 			main.push(E('div', { 'class': 'gg-actions' }, [
-				(running || geoWait) ? button('cbi-button-negative', _('Stop'), 'handleInit', 'stop') : button('cbi-button-apply', _('Start'), 'handleInit', 'start'),
+				refused ? (refused.block ? button('cbi-button-negative', _('Turn off'), 'handleInit', 'stop') : '')
+				: (running || geoWait) ? button('cbi-button-negative', _('Stop'), 'handleInit', 'stop') : button('cbi-button-apply', _('Start'), 'handleInit', 'start'),
 				update ]));
 		}
 
@@ -807,10 +866,10 @@ return view.extend({
 					'aria-label': _('Advanced: settings, my rules, log'), 'data-key': 'gear' }, icon('gear'))
 			]),
 			problem ? this.renderAlert(problem, dis) : '',
-			hasConfig ? this.renderProviderAlert(st, dis) : '',
+			ready ? this.renderProviderAlert(st, dis) : '',
 			pick,
-			hasConfig ? this.renderFacts(st) : '',
-			hasConfig ? this.renderAnnounce(st) : '',
+			ready ? this.renderFacts(st) : '',
+			ready ? this.renderAnnounce(st) : '',
 			(hasConfig && running && this.busy != 'select') ? this.renderCheck(silent, others) : '',
 			E('div', { 'class': 'gg-card-foot' }, [
 				E('a', { 'class': 'gg-donate', 'href': 'https://filatov.page', 'target': '_blank', 'rel': 'noopener', 'data-key': 'donate' }, [ icon('heart'), _('Donate'), icon('arrow', 'gg-ext') ]),
@@ -859,7 +918,7 @@ return view.extend({
 		if (web(pv.site)) sub.push(ilink(pv.site, 'world', _('VPN provider’s website'), 'site'));
 		if (web(pv.support)) sub.push(ilink(pv.support, 'message', _('Support'), 'support'));
 		if (st.url_moved)
-			sub.push(E('span', { 'class': 'gg-moved', 'title': _('Your VPN provider moved the subscription to a new address on %s').format(new Date(st.url_moved * 1000).toLocaleDateString()) }, [
+			sub.push(E('span', { 'class': 'gg-moved', 'title': _('On %s your VPN provider moved the subscription to a new address').format(fmtDate(st.url_moved)) }, [
 				_('new address'), E('button', { 'type': 'button', 'title': _('Hide'), 'aria-label': _('Hide'), 'data-key': 'moved-dismiss',
 					'click': ui.createHandlerFn(this, 'handleMovedDismiss') }, icon('x')) ]));
 		if (sub.length) facts.push(E('div', {}, [ E('dt', {}, _('Subscription')), E('dd', { 'class': 'gg-sub' }, sub) ]));
@@ -869,7 +928,8 @@ return view.extend({
 		if (exp) {
 			var days = Math.floor((exp - Date.now() / 1000) / 86400);
 			facts.push(E('div', {}, [ E('dt', {}, _('Expires')), E('dd', { 'class': (days < 0) ? 'bad' : null },
-				new Date(exp * 1000).toLocaleDateString() + ', ' + (days >= 0 ? N_(days, 'in %d day', 'in %d days').format(days) : _('expired %s').format(fmtAgo(exp)))) ]));
+				fmtDate(exp) + ', ' + ((days > 0) ? N_(days, 'in %d day', 'in %d days').format(days) : (days < 0) ? _('expired %s').format(fmtAgo(exp))
+					: (fmtDate(exp) == fmtDate(Date.now() / 1000)) ? _('today') : _('in less than a day'))) ]));
 		}
 		return facts.length ? E('dl', { 'class': 'gg-facts' }, facts) : '';
 	},

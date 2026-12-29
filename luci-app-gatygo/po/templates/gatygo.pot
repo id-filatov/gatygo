@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s MB"
 msgstr ""
 
@@ -18,7 +18,7 @@ msgstr ""
 msgid "Restoring…"
 msgstr ""
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "An update is running. Try again in a minute."
 msgstr ""
 
@@ -927,11 +927,55 @@ msgid "All gatygo settings in one file: the subscription, the country, the routi
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "An update is already running."
+msgid "%s B"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "This is neither a link nor a key. A link starts with https://, a key with its protocol, for example vless://"
+msgid "%s KB"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%s GB"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "%s TB"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "gatygo does not work on routers with this processor."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The VPN does not work without it. The flash memory is probably full: about 35 MB are needed. Remove packages you do not need and press “%s”."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The VPN does not work without it. The downloaded file is damaged or does not suit this router. Press “%s”."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The VPN does not work without it. Check whether the router has internet and GitHub opens, then press “%s”."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your VPN provider did not accept the ID of this router. Contact your VPN provider’s support."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Without it your VPN provider does not send the list of countries. Turn on sending the device ID in Settings, section “Subscription”, and press “%s”."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The country cannot be changed now: the router is updating the subscription or applying settings. Try again in a minute."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The subscription is already being updated."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Error. A subscription link starts with https://, and a key with its protocol, for example vless:// or trojan://"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -951,19 +995,23 @@ msgid "The VPN stopped by itself"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Devices at home use the regular internet since then: what needs the VPN does not open. Press Start to try again."
+msgid "There is no internet now. The router is trying to start the VPN again, this takes up to a minute."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Devices at home have no internet now. Press Start to try again, or turn the VPN off to use the regular internet."
+msgid "The internet works, but without the VPN. Start turns the VPN on. If you press Turn off, the internet keeps working without the VPN."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "xray was killed (exit code 137), most often because the router ran out of memory"
+msgid "There is no internet now: it is blocked until the VPN starts. Start turns the VPN on, Turn off brings the internet back without the VPN."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "xray exit code %d"
+msgid "Probable cause: the router ran out of memory (xray was killed, exit code 137)."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "xray quit with an error (exit code %d)."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -979,7 +1027,7 @@ msgid "Your subscription ended on %s"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The VPN servers no longer accept this router, so sites may not open. Renew the subscription with your VPN provider, then press Update now."
+msgid "Pay for the subscription with your VPN provider and press Update now to get the VPN working again."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -991,7 +1039,7 @@ msgid "You have used all %s of this period"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The VPN servers stop serving this router until your VPN provider resets the counter or you buy more traffic. After that press Update now."
+msgid "Buy more traffic from your VPN provider or wait until the counter is reset, and press Update now to get the VPN working again."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1012,6 +1060,14 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Your VPN provider limits the number of devices and the limit is reached. Remove a device in your account, then try again."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Your VPN provider needs the device ID"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Update now"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1039,23 +1095,39 @@ msgid "It says: “%s”."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The new settings did not pass the check"
+msgid "The new settings did not fit"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The new settings from your VPN provider did not pass the check"
+msgid "xray does not start with them, so the VPN works with the previous ones. Try other categories or another source of the lists."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo tests every update before using it, and this one failed."
+msgid "xray does not start with them. Try other categories or another source of the lists."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The new settings could not be saved"
+msgid "The new settings from your VPN provider did not fit"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "The router could not write them: its storage may be full."
+msgid "xray does not start with them, so the VPN works with the previous ones. Try to update the subscription later or write to your VPN provider’s support."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "xray does not start with them. Try to update the subscription later or write to your VPN provider’s support."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Couldn’t save the subscription update"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The router’s flash memory is probably full. Remove packages you do not need and press Try again."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The VPN works with the previous settings."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1083,7 +1155,15 @@ msgid "The subscription is updated, but the geo files could not be downloaded or
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo tests the config before using it. Change back what you changed last, then Save & Apply."
+msgid "The changes were not applied"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "xray does not start with the new settings, so the VPN works with the previous ones. Undo the last change and press Save & Apply."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "xray does not start with the new settings. Undo the last change and press Save & Apply."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1091,7 +1171,11 @@ msgid "%s is no longer in your subscription"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo uses %s instead. Tap another country if you prefer."
+msgid "The VPN is switched to %s. Keep it or choose another one."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Now %s is selected. Keep it or choose another one."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1107,19 +1191,15 @@ msgid "The country in use is still %s."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Couldn’t download the xray core"
+msgid "Couldn’t install the xray core"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo downloads it from GitHub once after it is installed or updated. Check the router’s internet connection, then try again."
+msgid "The subscription needs an update"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "There is no list of countries yet"
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Press Try again to download it."
+msgid "There is no list of countries on the router. Press Update now to download it."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1187,10 +1267,6 @@ msgid "Too many devices on this subscription. Remove a device in your VPN provid
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo could not download the xray core from GitHub. Check the router’s internet connection and try again."
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "gatygo could not set up the connection."
 msgstr ""
 
@@ -1199,7 +1275,7 @@ msgid "Not set up yet"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Paste the subscription link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). gatygo connects your whole home network."
+msgid "Paste a subscription link or a key (vless, vmess, trojan, ss or hysteria2)."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1243,7 +1319,7 @@ msgid "The new geo files do not fit the routing rules. Press Update now to updat
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Couldn’t download the geo files. Trying again every minute."
+msgid "Couldn’t download the geo files. gatygo tries again by itself."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1263,7 +1339,11 @@ msgid "Disconnected"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Your home network is using the regular internet. Start connects to the selected country right away."
+msgid "There is no internet now: it is blocked until the VPN starts."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The VPN is off, devices go online directly."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1279,7 +1359,7 @@ msgid "Measuring response time…"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "No server answered: your VPN provider has an outage, or the router has no internet."
+msgid "No server answered: the router has no internet, or your VPN provider has an outage."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1292,10 +1372,6 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Country"
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Update now"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1341,7 +1417,7 @@ msgid "Support"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Your VPN provider moved the subscription to a new address on %s"
+msgid "On %s your VPN provider moved the subscription to a new address"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
@@ -1376,6 +1452,14 @@ msgstr[1] ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "expired %s"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "today"
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "in less than a day"
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js

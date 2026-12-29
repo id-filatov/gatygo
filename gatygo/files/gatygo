@@ -540,8 +540,8 @@ cmd_status() {
 	gatygo_auto_update || _auto=false
 	{ [ "$_running" = true ] || [ -f "$GATYGO_RUN/refused" ]; } && [ "$_auto" = true ] && _next=$(gatygo_next_update "$_interval")
 	_profiles='[]'
-	# the provider refuses (lib/update.sh): why, the names it sent, and whether the home network is closed
-	# (read once: an update may end the refusal meanwhile)
+	# the provider refuses (lib/update.sh): why, the names it sent, whether nothing was set up before it,
+	# and whether the home network is closed (read once: an update may end the refusal meanwhile)
 	_block=false
 	_refused=$(jq -c . "$GATYGO_STATE/refused.json" 2>/dev/null)
 	[ "$(cat "$GATYGO_RUN/refused" 2>/dev/null)" != block ] || _block=true
@@ -586,7 +586,7 @@ cmd_status() {
 			  userinfo: {upload: $up, download: $down, total: $total, expire: $expire},
 			  last_update: {result: $result, code: $code, time: $time, message: $message, text: $text},
 			  last_select: $last_select,
-			  refused: ([inputs][0] | if . then . + {$block} else . end),
+			  refused: ([inputs][0] | if . then . + {first: (.first == true), $block} else . end),
 			  update_interval: ($interval | tonumber), auto_update: $auto_update,
 			  next_update: (if $next == "" then null else ($next | tonumber) end),
 			  geo: {geosite_mtime: $geosite, geoip_mtime: $geoip, wait: $geowait},

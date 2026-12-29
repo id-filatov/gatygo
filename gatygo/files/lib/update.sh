@@ -546,10 +546,17 @@ _gatygo_headers_told() {
 # What is the user's stays, the country chosen too. xray stops and the home network goes as on_crash says
 # (the init script), unless the VPN is stopped by hand, or a start runs this update and goes on by itself.
 _gatygo_refusal() {
-    _gatygo_before=0
-    ! gatygo_sub_refused || _gatygo_before=1
-    # first: it goes before the config everywhere, should the power go in between
-    if ! jq -c --arg code "$1" '{$code, rows: .}' "$_gatygo_w/rows.json" > "$_gatygo_w/refused.json" \
+    # first: nothing was set up when the provider began to refuse (the page shows the form then)
+    _gatygo_before=0 _gatygo_first=false
+    if gatygo_sub_refused; then
+        _gatygo_before=1
+        [ "$(jq .first "$GATYGO_STATE/refused.json" 2>/dev/null)" != true ] || _gatygo_first=true
+    elif [ ! -s "$GATYGO_STATE/xray.json" ]; then
+        _gatygo_first=true
+    fi
+    # refused.json goes first: it goes before the config everywhere, should the power go in between
+    # (-s: jq exits 0 and prints nothing for an empty rows.json)
+    if ! jq -c --arg code "$1" --argjson first "$_gatygo_first" '{$code, rows: ., $first}' "$_gatygo_w/rows.json" > "$_gatygo_w/refused.json" \
         || [ ! -s "$_gatygo_w/refused.json" ] \
         || { [ "$(cat "$_gatygo_w/refused.json")" != "$(cat "$GATYGO_STATE/refused.json" 2>/dev/null)" ] \
             && ! _gatygo_install "$_gatygo_w/refused.json" "$GATYGO_STATE/refused.json" 600; }; then
