@@ -267,13 +267,16 @@ printf "GATYGO_GEOSITE_URL='%s'\nGATYGO_GEOIP_URL='%s'\nGATYGO_GEO_DEFAULT='1'\n
     "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat" > "$GATYGO_STATE/geo-source.env"
 for n in geosite.dat geoip.dat; do ln -s "$GATYGO_RUN/geo/$n" "$GATYGO_ASSETS/$n"; done
 
+# _asleep — wait (up to 10 s) until the boot-time refresh in the background sleeps; exit 1 if it does not
+_asleep() { _i=0; until pgrep -f "^sleep 30$" >/dev/null; do [ "$_i" -lt 10 ] || return 1; _i=$((_i + 1)); sleep 1; done; }
+
 # --- the boot-time refresh in the background lets go of procd's lock (rc.common, fd 1000):
 #     kept, a Stop would wait for it
 _reset; rm -f "$GATYGO_RUN/boot-update-done"; cp "$tmp/geo.json" "$GATYGO_STATE/xray.json"
 exec 1000>"$tmp/procd.lock"
 UBUS_STUB_RUNNING=1 service_started
 exec 1000>&-
-assert_exit 0 "the boot-time refresh waits in the background" pgrep -f "^sleep 30$"
+assert_exit 0 "the boot-time refresh waits in the background" _asleep
 assert_eq "0" "$(_holders)" "the boot-time refresh does not hold the init script's lock"
 # the refresh itself goes, not only its sleep (which would let it run the update right away)
 for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
@@ -421,7 +424,7 @@ assert_eq " apply wait update settings off" "$(_calls) $(_cli) $(_off)" "nor doe
 # a reboot
 sleep 3; _refuse; rm -rf "$GATYGO_RUN"; boot
 assert_eq "dns_restore fw_apply closed " "$(_calls) $(_cli)" "a boot during a refusal: closed at once"
-assert_exit 0 "the provider is asked once the network is up" pgrep -f "^sleep 30$"
+assert_exit 0 "the provider is asked once the network is up" _asleep
 for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
 uci set gatygo.main.update_interval=off; _refuse; rm -rf "$GATYGO_RUN"; boot; sleep 1
 assert_eq "dns_restore fw_apply closed  1" "$(_calls) $(_cli) $(pgrep -f "^sleep 30$" >/dev/null; echo $?)" "updates only by hand: a boot does not ask"
