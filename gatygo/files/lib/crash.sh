@@ -2,9 +2,9 @@
 # xray quit by itself and procd no longer restarts it (after 5 tries it notifies
 # `instance.fail` on its ubus object). `gatygo watch`, the service's second instance, waits for
 # that and calls gatygo_on_crash: note when and how it happened with the last lines worth
-# reading, and treat the home network as the on_crash setting says. block (the default): the
+# reading, and treat the home network as the on_crash setting says. direct (the default):
+# the rules and the DNS settings are taken back, the house is on the regular internet. block: the
 # firewall rules stay, nothing leaves the house around the VPN, and nothing leaves it at all.
-# direct: the rules and the DNS settings are taken back, the house is on the regular internet.
 # Either way procd keeps the dead instance, so the page shows what happened until Start or Stop.
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/service.sh"

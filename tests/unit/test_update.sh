@@ -346,7 +346,17 @@ _core_zip one
 _core_pin v1.0.0 "$(printf '%064d' 0)"
 _before=$(curl -fs http://127.0.0.1:8789/log | jq '[.[] | select(.path == "/sub")] | length')
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "no core and none to be had -> error"
-assert_eq "core_failed" "$(_last CODE)" "CODE=core_failed"
+assert_eq "core_failed damaged" "$(_last CODE) $(_last TEXT)" "CODE=core_failed, the cause in TEXT"
+assert_eq "core_failed damaged" "$(sh /src/gatygo/files/gatygo status | jq -r '.last_update | "\(.code) \(.text)"')" "status: the page picks its words by them"
+while IFS='|' read -r _why _says; do
+    (gatygo_core_ensure() { echo "$_why"; return 1; }; gatygo_update 2>>"$tmp/stderr.log")
+    assert_eq "$_why|the xray core is not installed: $_says" "$(_last TEXT)|$(_last MESSAGE)" "the message names the cause: $_why"
+done <<'EOF'
+download|it could not be downloaded
+damaged|the downloaded file is damaged or does not run on this router
+no_room|it could not be written, is the router's flash full? It takes about 35 MB
+no_build|there is no build of it for this router's processor
+EOF
 assert_eq "$_before" "$(curl -fs http://127.0.0.1:8789/log | jq '[.[] | select(.path == "/sub")] | length')" "the subscription is not asked for without a core to test it with"
 _core_pin v1.0.0 "$(sha256sum < "$tmp/geo-src/Xray-linux-arm64-v8a.zip" | cut -d' ' -f1)"
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the update installs the pinned core and goes on"
@@ -752,6 +762,12 @@ _to sub; _calls >/dev/null; mkdir -p "$tmp/nocp"
 printf '#!/bin/sh\ncase "$*" in *refused.json*) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/nocp/cp"; chmod +x "$tmp/nocp/cp"
 uci set gatygo.main.sub_url=$M/sub-maxdev; PATH="$tmp/nocp:$PATH" sh "$CLI" update 2>>"$tmp/stderr.log"
 assert_eq "1 write_failed null  $_s0" "$? $(_last CODE) $(_refused) $(_calls) $(_st)" "no room for refused.json: write_failed, all stays"
+# /tmp is full: the rows came out empty, and so does the refusal
+_nr=$(
+    _gatygo_rows_keep() { cp "$1/headers.env" "$1/told.env"; : > "$1/rows.json"; }
+    gatygo_update 2>>"$tmp/stderr.log"; echo "$?"
+)
+assert_eq "1 write_failed null  $_s0" "$_nr $(_last CODE) $(_refused) $(_calls) $(_st)" "no room in /tmp for the rows: write_failed, all stays"
 # the refusal ends while status runs
 _to sub-maxdev; _calls >/dev/null; printf '#!/bin/sh\nrm -f "%s/refused.json"\necho "Xray 1.0 (x)"\n' "$GATYGO_STATE" > "$tmp/xray-late"; chmod +x "$tmp/xray-late"
 assert_eq "device_limit 1.0" "$(GATYGO_XRAY="$tmp/xray-late" sh "$CLI" status | jq -r '"\(.refused.code) \(.xray_version)"')" "status answers all the same"

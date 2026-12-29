@@ -18,12 +18,13 @@ assert_exit 1 "a respawn is not the end" gatygo_watch_line '{ "instance.respawn"
 assert_exit 1 "another service" gatygo_watch_line '{ "instance.fail": {"service":"dnsmasq","instance":"dnsmasq"} }'
 assert_exit 1 "gatygo's other instance" gatygo_watch_line '{ "instance.fail": {"service":"gatygo","instance":"watch"} }'
 
-# --- the default is to block
+# --- the default is the regular internet
 gatygo_load_config
-assert_eq "block" "$GATYGO_ON_CRASH" "on_crash defaults to block"
+assert_eq "direct" "$GATYGO_ON_CRASH" "on_crash defaults to direct"
+assert_eq "direct" "$(sed -n "s/^.option on_crash '\(.*\)'\$/\1/p" /src/gatygo/files/gatygo.config)" "in the package's config too"
 uci set gatygo.main.on_crash=whatever; gatygo_load_config
-assert_eq "block" "$GATYGO_ON_CRASH" "anything but direct is block"
-uci delete gatygo.main.on_crash
+assert_eq "block" "$GATYGO_ON_CRASH" "a value that is neither is block"
+uci set gatygo.main.on_crash=block
 
 # --- the lines worth showing: xray's own from the last minutes and the kernel killing it; not the
 #     balancer's probes, not the banner of every restart, not an error from an hour ago

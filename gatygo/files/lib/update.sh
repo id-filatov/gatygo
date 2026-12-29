@@ -40,9 +40,9 @@ _gatygo_record() {
 
 # gatygo_result RESULT CODE MESSAGE [PROFILE] [RESTARTED] [TEXT] — record the outcome of an update for
 # the UI and log it. CODE is a stable name of the cause (the page picks its wording by it); MESSAGE is
-# for the log; TEXT is what the provider says, for the page. One small file in the state dir,
-# overwritten each time: the panel shows the last real result right after a reboot instead of
-# nothing until the boot-time update has run.
+# for the log; TEXT is for the page: what the provider says, or the cause of core_failed (as
+# gatygo_core_ensure prints it). One small file in the state dir, overwritten each time: the panel shows
+# the last real result right after a reboot instead of nothing until the boot-time update has run.
 gatygo_result() {
     mkdir -p "$GATYGO_STATE" && chmod 700 "$GATYGO_STATE"
     _gatygo_record "$GATYGO_STATE/last-update.env" "$@"
@@ -550,6 +550,7 @@ _gatygo_refusal() {
     ! gatygo_sub_refused || _gatygo_before=1
     # first: it goes before the config everywhere, should the power go in between
     if ! jq -c --arg code "$1" '{$code, rows: .}' "$_gatygo_w/rows.json" > "$_gatygo_w/refused.json" \
+        || [ ! -s "$_gatygo_w/refused.json" ] \
         || { [ "$(cat "$_gatygo_w/refused.json")" != "$(cat "$GATYGO_STATE/refused.json" 2>/dev/null)" ] \
             && ! _gatygo_install "$_gatygo_w/refused.json" "$GATYGO_STATE/refused.json" 600; }; then
         rm -f "$GATYGO_STATE/refused.json.tmp"
@@ -654,7 +655,13 @@ _gatygo_update() {
     gatygo_geo_settle
     # 0. the xray core: the pinned one, or at least the one in place (the config test needs it)
     _gatygo_core=$(gatygo_core_ensure) || {
-        gatygo_result error core_failed "the xray core is not installed and could not be downloaded (see the lines above)"
+        case $_gatygo_core in
+            download) _gatygo_why='it could not be downloaded' ;;
+            damaged) _gatygo_why='the downloaded file is damaged or does not run on this router' ;;
+            no_room) _gatygo_why="it could not be written, is the router's flash full? It takes about 35 MB" ;;
+            no_build) _gatygo_why="there is no build of it for this router's processor" ;;
+        esac
+        gatygo_result error core_failed "the xray core is not installed: $_gatygo_why" "" 0 "$_gatygo_core"
         return 1
     }
     _gatygo_hwid=''

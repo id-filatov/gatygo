@@ -23,6 +23,8 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
 EOF
 }
 _pin() { printf '# test pin\n%s  %s\n' "$(sha256sum < "$tmp/rel/$2" | cut -d' ' -f1)" "$1/$2" > "$GATYGO_CORE_PIN"; }
+# _ensure — what gatygo_core_ensure prints, and its exit code
+_ensure() { _eo=$(gatygo_core_ensure 2>/dev/null); echo "$_eo $?"; }
 _requests() { curl -fs http://127.0.0.1:8792/log | jq '[.[] | select(.path | startswith("/geo/"))] | length'; }
 
 python3 /src/tests/mock/sub_server.py 8792 "$FIXTURES/subscription.json" "$tmp/rel" http://127.0.0.1:8792 >/dev/null 2>&1 &
@@ -104,18 +106,26 @@ assert_exit 1 "nothing is left behind" sh -c "ls '$GATYGO_CORE_DIR' | grep -qv -
 # --- without a core in place the same failures are fatal
 rm -rf "$GATYGO_CORE_DIR"
 _out=$(gatygo_core_ensure 2>/dev/null); _rc=$?
-assert_eq " 1" "$_out $_rc" "a wrong SHA256 and no core in place: exit 1"
+assert_eq "damaged 1" "$_out $_rc" "a wrong SHA256 and no core in place: exit 1, the cause"
 assert_exit 1 "no binary was installed" test -e "$GATYGO_XRAY"
 rm -f "$tmp/rel/Xray-linux-arm64-v8a.zip"
 _out=$(gatygo_core_ensure 2>"$tmp/err"); _rc=$?
-assert_eq " 1" "$_out $_rc" "the download fails and no core in place: exit 1"
+assert_eq "download 1" "$_out $_rc" "the download fails and no core in place: exit 1, the cause"
 assert_exit 0 "the log says the download failed" grep -q 'download failed' "$tmp/err"
 
 # --- a binary that does not run on this router is not installed
 _zip "$tmp/rel/Xray-linux-arm64-v8a.zip" "xray=exit 126"
 _pin v4.0.0 Xray-linux-arm64-v8a.zip
-assert_exit 1 "a binary that does not run is refused" gatygo_core_ensure
+assert_eq "damaged 1" "$(_ensure)" "a binary that does not run is refused"
 assert_exit 1 "and not installed" test -e "$GATYGO_XRAY"
+
+# --- a full flash: the binary cannot be written, or not put in its place
+_zip "$tmp/rel/Xray-linux-arm64-v8a.zip" "xray=echo 'Xray 5.0.0 (test)'"
+_pin v5.0.0 Xray-linux-arm64-v8a.zip
+ln -s /dev/full "$GATYGO_CORE_DIR/xray.new"
+assert_eq "no_room 1" "$(_ensure)" "no room to unpack it"
+assert_exit 1 "nothing is left behind" test -L "$GATYGO_CORE_DIR/xray.new"
+assert_eq "no_room 1" "$(mv() { return 1; }; _ensure)" "no room to put it in place"
 
 # --- MIPS routers have no FPU: the archive's soft-float binary is the one
 _arch mipsel_24kc
@@ -135,9 +145,9 @@ assert_eq "core-v26.11.9-1" "$(gatygo_core_version)" "its tag is the pinned rele
 # --- no archive for this router, or none pinned
 rm -rf "$GATYGO_CORE_DIR"
 _arch powerpc_8548
-assert_exit 1 "unknown architecture: ensure fails" gatygo_core_ensure
+assert_eq "no_build 1" "$(_ensure)" "unknown architecture: ensure fails"
 _arch x86_64
-assert_exit 1 "nothing pinned for this architecture: ensure fails" gatygo_core_ensure
+assert_eq "no_build 1" "$(_ensure)" "nothing pinned for this architecture: ensure fails"
 
 # --- another binary was named: not gatygo's to manage
 assert_eq "ready" "$(GATYGO_XRAY=xray gatygo_core_ensure)" "a named xray is taken as it is"

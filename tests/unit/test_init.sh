@@ -53,7 +53,7 @@ _holders() { _n=0; for _f in /proc/[0-9]*/fd/1000; do [ "$(readlink "$_f" 2>/dev
 
 # a router that ran on the default geo files before the reboot: the config names geo data, the
 # links on the flash lead into the empty RAM
-: > "$UCI_STUB_FILE"; uci set gatygo.main=gatygo; uci set gatygo.main.enabled=1
+: > "$UCI_STUB_FILE"; uci set gatygo.main=gatygo; uci set gatygo.main.enabled=1; uci set gatygo.main.on_crash=block
 printf '{"routing":{"rules":[{"domain":["geosite:category-ru"],"outboundTag":"direct"}]}}' > "$tmp/geo.json"
 printf '{"routing":{"rules":[{"domain":["domain:example.com"],"outboundTag":"direct"}]}}' > "$tmp/nogeo.json"
 cp "$tmp/geo.json" "$GATYGO_STATE/xray.json"
@@ -61,7 +61,7 @@ printf "GATYGO_GEOSITE_URL='%s'\nGATYGO_GEOIP_URL='%s'\nGATYGO_GEO_DEFAULT='1'\n
     "$GATYGO_GEO_DEFAULT_BASE/geosite.dat" "$GATYGO_GEO_DEFAULT_BASE/geoip.dat" > "$GATYGO_STATE/geo-source.env"
 for n in geosite.dat geoip.dat; do ln -s "$GATYGO_RUN/geo/$n" "$GATYGO_ASSETS/$n"; done
 
-# --- the VPN waits for them; on_crash=block (the default) keeps the home network closed meanwhile
+# --- the VPN waits for them; on_crash=block keeps the home network closed meanwhile
 _reset
 start_service; assert_eq "1" "$?" "the config names geo data, the files are not there: no start yet"
 assert_eq "" "$(cat "$tmp/procd.log")" "no xray instance while the files are missing"
@@ -101,7 +101,7 @@ assert_exit 1 "stop: the page is not told the VPN waits any more" test -e "$GATY
 assert_exit 0 "stop: stopped by hand" test -e "$GATYGO_RUN/stopped"
 _gone "$(_worker)"
 assert_eq "" "$(cat "$GATYGO_INIT_LOG")" "stop: no start after it"
-uci delete gatygo.main.on_crash
+uci set gatygo.main.on_crash=block
 
 # --- on_crash switched while the VPN waits (Save & Apply): the home network follows at once
 _reset; rm -f "$tmp/geo-src/"*.dat
@@ -110,7 +110,7 @@ uci set gatygo.main.on_crash=direct; : > "$tmp/calls"
 start_service
 assert_eq "dns_restore fw_remove" "$(_calls)" "switched to direct while it waits: the rules go"
 assert_eq "0" "$(_wait GATYGO_GEO_BLOCK)" "and the page is told at once"
-uci delete gatygo.main.on_crash; : > "$tmp/calls"
+uci set gatygo.main.on_crash=block; : > "$tmp/calls"
 start_service
 assert_eq "dns_restore fw_apply closed" "$(_calls)" "and back to block: closed again"
 assert_eq "1" "$(_wait GATYGO_GEO_BLOCK)" "and the page is told at once"

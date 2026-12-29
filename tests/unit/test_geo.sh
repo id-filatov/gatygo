@@ -247,13 +247,15 @@ kill "$_u"; wait "$_u" 2>/dev/null; rm -rf "$GATYGO_RUN/update.lock"
 printf '#!/bin/sh\necho "$1 ${GATYGO_GEO_START:-}" >> %s\n' "$tmp/init.log" > "$tmp/init-stub"; chmod +x "$tmp/init-stub"
 export GATYGO_INIT="$tmp/init-stub" GATYGO_INIT_LOG="$tmp/init.log" GATYGO_GEO_RETRY_DELAY=1
 assert_eq "2 3600 3600" "$(_gatygo_geo_backoff 1) $(_gatygo_geo_backoff 2000) $(_gatygo_geo_backoff 3600)" "no VPN waits: each pause doubles, up to an hour"
-uci set gatygo.main.enabled=1
+uci set gatygo.main.enabled=1; uci set gatygo.main.on_crash=block
 _wait() { _gatygo_env_get "$GATYGO_RUN/geo-wait" "$1"; }
 _gatygo_geo_wait downloading
 assert_eq "downloading  1" "$(_wait GATYGO_GEO_WAIT) $(_wait GATYGO_GEO_NEXT) $(_wait GATYGO_GEO_BLOCK)" "the wait as the page reads it: downloading, no next try yet, closed"
 uci set gatygo.main.on_crash=direct; _gatygo_geo_wait failed 1795800000
 assert_eq "failed 1795800000 0" "$(_wait GATYGO_GEO_WAIT) $(_wait GATYGO_GEO_NEXT) $(_wait GATYGO_GEO_BLOCK)" "failed, the next try, open"
-uci delete gatygo.main.on_crash; rm -f "$GATYGO_RUN/geo-wait"
+uci delete gatygo.main.on_crash; _gatygo_geo_wait downloading
+assert_eq "0" "$(_wait GATYGO_GEO_BLOCK)" "open by default"
+uci set gatygo.main.on_crash=block; rm -f "$GATYGO_RUN/geo-wait"
 _lines() { grep -c "$1" "$SYSLOG_STUB_FILE"; }
 mkdir -p "$tmp/geo-away"; mv "$tmp/geo-src/"*.dat "$tmp/geo-away/"
 rm -f "$GATYGO_RUN/stopped"; : > "$GATYGO_INIT_LOG"
@@ -310,7 +312,7 @@ gatygo_geo_restore_later; _p=$(cat "$GATYGO_RUN/geo-retry")
 gatygo_geo_restore_later start
 assert_eq "$_p" "$(cat "$GATYGO_RUN/geo-retry")" "the VPN comes to wait: the same download"
 assert_exit 0 "the page is told now" test -e "$GATYGO_RUN/geo-wait"
-uci delete gatygo.main.on_crash
+uci set gatygo.main.on_crash=block
 sleep 2
 assert_eq "failed 1" "$(_wait GATYGO_GEO_WAIT) $(_wait GATYGO_GEO_BLOCK)" "the page is told as the settings are now (block)"
 mv "$tmp/geo-away/"*.dat "$tmp/geo-src/"

@@ -83,7 +83,7 @@ gatygo_load_config() {
     GATYGO_DIRECT_DNS=$(gatygo_cfg direct_dns "")
     GATYGO_LOGLEVEL=$(gatygo_cfg loglevel warning)
     # xray quit by itself: block = the home network stays closed, direct = it goes back to the regular internet
-    [ "$(gatygo_cfg on_crash block)" = direct ] && GATYGO_ON_CRASH=direct || GATYGO_ON_CRASH=block
+    [ "$(gatygo_cfg on_crash direct)" = direct ] && GATYGO_ON_CRASH=direct || GATYGO_ON_CRASH=block
     # connections xray takes at a time, per device and in all (firewall.sh): xray needs 50-70 KB of
     # memory for each, and running out of it kills xray for the whole home
     GATYGO_CONN_PER_DEVICE=$(gatygo_cfg_count conn_per_device 600)

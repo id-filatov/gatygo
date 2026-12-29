@@ -451,7 +451,7 @@ gatygo_geo_restore() {
 # fit the config: no more tries); and whether the home network is closed meanwhile
 # (on_crash=block, the init script), as the settings are now
 _gatygo_geo_wait() {
-    _gatygo_blk=1; [ "$(gatygo_cfg on_crash block)" != direct ] || _gatygo_blk=0
+    _gatygo_blk=1; [ "$(gatygo_cfg on_crash direct)" != direct ] || _gatygo_blk=0
     printf "GATYGO_GEO_WAIT='%s'\nGATYGO_GEO_NEXT='%s'\nGATYGO_GEO_BLOCK='%s'\n" "$1" "${2:-}" "$_gatygo_blk" \
         > "$GATYGO_RUN/geo-wait.tmp" && mv "$GATYGO_RUN/geo-wait.tmp" "$GATYGO_RUN/geo-wait"
 }
