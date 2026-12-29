@@ -847,16 +847,16 @@ case " $(grep -- '-A gatygo/dev ' "$tmp/curlt.args" | head -n 1) " in *" --max-t
 case " $(grep -- '-A Happ/3.0.0 (gatygo/dev) ' "$tmp/curlt.args" | head -n 1) " in *" --max-time 30 "*) _t_ok ;; *) _t_bad "the mixed name: --max-time 30" ;; esac
 
 # --- updates only by hand (update_interval off): Save & Apply runs `gatygo update settings`,
-# which downloads only for a new link or Send device ID
+# which downloads only for a new link or Device ID
 rm -f "$GATYGO_STATE/sub-urls.env" "$GATYGO_STATE/sub-way.env"
 uci set gatygo.main.sub_url=$M/sub; uci set gatygo.main.send_hwid=1; uci set gatygo.main.update_interval=''
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "an update to note the link"
-assert_exit 1 "a good update notes its link and Send device ID" gatygo_fetched_changed "$M/sub" 1
+assert_exit 1 "a good update notes its link and Device ID" gatygo_fetched_changed "$M/sub" 1
 uci set gatygo.main.sub_url=http://127.0.0.1:1/sub
 gatygo_update 2>>"$tmp/stderr.log"
 assert_exit 1 "a failed update notes nothing" gatygo_fetched_changed "$M/sub" 1
 uci set gatygo.main.sub_url=$M/sub
-_skipped() { grep -c '\[info\] update skipped: automatic updates are off and neither the link nor Send device ID changed$' "$SYSLOG_STUB_FILE"; }
+_skipped() { grep -c '\[info\] update skipped: automatic updates are off and neither the link nor Device ID changed$' "$SYSLOG_STUB_FILE"; }
 _mark; sh "$CLI" update settings 2>>"$tmp/stderr.log"
 assert_exit 0 "settings, automatic updates on: downloads as always" test -n "$(_asked)"
 uci set gatygo.main.update_interval=off; _n0=$(_skipped)
@@ -869,11 +869,11 @@ _mark; sh "$CLI" update settings 2>>"$tmp/stderr.log"
 assert_exit 0 "settings, off, a new link: downloads" test -n "$(_asked)"
 uci set gatygo.main.send_hwid=0
 _mark; sh "$CLI" update settings 2>>"$tmp/stderr.log"
-assert_exit 0 "settings, off, Send device ID changed: downloads" test -n "$(_asked)"
+assert_exit 0 "settings, off, Device ID changed: downloads" test -n "$(_asked)"
 assert_exit 1 "and notes it" gatygo_fetched_changed "$M/sub-nohwid" 0
 uci set gatygo.main.send_hwid=1
 _mark; sh "$CLI" update settings 2>>"$tmp/stderr.log"
-assert_exit 0 "settings, off, Send device ID back: downloads" test -n "$(_asked)"
+assert_exit 0 "settings, off, Device ID back: downloads" test -n "$(_asked)"
 uci set gatygo.main.sub_url=$M/sub-moved
 _mark; sh "$CLI" update settings 2>>"$tmp/stderr.log"
 assert_exit 0 "settings, off, a new link: downloads" test -n "$(_asked)"

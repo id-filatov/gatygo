@@ -7,7 +7,7 @@
 # re-submits the instance: procd restarts xray only when xray.json, a geo file or the core changed,
 # or an update or `gatygo relay-check` found a relay that moved (lib/relay.sh).
 # `reload` (UCI trigger) additionally refreshes the subscription with the new settings; with
-# updates only by hand only when the link or Send device ID changed. A VPN
+# updates only by hand only when the link or Device ID changed. A VPN
 # stopped by hand stays off: the settings are applied to the subscription only, and a package
 # upgrade (which calls `start` as well) leaves it stopped. Autostart (option enabled) decides about
 # a boot and the package's own install alone: without it the VPN is off after them, as after a stop
@@ -245,7 +245,7 @@ service_stopped() {
 # reload = the UCI config changed (Save & Apply). The cached subscription is rebuilt with the new
 # settings and the user's rules first (`gatygo apply`): they take effect even when the panel does
 # not answer. A download follows (`gatygo update settings`): always with automatic updates, and
-# with updates only by hand when the link or Send device ID changed since the last one. The
+# with updates only by hand when the link or Device ID changed since the last one. The
 # instance itself is re-submitted by `start`, which restarts xray only when its files changed.
 # The daemon's own post-update path calls `start` directly, not `reload`.
 reload_service() {

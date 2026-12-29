@@ -7,7 +7,7 @@
 #   gatygo restore <file|-> [bg]     replace the settings with a backup's and apply them (bg: apply in the background)
 #   gatygo update [settings]         run the subscription update cycle now; settings: the one Save & Apply
 #                                    runs, skipped when updates are only by hand and neither the link,
-#                                    Send device ID nor the geo files wanted changed since the last download
+#                                    Device ID nor the geo files wanted changed since the last download
 #   gatygo relay-check               reconnect xray when a relay moved (the hourly cron line when updates are only by hand)
 #   gatygo resolver-check            follow the WAN's DNS: the resolver outside the tunnel (run when a network interface comes up or changes)
 #   gatygo select <profile>          switch to a subscription tile (remarks) and apply it
@@ -274,12 +274,12 @@ cmd_update() {
 	. "$GATYGO_LIB/dns.sh"
 	gatygo_load_config
 	# Save & Apply: the settings are on the cached subscription already (`gatygo apply`); with
-	# updates only by hand just a new link or Send device ID needs the provider, and the geo files of
+	# updates only by hand just a new link or Device ID needs the provider, and the geo files of
 	# another author an update
 	_unneeded() {
 		[ "${1:-}" = settings ] && ! gatygo_auto_update && ! gatygo_fetched_changed "$GATYGO_SUB_URL" "$(gatygo_hwid_send)" || return 1
 		! gatygo_routing_geo_other "$GATYGO_STATE/subscription.json" "$GATYGO_STATE/headers.env" || return 1
-		gatygo_log info "update skipped: automatic updates are off and neither the link nor Send device ID changed"
+		gatygo_log info "update skipped: automatic updates are off and neither the link nor Device ID changed"
 	}
 	_unneeded "${1:-}" && return 0
 	# the VPN waits for the default geo files and their download runs: it starts the VPN on the

@@ -126,6 +126,10 @@ msgid "The VPN will stop, the internet will go on working without the VPN."
 msgstr "VPN остановится, интернет продолжит работать без VPN."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "After the delete the internet will work without the VPN."
+msgstr "После удаления интернет заработает без VPN."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The other gatygo settings stay."
 msgstr "Остальные настройки gatygo сохранятся."
 
@@ -593,8 +597,8 @@ msgid "%s is not a gatygo backup."
 msgstr "%s — не резервная копия gatygo."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Save & Apply updates the subscription only when the link or the sending of the device ID changes."
-msgstr "«Сохранить и применить» обновляет подписку, только если изменились ссылка или отправка ID устройства."
+msgid "Save & Apply updates the subscription only when the link, the sending of the device ID or the source of the lists changes."
+msgstr "«Сохранить и применить» обновляет подписку, только если изменились ссылка, отправка ID устройства или источник списков."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Save & Apply updates the subscription with the new settings."

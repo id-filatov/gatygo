@@ -460,12 +460,14 @@ function maskUrl(u) {
 }
 
 // Delete the subscription. A fresh status picks the words: the VPN may have started or stopped
-// since the page opened, and a crashed xray with on_crash=block keeps the LAN closed until the
-// stop. Afterwards the main page shows the setup screen; the settings, rules and devices stay.
+// since the page opened, and a VPN that failed may keep the LAN closed until the delete.
+// Afterwards the main page shows the setup screen; the settings, rules and devices stay.
 function confirmForget() {
 	var main = L.url('admin/services/gatygo');
 	return callStatus().then(function(st) {
-		var live = st.running === true || st.crashed != null;
+		var live = st.running === true, wait = st.geo && st.geo.wait;
+		// (crash.direct: the daemon gave the regular internet back)
+		var closed = !live && ((st.refused && st.refused.block) || (wait && wait.block) || (st.crashed != null && !(st.crash && st.crash.direct)));
 		var label = live ? _('Stop and delete') : _('Delete');
 		var note = E('p', {});
 		var cancel = E('button', { 'class': 'btn cbi-button cbi-button-neutral', 'click': ui.hideModal }, _('Cancel'));
@@ -518,7 +520,8 @@ function confirmForget() {
 			});
 		});
 		ui.showModal(_('Delete the subscription?'), [
-			E('p', {}, (live ? _('The VPN will stop, the internet will go on working without the VPN.') + ' ' : '') + _('The other gatygo settings stay.')),
+			E('p', {}, (live ? _('The VPN will stop, the internet will go on working without the VPN.') + ' '
+				: closed ? _('After the delete the internet will work without the VPN.') + ' ' : '') + _('The other gatygo settings stay.')),
 			note,
 			E('div', { 'class': 'right' }, [ cancel, ' ', go ])
 		]);
@@ -913,6 +916,7 @@ return view.extend({
 			var map = this.map, ro = map.readonly || null;
 			var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'disabled': ro, 'placeholder': _('site or address, for example youtube.com'), 'aria-label': _('Site or address') });
 			var dir = segmented([ [ 'proxy', _('through the VPN') ], [ 'direct', _('direct') ], [ 'block', _('block') ] ], 'proxy', _('Route'));
+			dir.node.querySelectorAll('button').forEach(function(b) { b.disabled = (ro != null); });
 			var err = E('div', { 'class': 'gg-err' });
 			var add = function() {
 				var e = normEntry(input.value);
@@ -1351,7 +1355,7 @@ return view.extend({
 				else if (r && r.mode && JSON.stringify(r) != JSON.stringify(this.routing)) {
 					this.routing = r;
 					if (r.mode == 'provider') dom.content(this.routingBox, this.renderProvider());
-					else if (!this.picking) this.paintRouting();
+					else if (!this.picking || this.lists.state != 'ready') this.paintRouting();
 					this.paintRoutingNotes();
 					this.openLists();
 				}
@@ -1536,10 +1540,10 @@ return view.extend({
 	},
 
 	// what Save & Apply does to the subscription: with updates only by hand it asks the provider only
-	// for a new link or device ID flag
+	// for a new link or device ID flag, or for the geo files of another author
 	settingsHint: function() {
 		return (uci.get('gatygo', 'main', 'update_interval') == 'off')
-			? _('Save & Apply updates the subscription only when the link or the sending of the device ID changes.')
+			? _('Save & Apply updates the subscription only when the link, the sending of the device ID or the source of the lists changes.')
 			: _('Save & Apply updates the subscription with the new settings.');
 	},
 
@@ -1557,6 +1561,11 @@ return view.extend({
 			};
 			return opt;
 		};
+		// a typed value counts without the spaces around it, at the check and at what is saved
+		var trimmed = function(opt, check) {
+			opt.validate = function(section_id, value) { return check((value || '').trim()); };
+			opt.formvalue = function() { return (form.Value.prototype.formvalue.apply(this, arguments) || '').trim(); };
+		};
 		var part = function(key) {
 			maps[key] = new form.Map('gatygo');
 			return maps[key].section(form.NamedSection, 'main', 'gatygo');
@@ -1568,14 +1577,14 @@ return view.extend({
 
 		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('A subscription link or a key (vless, vmess, trojan, ss or hysteria2).'));
 		o.placeholder = _('Paste a link or key');
-		o.validate = function(section_id, value) {
+		trimmed(o, function(value) {
 			return /^(https?:\/\/\S+|(vless|trojan|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?|(vmess|ss):\/\/[^\s#]+(#.*)?)$/.test(value) || _('Error. A subscription link starts with https://, and a key with its protocol, for example vless:// or trojan://');
-		};
+		});
 		// A stored link is shown masked, in a field of its own; Change swaps in the real, empty field.
 		o.renderWidget = function(section_id, option_index, cfgvalue) {
 			var field = form.Value.prototype.renderWidget.apply(this, arguments);
 			if (!cfgvalue) return field;
-			var input = field.querySelector('input');
+			var input = field.querySelector('input'), ro = this.map.readonly || null;
 			var swap = function(edit) {
 				shown.style.display = edit ? 'none' : '';
 				editing.style.display = edit ? '' : 'none';
@@ -1586,8 +1595,8 @@ return view.extend({
 			};
 			var shown = E('div', { 'class': 'gg-url-row' }, [
 				E('input', { 'class': 'cbi-input-text', 'type': 'text', 'readonly': '', 'value': maskUrl(cfgvalue), 'aria-label': _('Subscription link or key, masked') }),
-				E('button', { 'class': 'cbi-button cbi-button-neutral', 'click': function(ev) { ev.preventDefault(); swap(true); } }, _('Change')),
-				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function(ev) { ev.preventDefault(); confirmForget(); } }, _('Delete'))
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'disabled': ro, 'click': function(ev) { ev.preventDefault(); swap(true); } }, _('Change')),
+				E('button', { 'class': 'cbi-button cbi-button-negative', 'disabled': ro, 'click': function(ev) { ev.preventDefault(); confirmForget(); } }, _('Delete'))
 			]);
 			var editing = E('div', { 'class': 'gg-url-row', 'style': 'display:none' }, [
 				field,
@@ -1637,17 +1646,17 @@ return view.extend({
 		// empty = the default the daemon uses (lib/config.sh)
 		o = s.option(form.Value, 'conn_per_device', _('Connection limit per device'),
 			_('Keeps one device from taking all the memory of the router. New connections over the limit are refused.'));
-		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('Enter a whole number from 1 to 65535'); };
+		trimmed(o, function(value) { return wholeIn(value, 1, 65535) || _('Enter a whole number from 1 to 65535'); });
 		o.placeholder = '600';
 
 		o = s.option(form.Value, 'conn_total', _('Connection limit in all'),
 			_('How many connections all the devices together can open through the VPN. The more memory the router has, the higher the limit can be: 1000 suits 256 MB.'));
-		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('Enter a whole number from 1 to 65535'); };
+		trimmed(o, function(value) { return wholeIn(value, 1, 65535) || _('Enter a whole number from 1 to 65535'); });
 		o.placeholder = '1000';
 
 		o = s.option(form.Value, 'direct_dns', _('DNS for direct connections'), _('For the sites and devices that go direct. If empty, the DNS of your internet provider is used.'));
 		// one host's IPv4 address, as the daemon takes it (lib/dns.sh, addr.sh): it goes into the firewall's rules
-		o.validate = function(section_id, value) { return resolverOk(value) || _('Enter one IPv4 address, for example 9.9.9.9'); };
+		trimmed(o, function(value) { return resolverOk(value) || _('Enter one IPv4 address, for example 9.9.9.9'); });
 		o.placeholder = _('for example, 9.9.9.9');
 
 		o = s.option(form.ListValue, 'loglevel', _('Log level'), _('For everyday use warning is right. To find the cause of a failure, choose info or debug.'));

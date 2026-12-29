@@ -40,7 +40,7 @@ gatygo_hwid_always() {
         = "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" ]
 }
 
-# gatygo_hwid_send — 1 when the device ID goes with the subscription requests: Send device ID is on,
+# gatygo_hwid_send — 1 when the device ID goes with the subscription requests: Device ID is on,
 # or the provider wants it always (gatygo_hwid_always); else 0. Requires gatygo_load_config.
 gatygo_hwid_send() {
     if [ "$GATYGO_SEND_HWID" = 1 ] || gatygo_hwid_always; then echo 1; else echo 0; fi
