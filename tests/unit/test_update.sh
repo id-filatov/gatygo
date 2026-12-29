@@ -370,11 +370,14 @@ _core_pin v2.0.0 "$(sha256sum < "$tmp/geo-src/Xray-linux-arm64-v8a.zip" | cut -d
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a newly pinned core (the package was updated)"
 assert_eq "1 running start" "$(_last RESTARTED) $(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "a replaced core restarts xray though the config is the same"
 assert_exit 0 "it is the new one" grep -q '^# two$' "$GATYGO_XRAY"
+rm -rf "$GATYGO_CORE_DIR"; : > "$GATYGO_INIT_LOG"
+GATYGO_INIT_RUNNING_RC=1 sh /src/gatygo/files/gatygo update 2>>"$tmp/stderr.log"
+assert_eq "0 running start" "$? $(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "a VPN that is on and had no core to start with: started by the update that brings it"
 _core_pin v3.0.0 "$(printf '%064d' 0)"
 : > "$GATYGO_INIT_LOG"
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a core that cannot be replaced does not stop the update"
 assert_eq "ok 0" "$(_last RESULT) $(_last RESTARTED)" "the one in place goes on working"
-GATYGO_XRAY=xray
+GATYGO_XRAY=$(command -v xray)
 
 # --- gatygo select waits its turn behind an update or a delete, and writes nothing without a link
 CLI=/src/gatygo/files/gatygo
@@ -825,6 +828,22 @@ assert_eq "1 write_failed null  $_s0" "$_nr $(_last CODE) $(_refused) $(_calls) 
 # the refusal ends while status runs
 _to sub-maxdev; _calls >/dev/null; printf '#!/bin/sh\nrm -f "%s/refused.json"\necho "Xray 1.0 (x)"\n' "$GATYGO_STATE" > "$tmp/xray-late"; chmod +x "$tmp/xray-late"
 assert_eq "device_limit 1.0" "$(GATYGO_XRAY="$tmp/xray-late" sh "$CLI" status | jq -r '"\(.refused.code) \(.xray_version)"')" "status answers all the same"
+# a start gave up without a config, the core or the geo files: the update that brings what was missing starts the
+# VPN, unless it is off, a start runs this update, or one is there already (it held procd's lock meanwhile)
+export GATYGO_PROCD_LOCK="$tmp/procd_missing.lock"
+_to sub; rm -f "$GATYGO_RUN/refused"; _calls >/dev/null; _up; assert_eq "0 " "$? $(_calls)" "nothing was missing, xray does not run: it is not started"
+_lose() { rm -f "$GATYGO_STATE/xray.json"; }
+_lose; _up; assert_eq "0 start self=1 asked=;" "$? $(_calls)" "the config was missing: the VPN is started"
+_up; assert_eq "0 " "$? $(_calls)" "once"
+rm -f "$GATYGO_ASSETS/geosite.dat"; _up; assert_eq "0 start self=1 asked=;" "$? $(_calls)" "a geo file was missing: the same"
+_lose; touch "$GATYGO_RUN/stopped"; _up; assert_eq "0 " "$? $(_calls)" "stopped (a Stop, a boot without autostart): it stays off"; rm -f "$GATYGO_RUN/stopped"
+_lose; GATYGO_STARTING=1 _up; assert_eq "0 " "$? $(_calls)" "inside a start: that one goes on"; unset GATYGO_STARTING
+uci set gatygo.main.sub_url=$M/sub-broken; _lose; _up; assert_eq "1 " "$? $(_calls)" "nothing came: nothing to start"; uci set gatygo.main.sub_url=$M/sub
+( mkdir -p "$GATYGO_RUN/upgrade.lock"; echo $$ > "$GATYGO_RUN/upgrade.lock/pid" ); _lose; _up; assert_eq "0 " "$? $(_calls)" "an upgrade runs: not beside it"; rm -rf "$GATYGO_RUN/upgrade.lock"
+export UBUS_STUB_RUNNING_FILE="$tmp/xray-came"; _lose
+( flock 9; until [ -s "$GATYGO_STATE/xray.json" ] && [ ! -d "$GATYGO_RUN/update.lock" ]; do sleep 0.1; done; sleep 2; touch "$UBUS_STUB_RUNNING_FILE" ) 9>"$GATYGO_PROCD_LOCK" & _b=$!
+sleep 0.5; _up; assert_eq "0 " "$? $(_calls)" "a start waited for this update and took what it brought: no second one"
+wait "$_b"; rm -f "$UBUS_STUB_RUNNING_FILE"; unset UBUS_STUB_RUNNING_FILE GATYGO_PROCD_LOCK
 # servers brought by an update a start runs: that start goes on, no second one
 _to sub-maxdev; echo block > "$GATYGO_RUN/refused"; uci set gatygo.main.sub_url=$M/sub; _calls >/dev/null
 GATYGO_STARTING=1 sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0 null " "$? $(_refused) $(_calls)" "servers again inside a start: no second start"

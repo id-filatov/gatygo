@@ -241,7 +241,9 @@ vm '/etc/init.d/gatygo stop >/dev/null 2>&1; rm -rf /etc/gatygo/*; rm -f /var/ru
 _t0=$(date +%s); upgrade; _t1=$(date +%s)
 expect "outcome ok" "ok $V2" 'echo "$(jq -r .state /var/run/gatygo/upgrade.json) $(gatygo version)"'
 if [ $((_t1 - _t0)) -lt 200 ]; then ok "the upgrade did not wait for itself ($((_t1 - _t0)) s)"; else bad "the upgrade waited for itself ($((_t1 - _t0)) s)"; fi
-vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; /etc/init.d/gatygo start >/dev/null 2>&1'
+check "the update that brings the config starts the VPN" 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo
+    i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done; gatygo update >/dev/null 2>&1
+    i=0; until gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done'
 
 echo "== 7d. the provider refuses to give servers"
 v1

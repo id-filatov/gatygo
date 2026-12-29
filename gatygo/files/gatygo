@@ -312,6 +312,9 @@ cmd_update() {
 	trap gatygo_update_unlock EXIT
 	# without xray the router's own DNS must not point at xray (design decision 2)
 	gatygo_dns_unless_running
+	# what a start gives up without (_gatygo_missing of the init script)
+	_missing=0
+	if [ ! -s "$GATYGO_STATE/xray.json" ] || [ ! -x "$GATYGO_XRAY" ] || gatygo_geo_missing "$GATYGO_STATE/xray.json"; then _missing=1; fi
 	gatygo_update
 	_rc=$?
 	# refused: what is around the VPN is the init script's (procd may still list an xray that is exiting)
@@ -322,12 +325,17 @@ cmd_update() {
 		gatygo_dns_if_running "$GATYGO_STATE/xray.json" gatygo_cron_sync "$(gatygo_update_schedule)"
 	# the VPN waited with default geo files that did not fit its config: an update that went
 	# through brought a config and files that do. Or the provider refused until now.
+	# Or a start gave up without what this update brought; one that waited for it, under procd's lock,
+	# has started the VPN by then.
 	# (A start that runs this update goes on by itself.)
-	elif [ "$_rc" = 0 ] && [ "${GATYGO_STARTING:-}" != 1 ] && [ ! -f "$GATYGO_RUN/stopped" ] \
-		&& { [ -f "$GATYGO_RUN/geo-wait" ] || [ -f "$GATYGO_RUN/refused" ]; }; then
+	elif [ "$_rc" = 0 ] && [ "${GATYGO_STARTING:-}" != 1 ] && [ ! -f "$GATYGO_RUN/stopped" ]; then
+		_not_up() { ! gatygo_xray_running && ! gatygo_locked upgrade; }
 		gatygo_update_unlock
 		trap - EXIT
-		GATYGO_SELF_START=1 "$GATYGO_INIT" start >/dev/null 2>&1
+		if [ -f "$GATYGO_RUN/geo-wait" ] || [ -f "$GATYGO_RUN/refused" ] \
+			|| { [ "$_missing" = 1 ] && gatygo_procd_locked "the start of the VPN" _not_up; }; then
+			GATYGO_SELF_START=1 "$GATYGO_INIT" start >/dev/null 2>&1
+		fi
 	fi
 	return $_rc
 }
