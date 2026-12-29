@@ -72,7 +72,7 @@ assert_eq "$(_sha "$K")" "$(command uci get "gatygo_apps.$S.key")" "the router k
 assert_eq "0" "$(command uci show gatygo_apps | grep -c "$K")" "and not the key"
 assert_eq "mac $TVMAC" "$(gatygo_apps_direct)" "its marked packets go direct, by its MAC"
 
-# --- reports: the programs it sends direct, that it is online, my rules for it
+# --- reports: the programs it sends direct, that it is online
 _rep() { api "$1" '{"op":"report","key":"'$K'","apps":'"$2"'}'; }
 assert_eq '{"state":"ok","dscp":5,"running":true}' "$(_rep $TV '["qBittorrent","Counter-Strike 2"]' | jq -c '{state, dscp, running}')" "report"
 assert_eq '{"apps":["Counter-Strike 2","qBittorrent"],"online":true,"ip":"192.168.1.60","mac":"00:1b:21:aa:01:60","name":"Box 2"}' \
@@ -143,38 +143,16 @@ sed -i "s/$TVMAC/02:1b:21:aa:01:61/" "$tmp/sr/proc/net/arp"; TVMAC=02:1b:21:aa:0
 assert_eq "ok" "$(_rep 192.168.1.61 '["qBittorrent"]' | jq -r .state)" "a report from the new MAC"
 assert_eq "mac $TVMAC 1" "$(gatygo_apps_direct) $(_n "$tmp/loads")" "its marked packets go direct by the new MAC, at once"
 
-# --- my rules for the app: all of them, in the order the router's xray tries them (the first that
-#     matches wins): the blocks first, then domains, the more specific first, then addresses, IPv4
-#     first, the narrower first. "proxy" is "vpn" in the API; one listed twice is left out.
-uci set 'gatygo.@block[0]=block'; uci set 'gatygo.@block[0].ip=198.51.100.9'
-uci set 'gatygo.@block[1]=block'; uci set 'gatygo.@block[1].domain=blocked.example'
-uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].ip=2001:db8::/32'; uci set 'gatygo.@rule[0].to=proxy'
-uci set 'gatygo.@rule[1]=rule'; uci set 'gatygo.@rule[1].ip=203.0.113.0/24'; uci set 'gatygo.@rule[1].to=proxy'
-uci set 'gatygo.@rule[2]=rule'; uci set 'gatygo.@rule[2].domain=kino.example'; uci set 'gatygo.@rule[2].to=proxy'
-uci set 'gatygo.@rule[3]=rule'; uci set 'gatygo.@rule[3].ip=203.0.113.7'; uci set 'gatygo.@rule[3].to=direct'
-uci set 'gatygo.@rule[4]=rule'; uci set 'gatygo.@rule[4].domain=cdn.kino.example'; uci set 'gatygo.@rule[4].to=direct'
-uci set 'gatygo.@rule[5]=rule'; uci set 'gatygo.@rule[5].domain=blocked.example'; uci set 'gatygo.@rule[5].to=direct'
-# the rules are made after the lock is let go: many rules must not keep the buttons waiting
-gatygo_rules_json() { [ -d "$GATYGO_RUN/apps.lock" ] && echo held >> "$tmp/rl"; echo '[]'; }
-: > "$tmp/rl"; _rep 192.168.1.61 '[]' >/dev/null
-assert_eq "0" "$(_n "$tmp/rl")" "the rules for the app are made outside the lock"
-. "$GATYGO_LIB/rules.sh"
-H=$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)
-assert_eq '[{"to":"block","domain":"blocked.example"},{"to":"block","ip":"198.51.100.9"},{"to":"direct","domain":"cdn.kino.example"},{"to":"vpn","domain":"kino.example"},{"to":"direct","ip":"203.0.113.7"},{"to":"vpn","ip":"203.0.113.0/24"},{"to":"vpn","ip":"2001:db8::/32"}]' \
-    "$(_rep 192.168.1.61 '[]' | jq -c .rules)" "the rules for the app, in the router's order"
-assert_eq "false" "$(api 192.168.1.61 '{"op":"report","key":"'$K'","apps":[],"rules_hash":"'$H'"}' | jq 'has("rules")')" "unchanged rules are not sent again"
-# the settings' order alone changes nothing on the router: nor for the app
-uci set 'gatygo.@rule[2].domain=cdn.kino.example'; uci set 'gatygo.@rule[2].to=direct'
-uci set 'gatygo.@rule[4].domain=kino.example'; uci set 'gatygo.@rule[4].to=proxy'
-assert_eq "$H" "$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)" "the rules reordered in the settings: the same list, the same hash"
-uci set 'gatygo.@rule[2].to=proxy'
-assert_exit 1 "a rule that goes elsewhere: another hash" test "$H" = "$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)"
-# two rules of one rank never take the same connection: their order is the values', not the settings'
-uci set 'gatygo.@rule[5].domain=other.example'
-H2=$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)
-uci set 'gatygo.@rule[4].domain=other.example'; uci set 'gatygo.@rule[4].to=direct'
-uci set 'gatygo.@rule[5].domain=kino.example'; uci set 'gatygo.@rule[5].to=proxy'
-assert_eq "$H2" "$(_rep 192.168.1.61 '[]' | jq -r .rules_hash)" "two rules of one rank swapped in the settings: the same hash"
+# --- my rules do not apply to the programs chosen in the app: the list is empty whatever the
+#     settings have, and an app that holds rules of an older router hears so once
+uci set 'gatygo.@block[0]=block'; uci set 'gatygo.@block[0].domain=blocked.example'
+uci set 'gatygo.@rule[0]=rule'; uci set 'gatygo.@rule[0].domain=kino.example'; uci set 'gatygo.@rule[0].to=proxy'
+uci set 'gatygo.@rule[1]=rule'; uci set 'gatygo.@rule[1].ip=203.0.113.7'; uci set 'gatygo.@rule[1].to=direct'
+_reph() { api 192.168.1.61 '{"op":"report","key":"'$K'","apps":[],"rules_hash":"'"$1"'"}'; }
+H=$(printf '[]' | sha256sum | cut -d' ' -f1)
+assert_eq "[] $H" "$(_rep 192.168.1.61 '[]' | jq -r '"\(.rules | tojson) \(.rules_hash)"')" "no rules for the app: an empty list and its hash"
+assert_eq "[] $H" "$(_reph "$(printf old | sha256sum | cut -d' ' -f1)" | jq -r '"\(.rules | tojson) \(.rules_hash)"')" "an app with rules of before: the empty list"
+assert_eq "false $H" "$(_reph "$H" | jq -r '"\(has("rules")) \(.rules_hash)"')" "one that has the empty list: not sent again"
 
 # --- a device behind a repeater (its MAC stands for several): by its address
 R2=$(api 192.168.1.30 '{"op":"request","name":"Laptop","platform":"windows"}' | jq -r .request)

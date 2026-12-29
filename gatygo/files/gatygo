@@ -78,6 +78,7 @@ _backup_env() {
 	. "$GATYGO_LIB/service.sh"
 	. "$GATYGO_LIB/firewall.sh"
 	. "$GATYGO_LIB/forget.sh"
+	. "$GATYGO_LIB/rules.sh"
 	. "$GATYGO_LIB/apps.sh"
 	. "$GATYGO_LIB/backup.sh"
 	gatygo_load_config

@@ -13,7 +13,7 @@
 #   --argjson made 0|1   1: the profile's routing is of gatygo's making (routing.jq): the user's categories or
 #                        the record its provider sends beside the servers
 
-# in_rule_order: the order of the user's rules, shared with the gatygo app's (apps.sh)
+# in_rule_order: the order of the user's rules
 include "order";
 # has_catch_all, tunnel_target, own_tag, has_tag: shared with routing.jq
 include "profile";

@@ -12,7 +12,6 @@
 # also service.sh (gatygo_lock) and firewall.sh (gatygo_fw_refresh).
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/devices.sh"
-. "${GATYGO_LIB:-/usr/lib/gatygo}/rules.sh"
 
 # _gatygo_apps_ids — the names of the device sections, in the order of the file
 _gatygo_apps_ids() {
@@ -200,18 +199,6 @@ GATYGO_APPS_JQ_STR='def okstr($max): type == "string" and length >= 1 and length
         and (. < 8234 or . > 8238) and (. < 8294 or . > 8297) and . != 65533));
     def okname: okstr(40) and (explode | any(. != 32) and all(. != 8232 and . != 8233));'
 
-# _gatygo_apps_rules — my rules for the app, in the order the router's xray tries them, the first
-# that matches winning (order.jq): [{to: block|vpn|direct, domain or ip}], the blocks first, a
-# domain with its subdomains; "proxy" is "vpn" in the API. Two rules of one rank never take the
-# same connection: they go in the order of their values, so the settings' order alone changes
-# neither the list nor its hash. The provider's rules are not there: they do not touch what the
-# app sends direct.
-_gatygo_apps_rules() {
-    gatygo_rules_json quiet | jq -c -L "${GATYGO_LIB:-/usr/lib/gatygo}" 'include "order"; sort_by(.domain // .ip)
-        | ([.[] | select(.to == "block")] | in_rule_order) + ([.[] | select(.to != "block")] | in_rule_order)
-        | map({to: (if .to == "proxy" then "vpn" else .to end)} + (if has("domain") then {domain} else {ip} end))'
-}
-
 # _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs,
 # name and address noted; prints forgotten (no such key), refresh (its MAC or address changed: the
 # ruleset to load again) or ok. The programs come sorted, once each. The name is optional: one that
@@ -262,14 +249,14 @@ _gatygo_apps_report() {
     [ "$_gatygo_fw" = 0 ] && echo ok || echo refresh
 }
 
-# _gatygo_apps_report_answer BODY — the answer to a report of a device the router knows, made after
-# the lock is let go (my rules may be many); gatygo's version in it, as hello's
+# _gatygo_apps_report_answer BODY — the answer to a report of a device the router knows; gatygo's
+# version in it, as hello's. My rules do not apply to the programs chosen in the app, as to a device
+# going direct as a whole: the list of rules is always empty. It stays in the API for the apps that
+# keep the rules an older gatygo sent: they drop them once the hash is another.
 _gatygo_apps_report_answer() {
-    _gatygo_rules=$(_gatygo_apps_rules)
-    _gatygo_rh=$(printf '%s' "$_gatygo_rules" | sha256sum | cut -d' ' -f1)
-    jq -nc --arg v "$GATYGO_VERSION" --argjson dscp "$GATYGO_APP_DSCP" --argjson running "$(_gatygo_apps_running)" --argjson rules "$_gatygo_rules" \
-        --arg hash "$_gatygo_rh" --arg had "$(printf '%s' "$1" | jq -r '.rules_hash // ""')" \
-        '{api: 1, state: "ok", gatygo: $v, dscp: $dscp, running: $running, rules_hash: $hash} + (if $had == $hash then {} else {rules: $rules} end)'
+    jq -nc --arg v "$GATYGO_VERSION" --argjson dscp "$GATYGO_APP_DSCP" --argjson running "$(_gatygo_apps_running)" \
+        --arg hash "$(printf '[]' | sha256sum | cut -d' ' -f1)" --arg had "$(printf '%s' "$1" | jq -r '.rules_hash // ""')" \
+        '{api: 1, state: "ok", gatygo: $v, dscp: $dscp, running: $running, rules_hash: $hash} + (if $had == $hash then {} else {rules: []} end)'
 }
 
 # _gatygo_apps_running — true when gatygo's ruleset is in place (the VPN on, closed or not)
