@@ -6,7 +6,7 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s MB"
-msgstr "%s МБ"
+msgstr "%s МБ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "My account ↗"
@@ -235,7 +235,7 @@ msgstr "Нужен сайт или адрес, например youtube.com ил
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "This address is already listed"
-msgstr "Этот адрес уже есть"
+msgstr "Этот адрес уже в списке"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "This site is already listed"
@@ -726,7 +726,7 @@ msgstr "Общий лимит соединений"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "How many connections all the devices together can open through the VPN. The more memory the router has, the higher the limit can be: 1000 suits 256 MB."
-msgstr "Сколько соединений через VPN могут открыть все устройства вместе. Чем больше памяти у роутера, тем выше можно поставить лимит: для 256 МБ подходит 1000."
+msgstr "Сколько соединений через VPN могут открыть все устройства вместе. Чем больше памяти у роутера, тем выше можно поставить лимит: для 256 МБ подходит 1000."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "DNS for direct connections"
@@ -952,19 +952,19 @@ msgstr "Все настройки gatygo в одном файле: подпис�
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s B"
-msgstr "%s Б"
+msgstr "%s Б"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s KB"
-msgstr "%s КБ"
+msgstr "%s КБ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s GB"
-msgstr "%s ГБ"
+msgstr "%s ГБ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%s TB"
-msgstr "%s ТБ"
+msgstr "%s ТБ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "gatygo does not work on routers with this processor."
@@ -972,7 +972,7 @@ msgstr "gatygo не работает на роутерах с таким про�
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The VPN does not work without it. The flash memory is probably full: about 35 MB are needed. Remove packages you do not need and press “%s”."
-msgstr "Без него VPN не работает. Вероятно, во flash-памяти нет места: нужно около 35 МБ. Удалите ненужные пакеты и нажмите «%s»."
+msgstr "Без него VPN не работает. Вероятно, во flash‑памяти нет места: нужно около 35 МБ. Удалите ненужные пакеты и нажмите «%s»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The VPN does not work without it. The downloaded file is damaged or does not suit this router. Press “%s”."
@@ -1144,7 +1144,7 @@ msgstr "Не удалось сохранить обновление подпис
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The router’s flash memory is probably full. Remove packages you do not need and press Try again."
-msgstr "Вероятно, во flash-памяти роутера нет места. Удалите ненужные пакеты и нажмите «Повторить»."
+msgstr "Вероятно, во flash‑памяти роутера нет места. Удалите ненужные пакеты и нажмите «Повторить»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The VPN works with the previous settings."
@@ -1534,11 +1534,11 @@ msgstr "В новой версии нет ядра xray для процессо�
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Not enough space on the router: %d MB needed, %d MB free."
-msgstr "Мало места на роутере: нужно %d МБ, свободно %d МБ."
+msgstr "Мало места на роутере: нужно %d МБ, свободно %d МБ."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Not enough memory: %d MB needed, %d MB free."
-msgstr "Мало оперативной памяти: нужно %d МБ, свободно %d МБ."
+msgstr "Мало оперативной памяти: нужно %d МБ, свободно %d МБ."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "The packages could not be downloaded."

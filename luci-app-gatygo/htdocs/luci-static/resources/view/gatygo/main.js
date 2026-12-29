@@ -78,7 +78,7 @@ var CSS = [
 	'.gg-alert-body { flex:1 1 0; min-width:0; }',
 	'.gg-alert-title { margin:0; font-size:14px; line-height:1.4; font-weight:600; color:var(--gg-ink); }',
 	'.gg-alert-text { margin:2px 0 0; max-width:80ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); }',
-	'.gg-detail { margin:6px 0 0; font:12px/1.5 monospace; color:var(--gg-ink-2); white-space:pre-wrap; }',
+	'.gg-detail { margin:6px 0 0; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; color:var(--gg-ink-2); white-space:pre-wrap; }',
 	'.gg-alert-actions { flex:none; align-self:center; }',
 	'.gg-alert-actions a { text-decoration:none; } .gg-alert-actions .cbi-button + .cbi-button { margin-left:8px; }',
 	'.gg-card-check { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 24px; margin-top:20px; padding-top:16px; border-top:1px solid var(--gg-line); }',

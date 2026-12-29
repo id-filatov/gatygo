@@ -80,17 +80,17 @@ var CSS = [
 	'.gg-adv a.gg-home:focus-visible, .gg-adv .gg-row:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; }',
 	// the settings' fields: label | field, a line between them, the help under the field (no "?")
 	'.gg-pane .cbi-map, .gg-pane .cbi-section, .gg-pane .cbi-section-node { margin:0; padding:0; border:0; background:none; box-shadow:none; }',
-	'.gg-pane .cbi-section-node > .cbi-value { display:grid; grid-template-columns:190px minmax(0,1fr); gap:4px 18px; margin:0; padding:14px 0; border-top:1px solid var(--gg-line); }',
+	'.gg-pane .cbi-section-node > .cbi-value { display:grid; grid-template-columns:190px minmax(0,1fr); align-items:start; gap:4px 18px; margin:0; padding:14px 0; border-top:1px solid var(--gg-line); }',
 	'.gg-pane .cbi-section-node > .cbi-value:first-child { border-top:0; padding-top:4px; }',
 	// LuCI hides a field whose dependency is off with this class: the grid above must not show it again
 	'.gg-pane .cbi-section-node > .cbi-value.hidden { display:none; }',
-	'.gg-pane .cbi-value > .cbi-value-title { float:none; width:auto; margin:0; padding:6px 0 0; text-align:left; font-size:13.5px; font-weight:400; color:var(--gg-ink); }',
+	'.gg-pane .cbi-value > .cbi-value-title { float:none; width:auto; margin:0; padding:8px 0 0; text-align:left; font-size:13.5px; font-weight:400; color:var(--gg-ink); }',
 	'.gg-pane .cbi-value > .cbi-value-field { float:none; width:auto; min-width:0; margin:0; padding:0; }',
 	'.gg-pane .cbi-value-description { margin:5px 0 0; padding:0; max-width:62ch; font-size:12.5px; line-height:1.45; color:var(--gg-ink-2); }',
 	'.gg-pane .cbi-value-description::before { display:none; }',
 	'.gg-pane .cbi-value-field input[type="text"], .gg-pane .cbi-value-field input:not([type]), .gg-pane .cbi-value-field select { height:34px; border-radius:6px; }',
 	// a flag is a switch: the real checkbox stays, unseen, over its label, which draws the switch
-	'.gg-pane .cbi-checkbox { position:relative; display:inline-block; width:40px; height:22px; margin-top:6px; }',
+	'.gg-pane .cbi-checkbox { position:relative; display:inline-block; width:40px; height:22px; margin-top:6px; vertical-align:top; }',
 	'.gg-pane .cbi-checkbox input[type="checkbox"] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; z-index:1; }',
 	'.gg-pane .cbi-checkbox label { position:absolute; inset:0; margin:0; padding:0; border-radius:5px; background:var(--gg-off); transition:background-color 150ms var(--gg-ease); }',
 	'.gg-pane .cbi-checkbox label::before { display:none; }',
@@ -113,11 +113,11 @@ var CSS = [
 	'.gg-url-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5em; }',
 	// the real field comes wrapped in LuCI's own div: size the wrapper, let the input fill it
 	'.gg-url-row > input, .gg-url-row > div { flex:1 1 16em; min-width:0; max-width:34em; }',
-	'.gg-url-row input { width:100%; font-family:monospace; }',
+	'.gg-url-row input { width:100%; font-family:ui-monospace,Menlo,Consolas,monospace; }',
 	// the log: a filter and the buttons, then a line per row: when, who (gatygo marked), how bad, what
 	'.gg-logbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px; } .gg-logbar .gg-seg { margin-right:auto; }',
 	'.gg-log { max-height:32em; overflow:auto; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
-	'.gg-ll { display:grid; grid-template-columns:64px 52px 58px minmax(0,1fr); gap:0 10px; padding:5px 12px; border-top:1px solid var(--gg-line-2); font:12px/1.55 monospace; }',
+	'.gg-ll { display:grid; grid-template-columns:64px 52px 58px minmax(0,1fr); gap:0 10px; padding:5px 12px; border-top:1px solid var(--gg-line-2); font:12px/1.55 ui-monospace,Menlo,Consolas,monospace; }',
 	'.gg-ll:first-child { border-top:0; }',
 	'.gg-ll-t, .gg-ll-s, .gg-ll-l { color:var(--gg-ink-3); } .gg-ll-s.is-g { color:var(--gg-accent-ink); font-weight:600; }',
 	'.gg-ll-m { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }',
@@ -151,7 +151,7 @@ var CSS = [
 	'#cbi-gatygo-rule .tr.gg-grp > .td { display:block; padding:0 0 0 2px; border:0; font-size:13px; font-weight:600; color:var(--gg-ink-2); }',
 	'#cbi-gatygo-rule .tr.placeholder, #cbi-gatygo-rule .tr.placeholder > .td { display:block; position:static; height:auto; padding:6px 2px; border:0; background:none; text-align:left; line-height:1.5; }',
 	'.gg-empty { font-style:normal; color:var(--gg-ink-3); }',
-	'.gg-rule-d { font-size:14px; } .gg-rule-d.is-ip { font-family:monospace; }',
+	'.gg-rule-d { font-size:14px; } .gg-rule-d.is-ip { font-family:ui-monospace,Menlo,Consolas,monospace; }',
 	'.gg-adv .gg-rule-x { display:grid; place-items:center; width:32px; min-width:0; height:32px; margin:0; padding:0; line-height:1; font-size:15px; }',
 	'.gg-st.is-works { color:var(--gg-ok-ink); } .gg-st.is-nochange { color:var(--gg-ink-3); } .gg-st.is-bad { color:var(--gg-bad-ink); }',
 	// where a site goes now, under the rules
@@ -171,7 +171,7 @@ var CSS = [
 	'#cbi-gatygo-device .td.cbi-section-actions { grid-area:x; }',
 	'#cbi-gatygo-device .tr.placeholder, #cbi-gatygo-device .tr.placeholder > .td { display:block; position:static; height:auto; padding:6px 2px; border:0; background:none; text-align:left; line-height:1.5; }',
 	'.gg-dev-n { font-size:14px; font-weight:600; } .gg-noname { color:var(--gg-ink-3); font-weight:400; }',
-	'.gg-dev-sub { margin-left:.5em; font-family:monospace; font-size:11.5px; color:var(--gg-ink-3); white-space:nowrap; }',
+	'.gg-dev-sub { margin-left:.5em; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11.5px; color:var(--gg-ink-3); white-space:nowrap; }',
 	'#cbi-gatygo-device .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; overflow-wrap:anywhere; }',
 	'.gg-tag { display:inline-block; margin-left:6px; padding:0 5px; border-radius:3px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-size:11px; font-weight:400; line-height:1.6; vertical-align:1px; }',
 	'.gg-now { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--gg-ink-2); white-space:nowrap; }',
