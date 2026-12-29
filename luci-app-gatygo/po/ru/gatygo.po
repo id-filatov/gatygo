@@ -8,6 +8,10 @@ msgstr ""
 msgid "%s MB"
 msgstr "%s МБ"
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "My account ↗"
+msgstr "Личный кабинет ↗"
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Cancel"
 msgstr "Отмена"
@@ -242,6 +246,14 @@ msgid "Add"
 msgstr "Добавить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The list is empty."
+msgstr "Список пуст."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The list is empty: all devices use the VPN."
+msgstr "Список пуст: все устройства работают через VPN."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "no name"
 msgstr "без имени"
 
@@ -264,10 +276,6 @@ msgstr "в сети"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "offline"
 msgstr "не в сети"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "No devices yet."
-msgstr "Устройств пока нет."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "choose a device or enter a MAC or IP"
@@ -764,8 +772,8 @@ msgid "The router could not save the change. Try again."
 msgstr "Роутер не смог сохранить изменение. Попробуйте ещё раз."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "%s asks for access for its programs"
-msgstr "%s просит доступ для программ"
+msgid "%s asks for access for its apps"
+msgstr "%s просит доступ для приложений"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Allow"
@@ -784,12 +792,20 @@ msgid "Forget"
 msgstr "Забыть"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "A device as a whole goes around the VPN, as without gatygo. With the gatygo app, only the programs chosen in it do."
-msgstr "Устройство целиком ходит мимо VPN, как без gatygo. С приложением gatygo — только выбранные в нём программы."
+msgid "Separate apps"
+msgstr "Отдельные приложения"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "These devices go around the VPN, as without gatygo. My rules do not apply to them."
-msgstr "Эти устройства ходят мимо VPN, как без gatygo. «Мои правила» на них не действуют."
+msgid "Install gatygo on a device and choose the apps in it."
+msgstr "Установите gatygo на устройство и выберите в нём приложения."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Download it and manage the devices in your account."
+msgstr "Скачать и управлять устройствами можно в личном кабинете."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Allow, Reject and Forget work at once."
+msgstr "«Разрешить», «Отклонить» и «Забыть» действуют сразу."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Subscription"
@@ -895,16 +911,12 @@ msgid "Now, in %s"
 msgstr "Сейчас: %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Whole device"
-msgstr "Целиком"
+msgid "Whole devices"
+msgstr "Устройства целиком"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Programs only — via the gatygo app"
-msgstr "Только программы — через приложение gatygo"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Allow and Forget work at once."
-msgstr "«Разрешить» и «Забыть» действуют сразу."
+msgid "The devices and apps in this list go online directly, without the VPN. My rules do not apply to them."
+msgstr "Устройства и приложения из этого списка выходят в интернет напрямую, без VPN. «Мои правила» на них не действуют."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "All"

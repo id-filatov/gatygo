@@ -213,6 +213,11 @@ R5=$(gatygo_apps_json | jq -r '.requests[] | select(.ip == "192.168.1.70") | .id
 assert_eq '{"ok":true}' "$(gatygo_apps_reject "$R5")" "reject"
 assert_eq "rejected" "$(api 192.168.1.70 '{"op":"poll","request":"'$R5'"}' | jq -r .state)" "the app hears it"
 assert_eq '{"error":"not_found"}' "$(gatygo_apps_allow 0123456789abcdef)" "allow: no such request"
+# the page shows the newest on top by turning this list over
+R7=$(api 192.168.1.80 '{"op":"request","name":"Newest","platform":"macos"}' | jq -r .request)
+gatygo_apps_allow "$R7" >/dev/null
+assert_eq "true Newest" "$(gatygo_apps_json | jq -r '"\(.devices | length > 1) \(.devices[-1].name)"')" "a device just allowed is the last of the list"
+gatygo_apps_forget "$(gatygo_apps_json | jq -r '.devices[-1].id')" >/dev/null
 
 # --- what the home network may send: refused, nothing written, nothing run
 _before=$(command uci show gatygo_apps; ls "$GATYGO_RUN/apps")

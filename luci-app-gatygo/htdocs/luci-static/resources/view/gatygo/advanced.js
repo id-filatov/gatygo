@@ -18,6 +18,9 @@ var callRestore = rpc.declare({ object: 'gatygo', method: 'restore', params: [ '
 var callRules = rpc.declare({ object: 'gatygo', method: 'rules', expect: { } });
 var callRoute = rpc.declare({ object: 'gatygo', method: 'route', params: [ 'domain' ], expect: { } });
 var callDevices = rpc.declare({ object: 'gatygo', method: 'devices', expect: { devices: [] } });
+// the account, where the gatygo apps are downloaded; '' leaves out its card and buttons, and the
+// apps' group while it is empty
+var ACCOUNT = 'https://lk.gatygo.app';
 // the devices allowed for the gatygo app and the requests waiting (lib/apps.sh); the buttons
 var callApps = rpc.declare({ object: 'gatygo', method: 'apps', expect: { } });
 var callAppsAllow = rpc.declare({ object: 'gatygo', method: 'apps_allow', params: [ 'id' ], expect: { } });
@@ -174,23 +177,30 @@ var CSS = [
 	'.gg-now-dot { width:8px; height:8px; border-radius:50%; background:var(--gg-off); } .gg-now-dot.on { background:var(--gg-on); }',
 	'#cbi-gatygo-device tr.gg-off .gg-dev-n, #cbi-gatygo-device tr.gg-off .gg-dev-sub { color:var(--gg-ink-3); }',
 	'.gg-dev-add .cbi-dropdown { flex:1 1 16em; min-width:0; max-width:30em; }',
-	// the gatygo app: the requests on top, the two groups under their headings, the app's devices as
-	// the rows above (name, address · MAC, the programs; online; Forget)
-	'.gg-reqs { display:flex; flex-direction:column; gap:8px; margin:0 0 14px; } .gg-reqs:empty { display:none; }',
+	// the gatygo app: its requests, then its devices as the rows above (name, address · MAC, the
+	// apps; online; Forget)
 	'.gg-req { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 14px; border:1px solid var(--gg-warn-line); border-radius:8px; background:var(--gg-warn-tint); }',
 	'.gg-req-t { flex:1 1 16em; min-width:0; line-height:1.35; } .gg-req .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; }',
-	'.gg-adv .gg-dgrp { margin:16px 0 8px; padding:0; border:0; font-size:11.5px; line-height:1.4; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--gg-ink-3); } .gg-adv .gg-dgrp:first-child { margin-top:0; }',
+	'.gg-adv .gg-dgrp { margin:22px 0 8px; padding:0; border:0; font-size:12px; line-height:1.4; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--gg-ink-3); } .gg-adv [hidden] + .gg-dgrp { margin-top:0; }',
+	'.gg-dgrp-h { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 8px; } .gg-adv .gg-dgrp-h .gg-dgrp { margin:0; }',
 	'.gg-apps { display:flex; flex-direction:column; gap:6px; }',
 	'.gg-app { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; column-gap:14px; min-height:56px; padding:8px 10px 8px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
 	'.gg-app-t { min-width:0; line-height:1.35; } .gg-app .gg-dev-sub { display:block; margin:2px 0 0; white-space:normal; overflow-wrap:anywhere; }',
 	'.gg-app-p { display:block; margin-top:2px; font-size:12.5px; color:var(--gg-ink-2); }',
 	'.gg-app.gg-off .gg-dev-n, .gg-app.gg-off .gg-dev-sub, .gg-app.gg-off .gg-app-p { color:var(--gg-ink-3); }',
 	'.gg-app-note { margin:10px 0 0; font-size:12.5px; color:var(--gg-ink-3); }',
+	// the account: the card while the app has no device yet, its button; a smaller one beside the heading
+	'.gg-acct-c { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
+	'.gg-acct-t { flex:1 1 16em; min-width:0; font-size:14px; line-height:1.45; color:var(--gg-ink); } .gg-acct-t span { display:block; font-size:13px; color:var(--gg-ink-2); }',
+	'.gg-adv a.gg-acct { flex:none; display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border:1px solid transparent; border-radius:5px; background:#16181d; color:#fff; font-size:13px; font-weight:600; line-height:1.45; white-space:nowrap; text-decoration:none; }',
+	'.gg-adv a.gg-acct:hover { background:#2b2f38; } .gg-adv a.gg-acct:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; } [data-darkmode="true"] .gg-adv a.gg-acct { border-color:#555; }',
+	'.gg-adv .gg-dgrp-h a.gg-acct { padding:4px 10px; font-size:12.5px; }',
 	'.gg-row-n.is-req { padding:1px 8px; border-radius:10px; background:var(--gg-warn-tint); color:var(--gg-warn-ink); font-weight:600; }',
 	'@media (max-width:640px) { .gg-req-t { flex-basis:100%; } .gg-app { grid-template-columns:minmax(0,1fr) auto; row-gap:6px; } .gg-app .gg-now { grid-row:2; } }',
-	// a device is two lines (name; address and MAC): the field and the list items fit both
+	// a device is two lines (name; address and MAC): the field and the list items fit both; the text
+	// wraps rather than widens the list, and stays 13 px against LuCI's 16 px !important on a phone
 	'.gg-dev-add .cbi-dropdown:not(.btn):not(.cbi-button) { height:auto; min-height:34px; }',
-	'.gg-dev-add .cbi-dropdown > ul > li[display], .gg-dev-add .cbi-dropdown[open] > ul.dropdown > li { padding:5px 10px; line-height:1.35; }',
+	'.gg-dev-add .cbi-dropdown > ul > li[display], .gg-dev-add .cbi-dropdown[open] > ul.dropdown > li { padding:5px 10px; font-size:13px !important; line-height:1.35; white-space:normal; }',
 	'@media (max-width:640px) { .gg-dev-add .cbi-dropdown { flex-basis:100%; max-width:none; } }',
 	// the routing: whose lists as cards; the lists chosen and where everything else goes as the settings'
 	// fields; the categories in three groups; the provider's rules as the same groups without buttons
@@ -274,18 +284,25 @@ function icon(name, size) {
 	return svg;
 }
 
+// the full symbol's routes (docs/logo/gatygo-symbol.svg)
+var SYMBOL = 'M106 69H118Q131.6 69 141.6 80.1Q146.5 85.6 153.7 98.8Q159.5 109.6 162.7 113.1Q166.2 117 170 117H236V139H170Q166.2 139 162.7 142.9Q159.5 146.4 153.7 157.2Q146.5 170.4 141.6 175.9Q131.6 187 118 187H62Q57.4 187 54.2 183.8Q51 180.6 51 176Q51 171.4 54.2 168.2Q57.4 165 62 165H118Q121.8 165 125.3 161.1Q128.5 157.6 134.3 146.8Q136.7 142.5 138.7 139H82Q77.4 139 74.2 135.8Q71 132.6 71 128Q71 123.4 74.2 120.2Q77.4 117 82 117H138.7Q136.7 113.5 134.3 109.2Q128.5 98.4 125.3 94.9Q121.8 91 118 91H106Q101.4 91 98.2 87.8Q95 84.6 95 80Q95 75.4 98.2 72.2Q101.4 69 106 69Z';
+
 // The gatygo mark (docs/logo), as main.js draws it: an amber tile, three routes that merge and leave
-// through the right wall
-function mark(size) {
+// through the right wall; FULL: the full symbol with its margins, for the account's button
+function mark(size, full) {
 	var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
 	var el = function(tag, attrs) {
 		var n = document.createElementNS(ns, tag);
 		for (var k in attrs) n.setAttribute(k, attrs[k]);
 		return svg.appendChild(n);
 	};
-	[ [ 'width', size ], [ 'height', size ], [ 'viewBox', '20 20 216 216' ], [ 'aria-hidden', 'true' ] ]
+	[ [ 'width', size ], [ 'height', size ], [ 'viewBox', full ? '0 0 256 256' : '20 20 216 216' ], [ 'aria-hidden', 'true' ] ]
 		.forEach(function(a) { svg.setAttribute(a[0], a[1]); });
 	el('rect', { 'x': 20, 'y': 20, 'width': 216, 'height': 216, 'rx': 52, 'fill': '#ffb020' });
+	if (full) {
+		el('path', { 'fill': '#16181d', 'd': SYMBOL });
+		return svg;
+	}
 	var line = { 'fill': 'none', 'stroke': '#16181d', 'stroke-width': 32, 'stroke-linecap': 'round' };
 	[ 'M104 72H114C143 72 143 128 172 128', 'M54 184H114C143 184 143 128 172 128', 'M78 128H176' ]
 		.forEach(function(d) { line.d = d; el('path', line); });
@@ -321,6 +338,10 @@ function fmtDate(epoch) { return new Date(epoch * 1000).toLocaleDateString(LANG)
 
 // MB with two digits that say something: 0.35, 28
 function fmtMb(n) { return _('%s MB').format(fmtNum(n, { maximumSignificantDigits: 2 })); }
+
+function accountLink(size) {
+	return E('a', { 'class': 'gg-acct', 'href': ACCOUNT, 'target': '_blank', 'rel': 'noopener' }, [ mark(size, true), _('My account ↗') ]);
+}
 
 function authorLink(source) {
 	var repo = 'github.com/' + AUTHORS[source].repo;
@@ -943,6 +964,11 @@ return view.extend({
 		return m.render();
 	},
 
+	// the whole devices' empty list: not all the devices use the VPN when the app has some
+	noDevices: function() {
+		return this.apps.devices.length ? _('The list is empty.') : _('The list is empty: all devices use the VPN.');
+	},
+
 	// The devices that go direct (lib/devices.sh): a section of the rules' form, so one Save takes
 	// both. A device is saved by its MAC, or by its address when it was typed so or when its MAC
 	// stands for several devices (a repeater); its name as seen when it was added.
@@ -978,7 +1004,7 @@ return view.extend({
 		};
 
 		d.renderSectionPlaceholder = function() {
-			return E('em', { 'class': 'gg-empty' }, _('No devices yet.'));
+			return E('em', { 'class': 'gg-empty' }, self.noDevices());
 		};
 		// after Add and Delete the side list counts again
 		d.handleRemove = function(section_id, ev) {
@@ -1000,14 +1026,14 @@ return view.extend({
 			var x = uci.get('gatygo', sid) || {}, live = self.deviceOf(sid) || {};
 			var who = x.name || live.name || normMac(x.mac) || deviceIp(x.ip) || x.mac || x.ip || '';
 			return E('td', { 'class': 'td cbi-section-table-cell nowrap cbi-section-actions' }, E('div', {},
-				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete %s').format(who),
+				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete %s').format(who), 'disabled': this.map.readonly || null,
 					'click': ui.createHandlerFn(this, 'handleRemove', sid) }, '×')));
 		};
 
 		// the add bar, put on top of the list: the devices the router knows and none listed yet, or a
 		// MAC or an address typed in the list's own field; then Add
 		d.renderSectionAdd = function() {
-			var map = this.map, devices = self.devices || [];
+			var map = this.map, ro = map.readonly || null, devices = self.devices || [];
 			var listed = uci.sections('gatygo', 'device');
 			// listed already: by this MAC, or by this address
 			var has = function(mac, ip) {
@@ -1020,7 +1046,7 @@ return view.extend({
 				choices[k] = E('span', {}, label(dv.name, dv.mac, dv.ip));
 				keys.push(k);
 			});
-			var combo = new ui.Combobox('', choices, { sort: keys,
+			var combo = new ui.Combobox('', choices, { sort: keys, disabled: ro,
 				select_placeholder: _('choose a device or enter a MAC or IP'), custom_placeholder: _('Not listed? Enter its MAC or IP') });
 			var err = E('div', { 'class': 'gg-err' });
 			var add = function() {
@@ -1037,7 +1063,7 @@ return view.extend({
 				});
 			};
 			return E('div', { 'class': 'cbi-section-create gg-rules-add gg-dev-add' }, [
-				combo.render(), E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
+				combo.render(), E('button', { 'class': 'cbi-button cbi-button-add', 'disabled': ro, 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
 		};
 
 		return m.render();
@@ -1803,44 +1829,45 @@ return view.extend({
 		el.classList.toggle('is-req', n > 0);
 	},
 
-	// The gatygo app's part of Devices going direct: shown only while a device has it or asks for
-	// it; else the section stays as it was (the page does not tell about the app).
-	appsShown: function() {
-		return this.apps.requests.length > 0 || this.apps.devices.length > 0;
-	},
-
-	// the requests, the headings and the app's devices drawn again from this.apps; the section's
-	// line and the side list's count with them
+	// The gatygo app's group of Devices drawn again from this.apps: the requests, then the devices,
+	// the newest first (the router adds a device at the end), so an allowed request stays where it
+	// was; without any, where to get the app. A list that is
+	// the same (data-id: the rows too) is left alone, the focus in it too.
 	paintApps: function() {
-		var self = this, a = this.apps, shown = this.appsShown();
+		var self = this, a = this.apps, any = a.requests.length + a.devices.length > 0;
 		if (!this.appsBox) return;
-		// a failed write is said; a request or device gone meanwhile (another tab) just leaves the list
+		// one button at a time, the list still till its answer. A failed write is said; a request or
+		// device gone meanwhile (another tab) just leaves the list
 		var press = function(call, id) {
 			return ui.createHandlerFn(self, function() {
+				self.appsBusy = true;
+				self.appsBox.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
 				return call(id).then(function(r) {
-					if (r && r.error && r.error != 'not_found')
+					if (!r.ok && r.error != 'not_found')
 						ui.addNotification(null, E('p', {}, [ _('The router could not save the change. Try again.') ]), 'error');
 				}, function(e) {
 					ui.addNotification(null, E('p', {}, [ _('The router did not answer: %s').format((e && e.message) || e) ]), 'error');
-				}).then(function() { return self.refreshApps(); });
+				}).then(function() {
+					self.appsBusy = false;
+					return self.refreshApps();
+				});
 			});
 		};
 		// an account that may only read sees the buttons, as the save bar's, but cannot press them
 		var ro = this.appsReadonly ? true : null;
-		dom.content(this.appReqs, a.requests.map(function(r) {
-			return E('div', { 'class': 'gg-req' }, [
+		var requests = a.requests.slice().sort(function(x, y) { return x.age - y.age; }).map(function(r) {
+			return E('div', { 'class': 'gg-req', 'data-id': r.id }, [
 				E('div', { 'class': 'gg-req-t' }, [
-					E('span', { 'class': 'gg-dev-n' }, [ _('%s asks for access for its programs').format(r.name) ]),
+					E('span', { 'class': 'gg-dev-n' }, [ _('%s asks for access for its apps').format(r.name) ]),
 					E('span', { 'class': 'gg-dev-sub' }, [ [ r.ip, r.mac, fmtAgo(Math.floor(Date.now() / 1000) - (+r.age || 0)) ].filter(Boolean).join(' · ') ])
 				]),
 				E('button', { 'class': 'cbi-button cbi-button-action important', 'disabled': ro, 'click': press(callAppsAllow, r.id) }, _('Allow')),
 				E('button', { 'class': 'cbi-button cbi-button-neutral', 'disabled': ro, 'click': press(callAppsReject, r.id) }, _('Reject'))
 			]);
-		}));
-		this.grpWhole.hidden = this.appsBox.hidden = !shown;
-		dom.content(this.appList, a.devices.map(function(d) {
+		});
+		var devices = a.devices.slice().reverse().map(function(d) {
 			var apps = Array.isArray(d.apps) ? d.apps.filter(function(x) { return typeof x == 'string' && x; }) : [];
-			return E('div', { 'class': 'gg-app' + (d.online ? '' : ' gg-off') }, [
+			return E('div', { 'class': 'gg-app' + (d.online ? '' : ' gg-off'), 'data-id': d.id }, [
 				E('div', { 'class': 'gg-app-t' }, [
 					d.name ? E('span', { 'class': 'gg-dev-n' }, [ d.name ]) : E('span', { 'class': 'gg-dev-n gg-noname' }, _('no name')),
 					E('span', { 'class': 'gg-dev-sub' }, [ [ d.ip, d.mac ].filter(Boolean).join(' · ') ]),
@@ -1849,16 +1876,29 @@ return view.extend({
 				E('span', { 'class': 'gg-now' }, [ E('span', { 'class': 'gg-now-dot' + (d.online ? ' on' : '') }), d.online ? _('online') : _('offline') ]),
 				E('button', { 'class': 'cbi-button cbi-button-remove', 'disabled': ro, 'click': press(callAppsForget, d.id) }, _('Forget'))
 			]);
-		}));
-		dom.content(this.panes.devices.querySelector('.gg-meta'), shown
-			? _('A device as a whole goes around the VPN, as without gatygo. With the gatygo app, only the programs chosen in it do.')
-			: _('These devices go around the VPN, as without gatygo. My rules do not apply to them.'));
+		});
+		var box = E('div', {}, [
+			E('div', { 'class': 'gg-dgrp-h' }, [ E('h4', { 'class': 'gg-dgrp' }, [ _('Separate apps') ]), any && ACCOUNT ? accountLink(15) : '' ]),
+			any ? E('div', { 'class': 'gg-apps' }, requests.concat(devices)) : E('div', { 'class': 'gg-acct-c' }, [
+				E('div', { 'class': 'gg-acct-t' }, [ _('Install gatygo on a device and choose the apps in it.'),
+					E('span', {}, [ _('Download it and manage the devices in your account.') ]) ]),
+				accountLink(18)
+			]),
+			any ? E('p', { 'class': 'gg-app-note' }, [ _('Allow, Reject and Forget work at once.') ]) : ''
+		]);
+		if (box.innerHTML != this.appsBox.innerHTML) dom.content(this.appsBox, Array.from(box.childNodes));
+		this.appsBox.hidden = !any && !ACCOUNT;
+		var empty = this.panes.devices.querySelector('#cbi-gatygo-device .gg-empty');
+		if (empty) empty.textContent = this.noDevices();
 		this.refreshSide();
 	},
 
-	// ask the router again: a request comes from the home network at any time
+	// ask the router again: a request comes from the home network at any time. An answer that a
+	// button or a later question overtook is dropped.
 	refreshApps: function() {
+		var turn = this.appsTurn = (this.appsTurn || 0) + 1;
 		return L.resolveDefault(callApps(), null).then(L.bind(function(a) {
+			if (this.appsBusy || turn != this.appsTurn) return;
 			if (a && Array.isArray(a.requests) && Array.isArray(a.devices)) this.apps = a;
 			this.paintApps();
 		}, this));
@@ -1942,15 +1982,9 @@ return view.extend({
 			var r = self.rules || {}, note = _('Routing comes before My rules, except for blocks: they come first of all. A rule for a site covers its subdomains.');
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
 				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);
-			self.appReqs = E('div', { 'class': 'gg-reqs' });
-			self.grpWhole = E('h4', { 'class': 'gg-dgrp' }, [ _('Whole device') ]);
-			self.appList = E('div', { 'class': 'gg-apps' });
-			self.appsBox = E('div', {}, [
-				E('h4', { 'class': 'gg-dgrp' }, [ _('Programs only — via the gatygo app') ]),
-				self.appList,
-				E('p', { 'class': 'gg-app-note' }, [ _('Allow and Forget work at once.') ])
-			]);
-			self.fill('devices', [ self.appReqs, self.grpWhole, nodes[2] || noUci.cloneNode(true), self.appsBox ]);
+			self.appsBox = E('div', {});
+			self.fill('devices', [ self.appsBox, E('h4', { 'class': 'gg-dgrp' }, [ _('Whole devices') ]), nodes[2] || noUci.cloneNode(true) ],
+				_('The devices and apps in this list go online directly, without the VPN. My rules do not apply to them.'));
 			var filter = segmented([ [ 'all', _('All') ], [ 'problems', _('Only problems') ] ], 'all', _('Log'),
 				function(v) { self.logFilter = v; self.paintLog(); });
 			self.fill('log', [
