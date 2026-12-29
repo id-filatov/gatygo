@@ -329,6 +329,10 @@ if /etc/init.d/gatygo running >/dev/null 2>&1; then
     note "gatygo $(cat /usr/lib/gatygo/version 2>/dev/null || echo '?') is running"
 elif _vpn_off; then
     note "gatygo $(cat /usr/lib/gatygo/version 2>/dev/null || echo '?') installed; the VPN stays stopped, as it was"
+elif [ -f /etc/gatygo/refused.json ]; then
+    note "gatygo $(cat /usr/lib/gatygo/version 2>/dev/null || echo '?') installed; the VPN is off: the VPN provider gives no servers"
+elif [ -f /var/run/gatygo/geo-wait ]; then
+    note "gatygo $(cat /usr/lib/gatygo/version 2>/dev/null || echo '?') installed; the VPN waits for its geo files"
 else
     note "gatygo $(cat /usr/lib/gatygo/version 2>/dev/null || echo '?') installed, not started"
 fi
@@ -352,6 +356,8 @@ if /etc/init.d/gatygo running >/dev/null 2>&1; then
 elif _vpn_off; then
     say "The VPN is off: it was stopped by hand, or autostart is off."
     say "Press Start on the page (Services -> gatygo), or: /etc/init.d/gatygo start"
+elif [ -f /etc/gatygo/refused.json ] || [ -f /var/run/gatygo/geo-wait ]; then
+    say "The reason is on the page: LuCI -> Services -> gatygo."
 else
     say "Next: LuCI -> Services -> gatygo -> paste the subscription URL -> Connect."
     say "The subscription brings the config and the geo files; everything else is in place."
