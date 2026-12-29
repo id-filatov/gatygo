@@ -1058,13 +1058,19 @@ check "refusal: and Start starts it" "/etc/init.d/gatygo start; $BACK"
 P5=$(vm 'gatygo status | jq -r .pid')
 says message; vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-ownfile; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 3'
 expect "a message to gatygo's name, no answer to the others: a failed update, the VPN goes on" "$P5 null fetch_failed 22" 'gatygo status | jq -r "\"\(.pid) \(.refused) \(.last_update.code) \(.profiles | length)\""'
+# /json alone has the servers and is out, the link gives a message to every name: an outage, however long
+way() { ssh "$LAB_HOST" "echo '$1' > $LAB_DIR/geo/sub.way"; }
+way 'sub json'; vm "$IDLE; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-wayfile; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 5"
+P5=$(vm 'gatygo status | jq -r .pid')
+way '502 json'; vm "$ASK; $ASK"
+expect "/json out for two updates, a message to the rest: a failed update, the VPN goes on" "$P5 null fetch_failed 22" 'gatygo status | jq -r "\"\(.pid) \(.refused) \(.last_update.code) \(.profiles | length)\""'
 # refused at the first connect, with on_crash=direct
 says none "$LIMIT"; vm '(uci set gatygo.main.on_crash=direct; uci commit gatygo; gatygo forget; gatygo connect http://10.0.2.2:8787/sub-file) >/dev/null 2>&1; sleep 3'
 expect "refusal: at the first connect" "device_limit 0 true false false null 0 " "$REFUSED"
 says servers; vm "$ASK; $UPD"
 check "refusal: at the first connect, servers then: the VPN starts by itself, its rules are back" "$BACK; nft list table inet gatygo >/dev/null"
 vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; gatygo update >/dev/null 2>&1'
-ssh "$LAB_HOST" "cd $LAB_DIR/geo && rm -f sub.body sub.headers sub.rest servers.* message.* none.*"
+ssh "$LAB_HOST" "cd $LAB_DIR/geo && rm -f sub.body sub.headers sub.rest sub.way servers.* message.* none.*"
 
 echo "== 10b. autostart off, a power cut"
 P6=$(vm 'gatygo status | jq -r .pid')

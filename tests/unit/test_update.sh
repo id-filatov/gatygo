@@ -484,7 +484,7 @@ printf "GATYGO_URLS_FOR='http://127.0.0.1:1/sub'\nGATYGO_URLS_FALLBACK='$P/sub-b
 uci set gatygo.main.sub_url=http://127.0.0.1:1/sub
 _b0=$(curl -fs $P/log | jq '[.[] | select(.path == "/sub-broken")] | length')
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "1" "$?" "the link and the fallback fail"
-assert_eq "2" "$(( $(curl -fs $P/log | jq '[.[] | select(.path == "/sub-broken")] | length') - _b0 ))" "the fallback is asked twice (gatygo's name, the mixed one), without retries"
+assert_eq "3" "$(( $(curl -fs $P/log | jq '[.[] | select(.path == "/sub-broken")] | length') - _b0 ))" "the fallback is asked in three ways (gatygo's name, the saved mixed one, one more), without retries"
 
 # a failed update moves nothing
 uci set gatygo.main.sub_url=$P/sub-move-maxdev
@@ -762,6 +762,47 @@ _answers "$_page" 'x-hwid-max-devices-reached: true'; case $(_own drop) in 'devi
 _to sub; _calls >/dev/null; _answers "[$(_row 'Your plan has ended')]" "$_traffic"; _to sub-file
 assert_eq 'provider_message ["Your plan has ended"] start self=1 asked=1;' "$(_last CODE) $(_refused | jq -c .rows) $(_calls)" "a message to every name is a refusal"
 assert_eq "" "$(cd "$GATYGO_STATE" && ls xray.json subscription.json 2>/dev/null)" "the servers go"
+# the way that brought the servers (sub-way.env) does not answer, or 5xx, 408, 429, and every other one gets the
+# message: an outage of that way, however many updates it lasts; the way is kept, or the next update would be refused
+# (curl's own retries, 5 s apart, are left out here)
+mkdir -p "$tmp/once"; printf '#!/bin/sh\nexec /usr/bin/curl "$@" --retry 0\n' > "$tmp/once/curl"; chmod +x "$tmp/once/curl"
+_path0=$PATH; PATH=$tmp/once:$PATH
+# _lost WAY AGENT WHAT N — WAY, asked as AGENT, brought the servers and gets WHAT from now on: what N updates end with
+# ($_then: what else changes then)
+_lost() {
+    rm -f "$GATYGO_STATE/refused.json"; echo "sub $2" > "$tmp/geo-src/sub.way"; uci set gatygo.main.sub_url=$M/sub-wayfile
+    printf "GATYGO_WAY='%s'\nGATYGO_WAY_FOR='%s'\n" "$1" "$(printf '%s' "$M/sub-wayfile" | sha256sum | cut -d' ' -f1)" > "$GATYGO_STATE/sub-way.env"
+    _up; _s1=$(_st); [ "$(_last CODE) $(_way)" = "updated $1" ] || echo "no servers by $1"; _calls >/dev/null
+    echo "$3 $2" > "$tmp/geo-src/sub.way"; eval "${_then:-}"
+    for _i in $(seq 1 "$4"); do _up; printf '%s ' "$(_last CODE)"; done
+    echo "$(_refused | jq -r '.code // "none"' 2>/dev/null)|$(_calls)|$(_way)|$([ "$(_st 2>/dev/null)" = "$_s1" ] && echo same)"
+}
+_answers "[$(_row 'App not supported')]" "$_traffic"
+for _r in drop 502 503 408 429; do
+    assert_eq "fetch_failed fetch_failed fetch_failed none||mixed-json|same" "$(_lost mixed-json json $_r 3)" "/json brought the servers, $_r now, a message to the rest: an outage each time"
+done
+case $(_last MESSAGE) in *"HTTP 429"*) _t_ok ;; *) _t_bad "with the status of that way: $(_last MESSAGE)" ;; esac
+for _r in drop 502 429; do
+    assert_eq "fetch_failed fetch_failed none||gatygo|same" "$(_lost gatygo gatygo/ $_r 2)" "the same for gatygo's own name, $_r"
+    assert_eq "fetch_failed fetch_failed none||mixed|same" "$(_lost mixed 'Happ/3.0.0 (' $_r 2)" "the mixed one, $_r"
+    assert_eq "fetch_failed fetch_failed none||v2rayn|same" "$(_lost v2rayn v2rayN/ $_r 2)" "and an app's, $_r"
+done
+_answers "$_page" 'x-hwid-not-supported: true'
+assert_eq "fetch_failed fetch_failed none||mixed-json|same" "$(_lost mixed-json json 502 2)" "the device ID wanted of the rest: an outage too"
+_answers "$_page" 'content-type: text/html'
+assert_eq "fetch_failed fetch_failed none||mixed-json|same" "$(_lost mixed-json json 502 2)" "and a web page to the rest"
+# a refusal all the same: that way is turned away, or gets the message too; the limit is the device's
+_answers "[$(_row 'App not supported')]" "$_traffic"
+for _r in 403 404; do assert_eq "provider_message provider_message|start self=1 asked=1;||" "$(_lost mixed-json json $_r 1)" "/json $_r, a message to the rest: a refusal"; done
+assert_eq "provider_message provider_message|start self=1 asked=1;|mixed-json|" "$(_then=': > "$tmp/geo-src/sub.way"'; _lost mixed-json json 502 1)" "a message to /json too: a refusal"
+_then="_answers page 'x-hwid-max-devices-reached: true'"
+assert_eq "device_limit device_limit|start self=1 asked=1;|mixed-json|" "$(_lost mixed-json json 502 1)" "the device limit beside a /json that is out: at once"
+# another way has the servers: they are taken, nothing waits for the one that is out
+_answers "[$(_row 'App not supported')]" "$_traffic"; _then='echo "sub Happ/3.0.0 (" >> "$tmp/geo-src/sub.way"'
+for _r in drop 502; do assert_eq "updated none||mixed|same" "$(_lost mixed-json json $_r 1)" "/json out ($_r), servers to the mixed name: they are taken"; done
+assert_eq "updated none||mixed|same" "$(_lost v2rayn v2rayN/ 502 1)" "an app's name out, the same"
+PATH=$_path0 _then=''
+_to sub; _calls >/dev/null
 # a refusal's answer without some of the headers: what it lacks stays, of the same link
 _answers "$(cat "$FIXTURES/subscription.json")" 'profile-title: Example VPN' 'support-url: https://example.com/support' 'profile-update-interval: 3' 'announce: Hello' 'subscription-always-hwid-enable: 1'
 _to sub-file; _answers "$_page" 'x-hwid-max-devices-reached: true' "$_traffic" 'profile-title: Another name'
@@ -836,7 +877,7 @@ printf "GATYGO_WAY='mixed-json'\nGATYGO_WAY_FOR='%s'\n" "$(printf '%s' http://12
 printf "GATYGO_URLS_FOR='http://127.0.0.1:1/sub'\nGATYGO_URLS_FALLBACK='$M/sub'\nGATYGO_URLS_PREVIOUS=''\nGATYGO_URLS_MOVED=''\n" > "$GATYGO_STATE/sub-urls.env"
 : > "$tmp/curl.urls"
 _mark; PATH="$tmp/bin:$PATH" gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a dead link, /json saved, a spare"
-assert_eq "2|/sub gatygo/dev;/sub/json $MX" "$(grep -c '^http://127.0.0.1:1/' "$tmp/curl.urls")|$(_asked)" "two requests to the dead link, then the spare: gatygo's name, its /json"
+assert_eq "3|/sub gatygo/dev;/sub/json $MX" "$(grep -c '^http://127.0.0.1:1/' "$tmp/curl.urls")|$(_asked)" "three requests to the dead link (only its /json could be out), then the spare: gatygo's name, its /json"
 uci set gatygo.main.sub_url="$_sub"
 
 # gatygo's name is given 10 s at most: a server that holds names it does not know costs little

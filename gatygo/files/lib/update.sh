@@ -293,9 +293,10 @@ _gatygo_reload() {
 #   no 200 to gatygo's name            not a failure of the address (a server may refuse or drop
 #                                      a name it does not know): the next way; nor is its 200
 #                                      without Xray JSON an answer of the address (below)
-#   none (curl failed)                 the address is down: the next address; to mixed-json after
-#                                      the address answered 200, only its /json is: the next way
+#   none (curl failed)                 the address is down: the next address; to mixed-json maybe only
+#                                      its /json is: the next way
 #   not 200, to mixed-json             the server has no /json: the next way
+#   5xx, 408, 429, to SAVED_WAY        an outage, maybe of that way alone: the next way
 #   not 200, to another way            the address refused: the next address, unless it already
 #                                      answered 200 (a refusal of a name: no other name is tried)
 #   200, the device limit reached      stop: a refusal (_gatygo_refusal), whatever servers are beside it
@@ -313,13 +314,13 @@ _gatygo_reload() {
 # SAVED_WAY, and is given 10 s at most. Sets _gatygo_used (the address), _gatygo_at (the address
 # that answered, as "<kind> <url>"), _gatygo_got (the way), _gatygo_code (the status of
 # the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
-# and _gatygo_refused (1 when SAVED_WAY was refused, or its /json did not answer: the next update
-# starts over); _gatygo_links is 1 when the subscription is a list of links. exit 0 done, 1 no
-# address answered 200, 2 the device limit, 3 an address answered, but no way gave a subscription;
-# with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and DIR/nohwid.env has the
-# headers of an answer to another name than gatygo's own that wants the device ID (x-hwid-not-supported;
-# _gatygo_ownhwid is 1 when gatygo's name got one). With 2 and with _gatygo_told, DIR/rows.json has the
-# rows. _gatygo_other is 1 when another name than gatygo's own was answered 200.
+# and _gatygo_refused (1 when SAVED_WAY was refused: the next update starts over), _gatygo_outage (when its
+# last request ended with an outage: the status, or none); _gatygo_links is 1 when the subscription is a
+# list of links. exit 0 done, 1 no address answered 200, 2 the device limit, 3 an address answered, but no
+# way gave a subscription; with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and
+# DIR/nohwid.env has the headers of an answer to another name than gatygo's own that wants the device ID
+# (x-hwid-not-supported; _gatygo_ownhwid is 1 when gatygo's name got one). With 2 and with _gatygo_told,
+# DIR/rows.json has the rows. _gatygo_other is 1 when another name than gatygo's own was answered 200.
 _gatygo_sub_download() {
     _gatygo_links=0 _gatygo_lkind=''
     rm -rf "$3/links"
@@ -387,7 +388,7 @@ _gatygo_links_note() {
 # _gatygo_sub_ask SAVED_WAY HWID DIR [ADDRESS] — the requests of _gatygo_sub_download
 _gatygo_sub_ask() {
     _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
-    _gatygo_told='' _gatygo_told_by='' _gatygo_one='' _gatygo_other=0 _gatygo_ownhwid=0
+    _gatygo_told='' _gatygo_told_by='' _gatygo_one='' _gatygo_other=0 _gatygo_ownhwid=0 _gatygo_outage=''
     rm -f "$3/nohwid.env"
     if [ -n "${4:-}" ]; then
         _gatygo_addrs=$4
@@ -435,18 +436,23 @@ _gatygo_sub_ask() {
                     _gatygo_code=$_gatygo_c _gatygo_coded=1
                 fi
             fi
-            if [ "$_gatygo_k" = "$1" ] && { [ "$_gatygo_rc" -eq 1 ] || [ "$_gatygo_k" = mixed-json ]; } \
-                && [ "$_gatygo_rc" -ne 0 ]; then
-                _gatygo_refused=1
+            if [ "$_gatygo_k" = "$1" ]; then
+                _gatygo_outage=''
+                case $_gatygo_rc:$_gatygo_c in
+                    2:*) _gatygo_outage=none ;;
+                    1:5?? | 1:408 | 1:429) _gatygo_outage=$_gatygo_c ;;
+                    1:*) _gatygo_refused=1 ;;
+                esac
             fi
             # gatygo's name refused or dropped: the next way
             [ "$_gatygo_rc" -eq 0 ] || [ "$_gatygo_k" != gatygo ] || continue
             if [ "$_gatygo_rc" -eq 2 ]; then
-                [ "$_gatygo_k" = mixed-json ] && [ "$_gatygo_answered" = 1 ] && continue
+                [ "$_gatygo_k" != mixed-json ] || continue
                 break
             fi
             if [ "$_gatygo_rc" -ne 0 ]; then
                 [ "$_gatygo_k" != mixed-json ] || continue
+                [ "$_gatygo_k" != "$1" ] || [ -z "$_gatygo_outage" ] || continue
                 [ "$_gatygo_answered" = 0 ] || return 3
                 break
             fi
@@ -684,7 +690,7 @@ _gatygo_update() {
     _gatygo_asked=$_gatygo_way
     if gatygo_is_key "$GATYGO_SUB_URL"; then
         # the key of one server: nothing to download
-        _gatygo_told='' _gatygo_told_by='' _gatygo_refused=0 _gatygo_links=1 _gatygo_got='' _gatygo_way='' _gatygo_used=$GATYGO_SUB_URL
+        _gatygo_told='' _gatygo_told_by='' _gatygo_refused=0 _gatygo_outage='' _gatygo_links=1 _gatygo_got='' _gatygo_way='' _gatygo_used=$GATYGO_SUB_URL
         printf '%s' "$GATYGO_SUB_URL" > "$_gatygo_w/key"
         if gatygo_sub_links "$_gatygo_w/key" "$_gatygo_w"; then _gatygo_dl=0; else _gatygo_dl=4; fi
         : > "$_gatygo_w/hdr"
@@ -709,7 +715,10 @@ _gatygo_update() {
         rm -f "$GATYGO_STATE/sub-way.env"
         gatygo_log info "subscription: the $_gatygo_asked request failed; the next update tries every way again"
     fi
-    case $_gatygo_dl:$_gatygo_told_by in
+    case ${_gatygo_outage:+out:}$_gatygo_dl:$_gatygo_told_by in
+        # the way that brought the servers is out: what the other names get is no refusal, and the way is
+        # kept, or the next update would take it for one
+        out:[13]:*) _gatygo_dl=1 _gatygo_told='' _gatygo_code=$_gatygo_outage ;;
         [13]: | [13]:gatygo)
             if [ -f "$_gatygo_w/nohwid.env" ]; then
                 mv "$_gatygo_w/nohwid.env" "$_gatygo_w/told.env"; echo '[]' > "$_gatygo_w/rows.json"

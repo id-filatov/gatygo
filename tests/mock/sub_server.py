@@ -42,6 +42,8 @@ Usage: sub_server.py PORT FIXTURE_JSON GEO_DIR PUBLIC_URL
                     there ("Name: value" lines), 400 to /json
   GET /sub-ownfile  /sub-file to "gatygo/...", /json too; to the rest what sub.rest says: an HTTP status,
                     "drop" (no answer) or "page" (200 and a web page)
+  GET /sub-wayfile  /sub-file to every request, /json too, but the ways sub.way names, "WHAT WAY" lines: WAY is
+                    json or the start of a User-Agent, WHAT an HTTP status, "drop" or "sub" (the subscription)
   GET /sub-alwayshwid  like /sub-nohwid, every 200 answer (base64 too) with
                     "subscription-always-hwid-enable: 1"
   GET /sub-alwayshwid-strict  like /sub (base64 without x-hwid), the same header in every 200 answer
@@ -249,7 +251,20 @@ class H(BaseHTTPRequestHandler):
             names = {k.lower() for k, _ in extra}
             hdrs = [h for h in hdrs if h[0].lower() not in names] + extra + always
             self._send(200, BODY_NOGEO if path == "/sub-nogeo" else BODY, hdrs)
-        elif path in ("/sub-file", "/sub-ownfile"):
+        elif path in ("/sub-file", "/sub-ownfile", "/sub-wayfile"):
+            if path == "/sub-wayfile":
+                for l in open(os.path.join(GEO_DIR, "sub.way")).read().splitlines():
+                    what, way = l.split(" ", 1)
+                    if not (json_path if way == "json" else not json_path and ua.startswith(way)):
+                        continue
+                    if what == "drop":
+                        self.close_connection = True
+                    elif what == "sub":
+                        self._send(200, BODY, [("Content-Type", "application/json")])
+                    else:
+                        self._send(int(what), b"refused", [("Content-Type", "text/plain")])
+                    return
+                json_path = False
             if path == "/sub-ownfile" and not ua.startswith("gatygo/"):
                 rest = open(os.path.join(GEO_DIR, "sub.rest")).read().strip()
                 if rest == "drop":
