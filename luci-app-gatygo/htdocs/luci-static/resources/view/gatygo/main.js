@@ -280,10 +280,11 @@ function coreText(cause, button) {
 	}
 }
 
-// The provider gives no servers without a device ID it accepts
+// The provider gives no servers without a device ID it accepts. The status has the setting of now, not
+// what the refused request had: nothing is said of the ID while the update that sends it may be running
 function hwidText(st, button) {
 	return (st.send_hwid || +(st.hwid_flags || {}).always)
-		? _('Your VPN provider did not accept the ID of this router. Contact your VPN provider’s support.')
+		? st.updating ? '' : _('Your VPN provider did not accept the ID of this router. Contact your VPN provider’s support.')
 		: _('Without it your VPN provider does not send the list of countries. Turn on sending the device ID in Settings, section “Subscription”, and press “%s”.').format(button);
 }
 
@@ -292,6 +293,7 @@ return view.extend({
 	busy: null,            // 'select' | 'update' | 'init' | 'connect' while an action runs
 	busyProfile: null,     // the profile being switched to
 	urlError: null,        // the first-run link did not look like a link
+	draft: null,           // what is typed in the first-run form: an update hides the form for a while
 	link: null,            // the stored subscription link, shown again in the first-run form after a failed try
 	painted: null,         // what the panel was last painted from
 	check: null,           // the last services check: {available, tunnel, time, services}
@@ -325,13 +327,15 @@ return view.extend({
 		this.painted = key;
 
 		var active = document.activeElement, focus = (active && this.panel.contains(active)) ? active.getAttribute('data-key') : null;
-		var url = this.panel.querySelector('.gg-url'), draft = url ? url.value : null;
+		var url = this.panel.querySelector('.gg-url');
+		if (url) this.draft = url.value;
 		// not placed yet (the first paint waits for the page): placeSide still has to do it
 		var list = this.panel.querySelector('.gg-side .gg-list');
 		if (list && list.isConnected && this.sideScroll != null) this.sideScroll = list.scrollTop;
 		dom.content(this.panel, this.renderPanel(st));
 		url = this.panel.querySelector('.gg-url');
-		if (url && draft != null) url.value = draft;
+		if (url && this.draft != null) url.value = this.draft;
+		else if (st.profile_used) this.draft = null;
 		this.placeSide();
 		if (focus) {
 			var el = this.panel.querySelector('[data-key="' + focus.replace(/["\\]/g, '\\$&') + '"]');
@@ -481,8 +485,8 @@ return view.extend({
 	},
 
 	// First run: the daemon stores the link, enables the service and starts it; the first start
-	// downloads the subscription. The page then follows the status: Setting up, then Connected
-	// or the form again with what went wrong.
+	// downloads the subscription. The page then follows the status: Setting up, then Connected,
+	// or the form again with what went wrong, or what the provider sent when it refuses.
 	handleConnect: function(ev) {
 		ev.preventDefault();
 		var url = this.panel.querySelector('.gg-url').value.trim();
@@ -728,8 +732,8 @@ return view.extend({
 		// (none when the last update ended otherwise: they are of the answer before it)
 		var refused = hasConfig ? null : (st.refused || null);
 		var told = (refused && refused.code == lu.code && Array.isArray(refused.rows)) ? refused.rows : [];
-		// nothing was ever set up and nothing to show: the form with the link and the error
-		if (refused && refused.first && !told.length) refused = null;
+		// nothing was ever set up, and nothing to show or to turn off: the form with the link and the error
+		if (refused && refused.first && !refused.block && !(refused.rows || []).length) refused = null;
 		var ready = hasConfig || !!refused;
 		// (at a refusal xray goes a moment after the countries)
 		var running = st.running === true && !refused;
@@ -783,7 +787,9 @@ return view.extend({
 			main.push(E('p', { 'class': 'gg-meta' }, (updating || this.busy == 'update')
 				? E('span', { 'class': 'spinning' }, _('Updating the subscription…'))
 				: state ? '' : (refused && refused.block) ? _('There is no internet now: it is blocked until the VPN starts.')
-				: _('The VPN is off, devices go online directly.')));
+				// the refusal is over and xray is about to start (updates are planned only for a VPN that is
+				// on): the home network may still be closed
+				: (!refused && st.next_update) ? '' : _('The VPN is off, devices go online directly.')));
 		}
 
 		// the response time of a profile: its fastest server, from the router and not through the VPN
