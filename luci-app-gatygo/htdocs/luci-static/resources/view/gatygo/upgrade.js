@@ -43,7 +43,7 @@ var CSS = [
 	'.gg-step.ok .gg-step-ic { background:var(--gg-on); } .gg-step.warn .gg-step-ic { background:var(--warn-color-high); } .gg-step.fail .gg-step-ic { background:var(--gg-bad); }',
 	'.gg-step.now .gg-step-ic { border:2px solid var(--warn-color-high); border-right-color:transparent; animation:gg-spin .8s linear infinite; }',
 	'.gg-step.todo .gg-step-ic { border:1.5px solid var(--gg-off); } .gg-step.skip .gg-step-ic { border:1.5px dashed var(--gg-ink-3); }',
-	'.gg-step-note { margin-left:-10px; font-weight:400; color:var(--gg-ink-2); }',
+	'.gg-step-note { font-weight:400; color:var(--gg-ink-2); }',
 	'.gg-alert { display:flex; align-items:flex-start; gap:12px; margin-top:16px; padding:12px 14px; border:1px solid var(--gg-warn-line); border-radius:6px; background:var(--gg-warn-tint); }',
 	'.gg-alert.bad { border-color:var(--gg-bad-line); background:var(--gg-bad-tint); }',
 	'.gg-alert-body { flex:1 1 0; min-width:0; }',
@@ -165,30 +165,31 @@ return view.extend({
 			.catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ]), 'error'); });
 	},
 
-	// Why an upgrade failed, in the user's words; args fill in the numbers and names
+	// Why an upgrade failed, in the user's words: [ what happened, what to do ]; args fill in the
+	// numbers and names
 	upgradeReason: function(run) {
 		var a = Array.isArray(run.args) ? run.args : [];
 		switch (run.code) {
-		case 'busy': return _('Another action is running: a subscription update or a country switch. Try again in a minute.');
-		case 'no_release': return _('GitHub did not give the new version.');
-		case 'no_answer': return _('GitHub did not answer. Check the router\'s internet connection and try again.');
-		case 'no_rollback': return _('The current version is not on GitHub: there would be nothing to go back to.');
-		case 'openwrt': return _('gatygo needs OpenWrt 25.12, the router runs %s.').format(a[0] || '');
-		case 'conflict': return _('%s is installed: it owns the same proxy rules. Remove it first.').format(a[0] || '');
-		case 'no_core': return _('The new version has no xray core for this router\'s processor.');
-		case 'no_space': return _('Not enough flash: %d MB needed, %d MB free.').format(+a[0] || 0, +a[1] || 0);
-		case 'no_memory': return _('Not enough memory: %d MB needed, %d MB free.').format(+a[0] || 0, +a[1] || 0);
-		case 'download_failed': return _('The packages could not be downloaded.');
-		case 'checksum': return _('A downloaded file is damaged: its checksum does not match.');
-		case 'deps': return a[0] ? _('The router\'s package feeds do not have: %s.').format(a[0]) : _('The router\'s package feeds do not have everything the new version needs.');
-		case 'install_failed': return _('The packages did not install.');
-		case 'core_failed': return _('The xray core did not install.');
-		case 'config_failed': return _('The new version could not build the settings from the subscription.');
-		case 'not_started': return _('The new version did not start.');
-		case 'rollback_failed': return _('The previous version could not be put back. Reinstall gatygo with install.sh.');
-		case 'interrupted': return _('The update stopped halfway. If the VPN does not work, reinstall gatygo with install.sh.');
+		case 'busy': return [ _('Another action is running: a subscription update or a country switch.'), _('Try again in a minute.') ];
+		case 'no_release': return [ _('Couldn’t get the new version from GitHub.'), _('Try again later.') ];
+		case 'no_answer': return [ _('GitHub did not answer.'), _('Check the router\'s internet connection and try again.') ];
+		case 'no_rollback': return [ _('The update was cancelled: after a failure there would be no way back to the current version.'), _('It is no longer on GitHub. Update gatygo with install.sh.') ];
+		case 'openwrt': return [ _('gatygo needs OpenWrt 25.12, the router runs %s.').format(a[0] || '') ];
+		case 'conflict': return [ _('%s is installed: it owns the same proxy rules.').format(a[0] || ''), _('Remove it first.') ];
+		case 'no_core': return [ _('The new version has no xray core for this router\'s processor.') ];
+		case 'no_space': return [ _('Not enough space on the router: %d MB needed, %d MB free.').format(+a[0] || 0, +a[1] || 0) ];
+		case 'no_memory': return [ _('Not enough memory: %d MB needed, %d MB free.').format(+a[0] || 0, +a[1] || 0) ];
+		case 'download_failed': return [ _('The packages could not be downloaded.') ];
+		case 'checksum': return [ _('A downloaded file is damaged: its checksum does not match.') ];
+		case 'deps': return [ a[0] ? _('Couldn’t find these OpenWrt packages: %s.').format(a[0]) : _('Couldn’t find the OpenWrt packages the new version needs.'), _('Check the router\'s internet connection and try again.') ];
+		case 'install_failed': return [ _('The packages did not install.') ];
+		case 'core_failed': return [ _('The xray core did not install.') ];
+		case 'config_failed': return [ _('The new version could not set up the VPN from your subscription.'), _('Update the subscription and try again.') ];
+		case 'not_started': return [ _('The new version did not start.') ];
+		case 'rollback_failed': return [ _('The previous version could not be put back.'), _('Reinstall gatygo with install.sh.') ];
+		case 'interrupted': return [ _('The update stopped halfway.'), _('If the VPN does not work, reinstall gatygo with install.sh.') ];
 		}
-		return '';
+		return [];
 	},
 
 	// the five steps of an upgrade and their names on the page
@@ -203,10 +204,10 @@ return view.extend({
 		return E('ul', { 'class': 'gg-steps', 'aria-live': 'polite' }, this.upgradeSteps().map(function(s) {
 			var v = steps[s[0]];
 			if ([ 'todo', 'now', 'ok', 'skip', 'warn', 'fail' ].indexOf(v) < 0) v = 'todo';
-			var note = (v == 'skip') ? _('unchanged') : (v == 'warn') ? _('not downloaded, the current one works; retried with the next subscription update') : '';
+			var note = (v == 'skip') ? _('unchanged') : (v == 'warn') ? _('the previous one stayed') : '';
 			return E('li', { 'class': 'gg-step ' + v }, [
 				E('span', { 'class': 'gg-step-ic', 'aria-hidden': 'true' }, (v == 'ok') ? '✓' : (v == 'warn' || v == 'fail') ? '!' : ''),
-				s[1], note ? E('span', { 'class': 'gg-step-note' }, ': ' + note) : '' ]);
+				E('span', {}, [ s[1], note ? E('span', { 'class': 'gg-step-note' }, ': ' + note) : '' ]) ]);
 		}));
 	},
 
@@ -218,6 +219,13 @@ return view.extend({
 		}, this);
 		var versions = function(from, to) {
 			return E('p', { 'class': 'gg-up-ver' }, [ E('span', {}, [ from || '' ]), to ? E('span', { 'aria-hidden': 'true' }, '→') : '', to ? E('b', {}, [ to ]) : '' ]);
+		};
+		// a bold title and the lines under it, those there are
+		var notice = function(bad, title, lines) {
+			return E('div', { 'class': 'gg-alert' + (bad ? ' bad' : ''), 'role': bad ? 'alert' : 'status' }, E('div', { 'class': 'gg-alert-body' }, [
+				title ? E('p', { 'class': 'gg-alert-title' }, [ title ]) : '' ].concat(lines.filter(Boolean).map(function(line) {
+					return E('p', { 'class': 'gg-alert-text' }, [ line ]);
+				}))));
 		};
 		var main = L.url('admin/services/gatygo'), title, body;
 
@@ -239,16 +247,18 @@ return view.extend({
 		else if (state == 'ok') {
 			title = _('Updated to %s').format(run.to);
 			body = [ this.renderSteps(run),
+				(run.steps && run.steps.core == 'warn') ? notice(false, _('The new core was not downloaded.'), [ this.status.running
+					? _('gatygo will try again at a subscription update, the VPN is running.') : _('gatygo will try again at a subscription update.') ]) : '',
 				E('div', { 'class': 'gg-up-actions' }, button('cbi-button-action important', _('To the main page'), 'handleDone')) ];
 		}
 		else {
-			// why, then what runs now
-			var why = this.upgradeReason(run), now = (run.code != 'rollback_failed' && run.code != 'interrupted') ? _('Version %s is running.').format(run.from) : '';
+			// why, what to do, then the version left on the router: not after these two codes (it may be
+			// either), nor when gatygo was reinstalled since
+			var why = this.upgradeReason(run), left = (run.code != 'rollback_failed' && run.code != 'interrupted' && run.from == this.status.version)
+				? _('The router still has version %s.').format(run.from) : '';
 			title = _('Update failed');
 			body = [ this.renderSteps(run),
-				(why || now) ? E('div', { 'class': 'gg-alert bad', 'role': 'alert' }, E('div', { 'class': 'gg-alert-body' }, [
-					why ? E('p', { 'class': 'gg-alert-title' }, [ why ]) : '',
-					now ? E('p', { 'class': 'gg-alert-text' }, [ now ]) : '' ])) : '',
+				(why[0] || left) ? notice(true, why[0], [ why[1], left ]) : '',
 				E('div', { 'class': 'gg-up-actions' }, [ button('cbi-button-neutral', _('To the main page'), 'handleDone'), button('cbi-button-action important', _('Try again'), 'handleStart') ]) ];
 		}
 		return E('section', { 'class': 'gg-card gg-up' }, [

@@ -1485,36 +1485,56 @@ msgid "in less than a day"
 msgstr "меньше чем через сутки"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "Another action is running: a subscription update or a country switch. Try again in a minute."
-msgstr "Идёт другое действие: обновление подписки или смена страны. Попробуйте через минуту."
+msgid "Another action is running: a subscription update or a country switch."
+msgstr "Идёт другое действие: обновление подписки или смена страны."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "GitHub did not give the new version."
-msgstr "GitHub не отдал новую версию."
+msgid "Try again in a minute."
+msgstr "Попробуйте через минуту."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "GitHub did not answer. Check the router's internet connection and try again."
-msgstr "GitHub не ответил. Проверьте интернет на роутере и попробуйте ещё раз."
+msgid "Couldn’t get the new version from GitHub."
+msgstr "Не удалось получить новую версию с GitHub."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The current version is not on GitHub: there would be nothing to go back to."
-msgstr "Текущей версии нет на GitHub: вернуться было бы не на что."
+msgid "Try again later."
+msgstr "Попробуйте позже."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "GitHub did not answer."
+msgstr "GitHub не ответил."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "Check the router's internet connection and try again."
+msgstr "Проверьте интернет на роутере и попробуйте ещё раз."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The update was cancelled: after a failure there would be no way back to the current version."
+msgstr "Обновление отменено: при сбое не получится вернуть текущую версию."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "It is no longer on GitHub. Update gatygo with install.sh."
+msgstr "Её больше нет на GitHub. Обновите gatygo через install.sh."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "gatygo needs OpenWrt 25.12, the router runs %s."
 msgstr "Нужна OpenWrt 25.12, на роутере %s."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "%s is installed: it owns the same proxy rules. Remove it first."
-msgstr "Установлен %s: он управляет теми же правилами. Сначала удалите его."
+msgid "%s is installed: it owns the same proxy rules."
+msgstr "Установлен %s: он управляет теми же правилами."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "Remove it first."
+msgstr "Сначала удалите его."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "The new version has no xray core for this router's processor."
 msgstr "В новой версии нет ядра xray для процессора этого роутера."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "Not enough flash: %d MB needed, %d MB free."
-msgstr "Мало места на флешке: нужно %d МБ, свободно %d МБ."
+msgid "Not enough space on the router: %d MB needed, %d MB free."
+msgstr "Мало места на роутере: нужно %d МБ, свободно %d МБ."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Not enough memory: %d MB needed, %d MB free."
@@ -1529,12 +1549,12 @@ msgid "A downloaded file is damaged: its checksum does not match."
 msgstr "Загруженный файл повреждён: контрольная сумма не совпала."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The router's package feeds do not have: %s."
-msgstr "В источниках пакетов роутера нет: %s."
+msgid "Couldn’t find these OpenWrt packages: %s."
+msgstr "Не удалось найти пакеты OpenWrt: %s."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The router's package feeds do not have everything the new version needs."
-msgstr "В источниках пакетов роутера нет всего, что нужно новой версии."
+msgid "Couldn’t find the OpenWrt packages the new version needs."
+msgstr "Не удалось найти нужные пакеты OpenWrt."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "The packages did not install."
@@ -1545,20 +1565,32 @@ msgid "The xray core did not install."
 msgstr "Ядро xray не установилось."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The new version could not build the settings from the subscription."
-msgstr "Новая версия не собрала настройки из подписки."
+msgid "The new version could not set up the VPN from your subscription."
+msgstr "Новая версия не смогла настроить VPN по вашей подписке."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "Update the subscription and try again."
+msgstr "Обновите подписку и попробуйте ещё раз."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "The new version did not start."
 msgstr "Новая версия не запустилась."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The previous version could not be put back. Reinstall gatygo with install.sh."
-msgstr "Не удалось вернуть прежнюю версию. Переустановите gatygo через install.sh."
+msgid "The previous version could not be put back."
+msgstr "Не удалось вернуть прежнюю версию."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The update stopped halfway. If the VPN does not work, reinstall gatygo with install.sh."
-msgstr "Обновление прервалось на полпути. Если VPN не работает, переустановите gatygo через install.sh."
+msgid "Reinstall gatygo with install.sh."
+msgstr "Переустановите gatygo через install.sh."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The update stopped halfway."
+msgstr "Обновление прервалось на полпути."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "If the VPN does not work, reinstall gatygo with install.sh."
+msgstr "Если VPN не работает, переустановите gatygo через install.sh."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Checking the router"
@@ -1585,8 +1617,8 @@ msgid "unchanged"
 msgstr "не менялось"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "not downloaded, the current one works; retried with the next subscription update"
-msgstr "не загрузилось, работает прежнее; повторит при обновлении подписки"
+msgid "the previous one stayed"
+msgstr "осталось прежнее"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Update gatygo?"
@@ -1609,12 +1641,24 @@ msgid "Updated to %s"
 msgstr "Обновлено до %s"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The new core was not downloaded."
+msgstr "Новое ядро не загрузилось."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "gatygo will try again at a subscription update, the VPN is running."
+msgstr "gatygo попробует снова при обновлении подписки, VPN работает."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "gatygo will try again at a subscription update."
+msgstr "gatygo попробует снова при обновлении подписки."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "To the main page"
 msgstr "На главную"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "Version %s is running."
-msgstr "Работает %s."
+msgid "The router still has version %s."
+msgstr "На роутере осталась версия %s."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Update failed"
