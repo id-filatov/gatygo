@@ -369,21 +369,25 @@ for _e in 0 1; do
     assert_eq " off" "$(_calls) $(_off)" "autostart switched to $_e: a stopped one stays stopped"
     sleep 4
 done
-# a package upgrade (default_postinst calls `start` with PKG_UPGRADE=1)
+# a package upgrade (its script calls `start` with PKG_UPGRADE=1 and pkgname)
 uci set gatygo.main.enabled=0
-_reset; PKG_UPGRADE=1 start_service; service_started
+_reset; PKG_UPGRADE=1 pkgname=gatygo start_service; service_started
 assert_eq "0 off " "$(_xray) $(_off) $(_calls)" "autostart off, the VPN off, no mark (a version before left none): stays off, marked now"
-_reset; UBUS_STUB_RUNNING=1 PKG_UPGRADE=1 start_service
+_reset; UBUS_STUB_RUNNING=1 PKG_UPGRADE=1 pkgname=gatygo start_service
 assert_eq "1 on" "$(_xray) $(_off)" "autostart off, the VPN runs: it goes on"
-_reset; UBUS_STUB_CRASHED=1 PKG_UPGRADE=1 start_service
+_reset; UBUS_STUB_CRASHED=1 PKG_UPGRADE=1 pkgname=gatygo start_service
 assert_eq "1 on" "$(_xray) $(_off)" "autostart off, xray quit by itself: started again, as with autostart on"
-_reset; echo "GATYGO_GEO_WAIT='unfit'" > "$GATYGO_RUN/geo-wait"; PKG_UPGRADE=1 start_service
+_reset; echo "GATYGO_GEO_WAIT='unfit'" > "$GATYGO_RUN/geo-wait"; PKG_UPGRADE=1 pkgname=gatygo start_service
 assert_eq "1 on" "$(_xray) $(_off)" "autostart off, the VPN waits for its geo files: it is on"
-_reset; GATYGO_GEO_START=1 PKG_UPGRADE=1 start_service
+_reset; GATYGO_GEO_START=1 PKG_UPGRADE=1 pkgname=gatygo start_service
 assert_eq "1 on" "$(_xray) $(_off)" "nor does the start their download asks for end there, with the upgrade's environment"
+# a first install over settings that were kept (a firmware upgrade keeps them, not the package): no PKG_UPGRADE
+_reset; pkgname=gatygo start_service; assert_eq "0 off" "$(_xray) $(_off)" "autostart off: an install does not start the VPN"
+_reset; pkgname=other start_service; assert_eq "1 on" "$(_xray) $(_off)" "only its own package's script counts"
 uci set gatygo.main.enabled=1
-_reset; PKG_UPGRADE=1 start_service; assert_eq "1 on" "$(_xray) $(_off)" "autostart on, no mark: the upgrade starts it"
-_reset; touch "$GATYGO_RUN/stopped"; PKG_UPGRADE=1 start_service; assert_eq "0 off" "$(_xray) $(_off)" "autostart on, stopped by hand: stays off"
+_reset; touch "$GATYGO_RUN/stopped"; pkgname=gatygo start_service; assert_eq "1 on" "$(_xray) $(_off)" "autostart on: an install starts it (the removal before it stopped it)"
+_reset; PKG_UPGRADE=1 pkgname=gatygo start_service; assert_eq "1 on" "$(_xray) $(_off)" "autostart on, no mark: the upgrade starts it"
+_reset; touch "$GATYGO_RUN/stopped"; PKG_UPGRADE=1 pkgname=gatygo start_service; assert_eq "0 off" "$(_xray) $(_off)" "autostart on, stopped by hand: stays off"
 # no subscription (just installed): nothing to start; a link saved in the settings is applied, not started
 uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/xray.json"
 _reset; start_service; assert_eq "0 off" "$? $(_off)" "no link: nothing to start"

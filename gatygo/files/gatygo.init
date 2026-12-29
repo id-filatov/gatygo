@@ -37,8 +37,9 @@ _gatygo_missing() {
 # _gatygo_unset — exit 0 when there is no subscription: no link, and no config from one
 _gatygo_unset() { [ -z "$GATYGO_SUB_URL" ] && [ ! -s "$GATYGO_STATE/xray.json" ]; }
 
-# _gatygo_mark_stopped — the VPN is off because the user stopped it, or it was not started at boot
-# (tmpfs: the next boot decides again): Save & Apply and a package upgrade leave it off
+# _gatygo_mark_stopped — the VPN is off, and Save & Apply and a package upgrade leave it off: the user
+# stopped it (or deleted the subscription), autostart is off (a boot, a package installed, an older
+# version that kept it off), or there is no subscription to start. In tmpfs: a boot decides again.
 _gatygo_mark_stopped() { mkdir -p "$GATYGO_RUN" && touch "$GATYGO_RUN/stopped"; }
 
 # `stop` also puts back what a power cut left on the flash: dnsmasq pointed at xray, the cron line
@@ -51,12 +52,15 @@ start_service() {
 	_gatygo_env
 	if _gatygo_unset; then _gatygo_mark_stopped; return 0; fi
 	# a package upgrade calls `start` too (default_postinst, with PKG_UPGRADE=1): a VPN stopped by
-	# hand stays stopped. The Start button and a boot with autostart start it as always. The versions
-	# where enabled=0 kept the VPN off left no flag with it: then it is off unless procd has its xray
-	# or it waits for its geo files (whose download may have the upgrade's environment).
-	if [ "${PKG_UPGRADE:-}" = 1 ] && [ "$GATYGO_ENABLED" != 1 ] && [ "${GATYGO_GEO_START:-}" != 1 ] \
+	# hand stays stopped. The Start button and a boot with autostart start it as always. Without
+	# autostart the package's script (it exports pkgname, at a first install too: the settings may be
+	# there from before) starts nothing that is not on: procd has its xray, or it waits for its geo
+	# files (whose download may have the script's environment). The flag alone does not tell: the
+	# versions where enabled=0 kept the VPN off left none.
+	if [ "${pkgname:-}" = gatygo ] && [ "$GATYGO_ENABLED" != 1 ] && [ "${GATYGO_GEO_START:-}" != 1 ] \
 		&& ! gatygo_xray_running && ! gatygo_xray_crashed >/dev/null && ! gatygo_geo_waiting; then
 		_gatygo_mark_stopped
+		return 0
 	fi
 	[ "${PKG_UPGRADE:-}" = 1 ] && [ -f "$GATYGO_RUN/stopped" ] && return 0
 	# the start the download of the default geo files asks for (lib/geo.sh): a Stop that came

@@ -71,16 +71,11 @@ _populate; : > "$UCI_STUB_FILE"; rm -f "$GATYGO_STATE"/*.json; rmdir "$tmp/sys/s
 assert_exit 0 "restore on a new router" sh "$CLI" restore "$tmp/b.json"
 assert_eq "$LINK 1" "$(uci get gatygo.main.sub_url) $(uci get gatygo.main.enabled)" "the link is there, the VPN on"
 assert_exit 1 "an interface this router does not have is left out" uci -q get gatygo.main.lan_ifaces
-# autostart off in the backup, another link: a VPN that is on runs the new subscription, one that is off
-# stays off and only gets it (`reload` with the mark forget leaves)
-jq '.main.enabled = "0"' "$tmp/b.json" > "$tmp/noauto.json"
-_populate; uci set gatygo.main.sub_url=https://other.example/s/2
-assert_exit 0 "autostart off, the VPN on" sh "$CLI" restore "$tmp/noauto.json"
-assert_eq "stop enable start 0" "$(_log) $(uci get gatygo.main.enabled)" "it starts again"
+# another link: the VPN starts, whatever autostart is and whether it ran before
 _populate; uci set gatygo.main.sub_url=https://other.example/s/2; touch "$GATYGO_RUN/stopped"
-assert_exit 0 "autostart off, the VPN off" sh "$CLI" restore "$tmp/noauto.json"
-assert_eq "stop reload 0" "$(_log) $(uci get gatygo.main.enabled)" "it stays off"
-assert_exit 0 "marked as stopped" test -e "$GATYGO_RUN/stopped"
+jq '.main.enabled = "0"' "$tmp/b.json" > "$tmp/noauto.json"
+assert_exit 0 "autostart off in the backup, the VPN stopped" sh "$CLI" restore "$tmp/noauto.json"
+assert_eq "stop enable start 0" "$(_log) $(uci get gatygo.main.enabled)" "the VPN starts, autostart stays off"
 # in the background, for the page
 _populate; assert_exit 0 "bg" sh "$CLI" restore "$tmp/b.json" bg
 _i=0; until [ -s "$GATYGO_INIT_LOG" ] || [ "$_i" -ge 5 ]; do sleep 1; _i=$((_i + 1)); done

@@ -58,7 +58,7 @@ gatygo_device_model() {
 
 gatygo_load_config() {
     GATYGO_VERSION=$(cat "${GATYGO_LIB:-/usr/lib/gatygo}/version" 2>/dev/null || echo dev)
-    # autostart: whether a boot starts the VPN (the init script), nothing else
+    # autostart: whether a boot (or a package just installed) starts the VPN (the init script), nothing else
     GATYGO_ENABLED=$(gatygo_cfg enabled 0)
     GATYGO_SUB_URL=$(gatygo_cfg sub_url "")
     GATYGO_HWID=$(gatygo_cfg hwid "")
