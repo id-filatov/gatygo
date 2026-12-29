@@ -43,7 +43,7 @@ gatygo_sub_servers() {
 
 # gatygo_sub_kind FILE RESOLVER — what the servers of a valid body are. A panel may answer an app it
 # does not serve (or a plan that has ended) with Xray JSON that is a message: profiles named by its
-# lines, on a server that is none (Remnawave's 0.0.0.0:1, or one the provider made up).
+# lines, on a server that is none (a panel's 0.0.0.0:1, or one the provider made up).
 #   none  no server in it is one: 0.0.0.0 or the loopback, port 0 or 1, the zero id, or the only name
 #         there is does not exist: NXDOMAIN from RESOLVER, outside the tunnel (one that does not
 #         answer tells nothing), and the router has no address of its own for it (a hosts file)
