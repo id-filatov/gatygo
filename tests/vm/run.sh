@@ -38,10 +38,12 @@ ssh "$LAB_HOST" "mkdir -p $LAB_DIR/geo" && scp -q "$ROOT"/tests/fixtures/geo/*.d
 ssh "$LAB_HOST" "cd $LAB_DIR && pkill -f sub_server.py; nohup python3 sub_server.py 8787 fixture.json geo http://10.0.2.2:8787 > mock.log 2>&1 &
              i=0; until curl -fs -o /dev/null localhost:8787/log; do i=\$((i + 1)); [ \$i -lt 20 ] || exit 1; sleep 0.5; done" \
     && ok "mock panel up on the lab host" || bad "mock panel"
-# dropbear has no sftp server: force the legacy scp protocol
-ssh "$LAB_HOST" "cd $LAB_DIR && ./openwrt.sh wait >/dev/null && scp -q -O -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR gatygo.apk luci-app-gatygo.apk root@127.0.0.1:/tmp/"
+# push — the packages to the VM's /tmp; dropbear has no sftp server: force the legacy scp protocol
+push() { ssh "$LAB_HOST" "cd $LAB_DIR && ./openwrt.sh wait >/dev/null && scp -q -O -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR gatygo.apk luci-app-gatygo.apk root@127.0.0.1:/tmp/"; }
+push
 # the VM's busybox has no `timeout`: /tmp/tmo SECS CMD... runs CMD and kills it after SECS
-vm 'printf "%s\n" "#!/bin/sh" "t=\$1; shift" "\"\$@\" & p=\$!" "( sleep \"\$t\"; kill \"\$p\" 2>/dev/null ) & w=\$!" "wait \"\$p\"; rc=\$?" "kill \"\$w\" 2>/dev/null" "exit \$rc" > /tmp/tmo && chmod +x /tmp/tmo'
+TMO='printf "%s\n" "#!/bin/sh" "t=\$1; shift" "\"\$@\" & p=\$!" "( sleep \"\$t\"; kill \"\$p\" 2>/dev/null ) & w=\$!" "wait \"\$p\"; rc=\$?" "kill \"\$w\" 2>/dev/null" "exit \$rc" > /tmp/tmo && chmod +x /tmp/tmo'
+vm "$TMO"
 check "tmo helper works" '/tmp/tmo 1 sleep 5; test $? -ne 0 && /tmp/tmo 3 true'
 
 echo "== 1. install"
@@ -54,6 +56,7 @@ check "apk installs" 'apk add --allow-untrusted /tmp/gatygo.apk >/dev/null 2>&1'
 check "luci-app-gatygo installs" 'apk add --allow-untrusted /tmp/luci-app-gatygo.apk >/dev/null 2>&1'
 expect "gatygo version" "$(sed -n 's/^PKG_VERSION:=//p' "$ROOT/gatygo/Makefile")" 'gatygo version'
 check "init script enabled" 'test -e /etc/rc.d/S95gatygo'
+expect "a fresh install: when the VPN fails, the home network goes online directly" "direct" 'uci get gatygo.main.on_crash'
 
 echo "== 2. configure + start"
 vm 'uci set gatygo.main.enabled=1; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo'
@@ -132,7 +135,7 @@ vm 'uci set gatygo.main.update_interval=""; uci commit gatygo; /etc/init.d/gatyg
 
 echo "== 2d. updates only by hand"
 # update_interval off: Save & Apply, a rule and the first start after boot download nothing; a new
-# Send device ID does; the cron line is the hourly relay check (section 8c runs it)
+# Device ID does; the cron line is the hourly relay check (section 8c runs it)
 IDLE='i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
 vm "$IDLE"; n0=$(subs)
 vm 'uci set gatygo.main.update_interval=off; uci commit gatygo; /etc/init.d/gatygo reload; sleep 10'
@@ -155,7 +158,7 @@ expect "off: running after the start" "true" 'gatygo status | jq -r .running'
 # back on is no change
 vm 'uci set gatygo.main.send_hwid=0; uci commit gatygo; /etc/init.d/gatygo reload; sleep 10'
 vm "$IDLE"; n2=$(subs)
-if [ "$n2" -gt "$n1" ]; then ok "off: a new Send device ID downloads"; else bad "off: a new Send device ID downloads"; fi
+if [ "$n2" -gt "$n1" ]; then ok "off: a new Device ID setting downloads"; else bad "off: a new Device ID setting downloads"; fi
 vm 'uci set gatygo.main.send_hwid=1; uci commit gatygo; /etc/init.d/gatygo reload; sleep 10'
 vm "$IDLE"
 if [ "$(subs)" = "$n2" ]; then ok "off: a failed download noted nothing: the flag back is no change"; else bad "off: a failed download noted nothing: the flag back is no change"; fi
@@ -206,14 +209,11 @@ expect "a switch after it keeps the failed update in sight" "error fetch_failed 
 vm 'gatygo update >/dev/null 2>&1'
 expect "the next update drops the switch's result" "ok null" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_select)\""'
 # a provider that answers gatygo's name with a message in place of the servers (Xray JSON on a name
-# that does not exist): the next name gets the countries; a message to every name leaves what works
+# that does not exist): the next name gets the countries (a message to every name: section 10a)
 from() { echo "uci set gatygo.main.sub_url=http://10.0.2.2:8787/$1; uci commit gatygo; gatygo update >/dev/null 2>&1"; }
 vm "$(from sub-stub)"
 expect "a message to gatygo's name: the next one gets the countries" "ok 22 mixed 📍 Bravo" \
     '. /etc/gatygo/sub-way.env; echo "$(gatygo status | jq -r "\"\(.last_update.result) \(.profiles | length)\"") $GATYGO_WAY $(cat /etc/gatygo/profile)"'
-vm "$(from sub-stuball)"
-expect "a message to every name: it is told, the countries stay" "provider_message, Your plan has ended, 22 📍 Bravo true" \
-    'gatygo status | jq -r "\"\(.last_update.code), \(.last_update.text), \(.profiles | length) \(.profile_used) \(.running)\""'
 vm "$(from sub)"
 
 echo "== 7b. my rules"
@@ -272,8 +272,9 @@ path() {
             *) echo direct ;;
         esac"
 }
-vm 'ip netns add c1 && ip link add veth-c1 type veth peer name veth-c1p && ip link set veth-c1p netns c1 && ip link set veth-c1 master br-lan up &&
+C1='ip netns add c1 && ip link add veth-c1 type veth peer name veth-c1p && ip link set veth-c1p netns c1 && ip link set veth-c1 master br-lan up &&
     ip netns exec c1 sh -c "ip link set lo up; ip addr add 192.168.1.50/24 dev veth-c1p; ip link set veth-c1p up; ip route add default via 192.168.1.1"'
+vm "$C1"
 check "client reaches the router" 'ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null'
 dns_counter() { vm 'nft list chain inet gatygo dns_redirect | grep -o "packets [0-9]*" | tail -n1 | cut -d" " -f2'; }
 tp_counter()  { vm 'nft list chain inet gatygo prerouting | grep tproxy | grep -o "packets [0-9]*" | tail -n1 | cut -d" " -f2'; }
@@ -411,8 +412,8 @@ vm "$(mac1 02:00:00:00:02:01); ip netns exec c1 ping -6 -c3 -W2 2001:db8:ffff::1
 F2=$(counter forward6 'ip6 saddr @direct_seen6 counter packets')
 [ "${F2:-0}" -gt 0 ] && ok "devices: and with another MAC ($F2)" || bad "devices: and with another MAC (${F2:-no rule})"
 vm 'ip -6 route del 2001:db8:ffff::/48 dev eth1; ip -6 addr del fd00:aaaa::1/64 dev br-lan; ip netns exec c1 sh -c "ip -6 route del 2001:db8:ffff::/48; ip -6 addr del fd00:aaaa::50/64 dev veth-c1p"; true'
-# xray quits for good with on_crash=block (the default): the home network is closed, c1 is not
-vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
+# xray quits for good with on_crash=block (so until section 8b): the home network is closed, c1 is not
+vm 'uci set gatygo.main.on_crash=block; uci commit gatygo; for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
 check "devices: xray gave up, the home network stays closed" 'gatygo status | jq -e ".running == false" >/dev/null && nft list table inet gatygo >/dev/null'
 check "devices: closed, c1 still resolves and reaches the internet" \
     'ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1 && [ "$(ip netns exec c1 curl -s -o /dev/null -m 6 -w "%{http_code}" http://1.1.1.1/)" != 000 ]'
@@ -470,13 +471,14 @@ for n in '   ' "$(printf 'a\nb')" "$(printf 'a\342\200\250b')" "$(printf 'x\342\
     expect "app: a report with a bad name ($(printf '%s' "$n" | od -An -c | tr -s ' '))" "ok" "$(appc c1 "$(repn "$n")") | jsonfilter -e @.state"
     expect "app: the bad name left out" '<script>alert(1)</script>' 'gatygo apps | jq -r ".devices[0].name"'
 done
-# my rules for the app, as the router's xray tries them: the more specific domain first, whatever
-# the settings' order ("proxy" is "vpn" in the API); read from the settings, no reload needed
+# my rules do not apply to the programs chosen in the app: it gets none, and a blocked address opens
 vm 'uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=kino.example; uci set gatygo.@rule[-1].to=proxy
-    uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=cdn.kino.example; uci set gatygo.@rule[-1].to=direct; uci commit gatygo'
-expect "app: my rules, in the router's order" '[{"to":"direct","domain":"cdn.kino.example"},{"to":"vpn","domain":"kino.example"}]' \
-    "$(appc c1 "$REP") | jq -c .rules"
-vm 'while uci -q delete gatygo.@rule[0]; do :; done; uci commit gatygo'
+    uci add gatygo block >/dev/null; uci set gatygo.@block[-1].ip=1.1.1.1; uci commit gatygo; /etc/init.d/gatygo reload'
+check "app: my rules are applied" 'i=0; until gatygo rules | jq -e ".pending == false and (.rules | length) == 2" >/dev/null; do i=$((i + 1)); [ $i -lt 90 ] || exit 1; sleep 1; done'
+expect "app: the report's answer has none of my rules" "[]" "$(appc c1 "$REP") | jq -c .rules"
+expect "app: a block of mine is in force, c1's marked connection goes past it" "block yes" \
+    'echo "$(gatygo route 1.1.1.1 | jq -r .to) $([ "$(ip netns exec c1 curl -s -o /dev/null -m 6 --local-port 42010 -w "%{http_code}" http://1.1.1.1/)" != 000 ] && echo yes)"'
+vm "while uci -q delete gatygo.@rule[0]; do :; done; while uci -q delete gatygo.@block[0]; do :; done; uci commit gatygo; /etc/init.d/gatygo reload; sleep 5; $IDLE"
 expect "app: c1's marked connection goes direct" "direct" "$(path c1 192.168.1.50 42001)"
 expect "app: c1's other connections go to xray" "xray" "$(path c1 192.168.1.50 41010)"
 # with another MAC (its ports bonded, section 8d) the marked ones still go direct, and only they do
@@ -567,7 +569,7 @@ Q5=$(counter dns_redirect 'ether saddr @app_mac')
 check "app DNS: closed, c1's unmarked query is refused" "$MKOFF && ! $(q c1 192.168.1.1)"
 vm "n=c1; $MKDNS
 . /usr/lib/gatygo/firewall.sh; gatygo_load_config; gatygo_fw_apply"
-# xray quits for good with on_crash=block (the default)
+# xray quits for good with on_crash=block
 vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
 check "app DNS: xray gave up, the home network stays closed" 'gatygo status | jq -e ".running == false" >/dev/null && nft list table inet gatygo >/dev/null'
 Q6=$(counter dns_redirect 'ether saddr @app_mac')
@@ -588,7 +590,7 @@ echo "== 8b. xray quits by itself"
 # procd restarts it 5 times, 5 s apart, then gives up: the instance stays, not running
 vm 'for i in 1 2 3 4 5 6 7; do p=$(gatygo status | jq -r .pid); [ -n "$p" ] && kill -9 "$p"; sleep 7; done'
 expect "status tells a crash from a stop" "false 137" 'gatygo status | jq -r "\"\(.running) \(.crashed)\""'
-# the watcher (the service's second instance) noted it; on_crash is block by default
+# the watcher (the service's second instance) noted it; on_crash is block
 check "the moment is noted, the home network stays closed" 'gatygo status | jq -e ".crash.time > 1700000000 and .crash.direct == false" >/dev/null && nft list table inet gatygo >/dev/null'
 check "closed: a LAN client gets nowhere around the VPN" '! ip netns exec c1 /tmp/tmo 6 curl -s -o /dev/null -m 4 http://1.1.1.1/'
 check "the log says what happened" 'gatygo log 20 | grep -q "gatygo: .*xray quit by itself .*no internet"'
@@ -725,10 +727,9 @@ vm 'uci set gatygo.main.update_interval=6; uci commit gatygo; reload_config; sle
 if [ "$(subs)" -gt "$n0" ]; then ok "settings applied while stopped refresh the subscription"; else bad "settings applied while stopped refresh the subscription"; fi
 expect "and the VPN stays off" "false" 'gatygo status | jq -r .running'
 check "with nothing of the tunnel back" '! nft list table inet gatygo >/dev/null 2>&1 && test -z "$(uci -q get dhcp.@dnsmasq[0].noresolv)"'
-# switched off and on again in the settings is another matter: that starts it
-vm 'uci set gatygo.main.update_interval=""; uci set gatygo.main.enabled=0; uci commit gatygo; reload_config; sleep 4; uci set gatygo.main.enabled=1; uci commit gatygo; reload_config; sleep 12'
-expect "enabling it in the settings starts it" "true" 'gatygo status | jq -r .running'
-vm '/etc/init.d/gatygo stop; sleep 2'
+# nor does autostart, switched off and on again: it decides about a boot (section 10b)
+vm 'uci set gatygo.main.update_interval=""; uci set gatygo.main.enabled=0; uci commit gatygo; reload_config; sleep 4; uci set gatygo.main.enabled=1; uci commit gatygo; reload_config; sleep 8'
+expect "autostart switched on does not start it either" "false true" 'gatygo status | jq -r "\"\(.running) \(.enabled)\""'
 
 echo "== 9a. a package upgrade keeps a VPN stopped by hand stopped"
 # what apk runs after an upgrade: the package's own post-upgrade script (PKG_UPGRADE=1, then
@@ -759,7 +760,7 @@ expect "running again" "true" 'gatygo status | jq -r .running'
 vm "uci set gatygo.main.loglevel=info; uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=example.org; uci set gatygo.@rule[-1].to=direct
     uci add gatygo device >/dev/null; uci set gatygo.@device[-1].mac=$MAC1; uci commit gatygo"
 check "forget on a running VPN" 'gatygo forget'
-check "state and run dir empty" 'test -z "$(ls -A /etc/gatygo)" && test -z "$(ls -A /var/run/gatygo)"'
+check "state gone, the run dir says stopped" 'test -z "$(ls -A /etc/gatygo)" && test "$(ls -A /var/run/gatygo)" = stopped'
 expect "xray stopped" "false" 'gatygo status | jq -r .running'
 check "table removed" '! nft list table inet gatygo >/dev/null 2>&1'
 check "cron line removed" '! grep -q "# gatygo$" /etc/crontabs/root'
@@ -768,7 +769,7 @@ check "LAN client resolves via the router" 'i=0; until ip netns exec c1 /tmp/tmo
 check "gatygo's geo files gone" '! test -e /usr/share/xray/geosite.dat && ! test -e /usr/share/xray/geoip.dat'
 check "the xray core stays" 'test -x /usr/lib/gatygo/core/xray'
 check "the boot link stays, as after an install" 'test -e /etc/rc.d/S95gatygo'
-expect "the link and the country gone, the VPN off, the user's settings kept" "0 - - info" 'echo "$(uci -q get gatygo.main.enabled) $(uci -q get gatygo.main.sub_url || echo -) $(uci -q get gatygo.main.profile || echo -) $(uci -q get gatygo.main.loglevel)"'
+expect "the link and the country gone, autostart off, the user's settings kept" "0 - - info" 'echo "$(uci -q get gatygo.main.enabled) $(uci -q get gatygo.main.sub_url || echo -) $(uci -q get gatygo.main.profile || echo -) $(uci -q get gatygo.main.loglevel)"'
 check "the rule and the device stay" "test \"\$(uci -q get gatygo.@rule[0].domain)\" = example.org && test \"\$(uci -q get gatygo.@device[0].mac)\" = $MAC1"
 check "the device ID kept" 'test "$(uci -q get gatygo.main.hwid)" = "$(cat /tmp/hwid.pre)"'
 # and a new link connects at once (section 10 goes on from a running VPN)
@@ -989,6 +990,103 @@ expect "app: after the reboot the page has the name on the flash" "$FN" 'gatygo 
 expect "running after reboot" "true" 'gatygo status | jq -r .running'
 expect "last update result survives the reboot" "ok" 'gatygo status | jq -r .last_update.result'
 check "table present after reboot" 'nft list table inet gatygo >/dev/null'
+
+echo "== 10a. the provider refuses to give servers"
+# One link, what its answer says changes (/sub-file of the mock): says NAME [HEADER], NAME is servers
+# (as /sub), message (a message in place of them) or none
+says() { ssh "$LAB_HOST" "cd $LAB_DIR/geo && cp $1.body sub.body && cp $1.headers sub.headers && { [ -z '${2:-}' ] || echo '${2:-}' >> sub.headers; }"; }
+LIMIT='x-hwid-max-devices-reached: true'
+ssh "$LAB_HOST" "cd $LAB_DIR/geo && curl -s -D servers.h -o servers.body -A Happ/3.0.0 -H 'x-hwid: 1' localhost:8787/sub && curl -s -o message.body localhost:8787/sub-stuball
+    tr -d '\r' < servers.h | grep -iE '^(profile-|subscription-|announce|routing)' > servers.headers; rm servers.h; echo '[]' > none.body; : > message.headers; : > none.headers; echo 500 > sub.rest"
+says servers
+vm "$TMO; $C1; $UPD; uci set gatygo.main.on_crash=block; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-file; uci commit gatygo; gatygo update >/dev/null 2>&1; gatygo select '📍 Bravo' >/dev/null 2>&1; sleep 5"
+expect "refusal: before it the VPN runs, nothing is refused" "true null 📍 Bravo" 'gatygo status | jq -r "\"\(.running) \(.refused) \(.profile_used)\""'
+ASK='gatygo update >/dev/null 2>&1; sleep 3'
+REFUSED='gatygo status | jq -r "\"\(.refused.code) \(.refused.rows | length) \(.refused.first) \(.refused.block) \(.running) \(.crashed) \(.profiles | length) \(.profile)\""'
+CRON='grep -c "/usr/bin/gatygo update # gatygo$" /etc/crontabs/root'
+C1NET='ip netns exec c1 /tmp/tmo 5 nslookup downloads.openwrt.org 192.168.1.1 >/dev/null 2>&1'
+C1WEB='[ "$(ip netns exec c1 curl -s -o /dev/null -m 6 -w "%{http_code}" http://1.1.1.1/)" != 000 ]'
+CLOSED="nft list table inet gatygo >/dev/null && /tmp/tmo 2 true && ip netns exec c1 ping -c1 -W2 192.168.1.1 >/dev/null && ! $C1NET && ! $C1WEB"
+BACK='i=0; until gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done; sleep 3'
+says servers "$LIMIT"; vm "$ASK"
+expect "refusal: the device limit, the provider's rows, the network closed, the country kept" "device_limit 22 false true false null 0 📍 Bravo" "$REFUSED"
+expect "refusal: neither xray nor the watcher runs" "0 0 0" 'echo $(pgrep -f "[g]atygo/core/xray" | wc -l) $(pgrep -f "[g]atygo watch" | wc -l) $(pgrep -f "[u]bus subscribe service" | wc -l)'
+check "refusal: the service is still registered, with its trigger" 'ubus call service list "{\"name\":\"gatygo\",\"verbose\":true}" | jq -e ".gatygo | (.instances // {} | length) == 0 and (.triggers | length) > 0"'
+expect "refusal: the updates go on" "1" "$CRON"
+check "refusal: block: a LAN client has neither the internet nor DNS" "$CLOSED"
+check "refusal: block: the router itself resolves names and reaches the panel by one" 'echo "10.0.2.2 panel.e2e.test" > /tmp/hosts/e2e-panel; killall -HUP dnsmasq; sleep 1
+    nslookup downloads.openwrt.org 127.0.0.1 && curl -fs -o /dev/null -m 5 http://panel.e2e.test:8787/log; rc=$?; rm -f /tmp/hosts/e2e-panel; killall -HUP dnsmasq; exit $rc'
+vm "$UPGRADE"
+expect "refusal: a package upgrade leaves it as it is" "device_limit 22 false true false null 0 📍 Bravo" "$REFUSED"
+check "refusal: and the network closed" "$CLOSED"
+vm "uci set gatygo.main.on_crash=direct; uci commit gatygo; reload_config; $UPD"
+expect "refusal: Save & Apply with on_crash=direct opens the network" "device_limit 22 false false false null 0 📍 Bravo" "$REFUSED"
+check "refusal: direct: a LAN client is on the regular internet" "! nft list table inet gatygo >/dev/null 2>&1 && $C1NET && $C1WEB"
+expect "refusal: direct: the updates go on" "1" "$CRON"
+vm "uci set gatygo.main.on_crash=block; uci commit gatygo; reload_config; $UPD"
+check "refusal: back to block closes it" "$CLOSED"
+says none "$LIMIT"; vm "$ASK"
+expect "refusal: the limit without rows" "device_limit 0 false true false null 0 📍 Bravo" "$REFUSED"
+says none 'x-hwid-not-supported: true'; vm "$ASK"
+expect "refusal: the device ID wanted" "hwid_required 0 false true false null 0 📍 Bravo" "$REFUSED"
+says message; vm "$ASK"
+expect "refusal: a message to every name" "provider_message 1 false true false null 0 📍 Bravo Your plan has ended" "echo \"\$($REFUSED) \$(gatygo status | jq -r '.refused.rows[0]')\""
+vm 'sync; reboot' >/dev/null 2>&1; sleep 5
+ssh "$LAB_HOST" "cd $LAB_DIR && ./openwrt.sh wait >/dev/null" && sleep 10
+vm "$TMO; $C1"
+expect "refusal: after a reboot, the same" "provider_message 1 false true false null 0 📍 Bravo" "$REFUSED"
+check "refusal: after a reboot the network is closed" "$CLOSED"
+expect "refusal: after a reboot the updates go on" "1" "$CRON"
+says servers; vm "$ASK; $UPD"
+check "refusal: servers again: the VPN starts by itself" "$BACK"
+expect "refusal: with the country chosen before, all of them there" "null 📍 Bravo 22 ok" 'gatygo status | jq -r "\"\(.refused) \(.profile_used) \(.profiles | length) \(.last_update.result)\""'
+expect "refusal: the home network goes to xray again" "xray" "$(path c1 192.168.1.50 41030)"
+expect "refusal: the updates go on after it" "1" "$CRON"
+# a Stop during it is a Stop
+says servers "$LIMIT"; vm "$ASK; /etc/init.d/gatygo stop; sleep 2"
+expect "refusal: a Stop opens the network, the refusal is still told" "device_limit 22 false false false null 0 📍 Bravo" "$REFUSED"
+check "refusal: stopped: a LAN client is on the regular internet" "i=0; until $C1NET; do i=\$((i + 1)); [ \$i -lt 15 ] || exit 1; sleep 1; done; $C1WEB"
+says servers; vm "$ASK"
+expect "refusal: servers again after a Stop: the VPN stays off" "false null 22" 'gatygo status | jq -r "\"\(.running) \(.refused) \(.profiles | length)\""'
+check "refusal: and Start starts it" "/etc/init.d/gatygo start; $BACK"
+# a message to gatygo's own name alone, 500 to the others: the provider may not serve that name
+P5=$(vm 'gatygo status | jq -r .pid')
+says message; vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-ownfile; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 3'
+expect "a message to gatygo's name, no answer to the others: a failed update, the VPN goes on" "$P5 null fetch_failed 22" 'gatygo status | jq -r "\"\(.pid) \(.refused) \(.last_update.code) \(.profiles | length)\""'
+# refused at the first connect
+says none "$LIMIT"; vm '(gatygo forget; gatygo connect http://10.0.2.2:8787/sub-file) >/dev/null 2>&1; sleep 3'
+expect "refusal: at the first connect" "device_limit 0 true true false null 0 " "$REFUSED"
+says servers; vm "$ASK; $UPD"
+check "refusal: at the first connect, servers then: the VPN starts by itself" "$BACK"
+vm 'uci set gatygo.main.on_crash=direct; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; gatygo update >/dev/null 2>&1'
+ssh "$LAB_HOST" "cd $LAB_DIR/geo && rm -f sub.body sub.headers sub.rest servers.* message.* none.*"
+
+echo "== 10b. autostart off, a power cut"
+P6=$(vm 'gatygo status | jq -r .pid')
+vm "uci set gatygo.main.enabled=0; uci commit gatygo; reload_config; $UPD"
+expect "autostart switched off: the VPN goes on" "$P6 false" 'gatygo status | jq -r "\"\(.pid) \(.enabled)\""'
+vm "uci set gatygo.main.enabled=1; uci commit gatygo; reload_config; $UPD"
+expect "autostart switched on: it goes on too" "$P6 true" 'gatygo status | jq -r "\"\(.pid) \(.enabled)\""'
+vm 'uci set gatygo.main.enabled=0; uci commit gatygo; sync'
+check "before the power cut dnsmasq asks xray, the cron line is there" 'test -s /etc/gatygo/dnsmasq.backup && uci -q get dhcp.@dnsmasq[0].noresolv && grep -q "# gatygo$" /etc/crontabs/root'
+# no init script stops anything: the kernel reboots at once
+vm '(sleep 1; echo b > /proc/sysrq-trigger) >/dev/null 2>&1 &'; sleep 5
+ssh "$LAB_HOST" "cd $LAB_DIR && ./openwrt.sh wait >/dev/null" && sleep 10
+vm "$TMO; $C1"
+expect "autostart off: the VPN is off after the boot, and it is no crash" "false null false" 'gatygo status | jq -r "\"\(.running) \(.crashed) \(.enabled)\""'
+check "autostart off: marked as stopped" 'test -e /var/run/gatygo/stopped'
+check "autostart off: no rules, no cron line, dnsmasq as before gatygo" '! nft list table inet gatygo >/dev/null 2>&1 && ! ip rule | grep -q "fwmark 0x1" && ! grep -q "# gatygo$" /etc/crontabs/root &&
+    test -z "$(uci -q get dhcp.@dnsmasq[0].noresolv)" && ! uci -q get dhcp.@dnsmasq[0].server | grep -q "127.0.0.1#5353" && ! test -e /etc/gatygo/dnsmasq.backup'
+check "autostart off: a LAN client is on the regular internet" "$C1NET && $C1WEB"
+vm "uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=rare.example; uci set gatygo.@rule[-1].to=direct; uci commit gatygo; reload_config; $UPD"
+expect "autostart off: Save & Apply builds the config and starts nothing" "1 false" 'echo "$(jq "[.routing.rules[] | select((.ruleTag // \"\") | startswith(\"gatygo-rule-\"))] | length" /etc/gatygo/xray.json) $(gatygo status | jq -r .running)"'
+check "autostart off: Start starts it" "/etc/init.d/gatygo start; $BACK; nft list table inet gatygo >/dev/null"
+
+echo "== 10c. installed again over its settings, autostart off"
+push
+vm 'apk del luci-app-gatygo gatygo >/dev/null 2>&1; rm -rf /var/run/gatygo; apk add --allow-untrusted /tmp/gatygo.apk /tmp/luci-app-gatygo.apk >/dev/null 2>&1; sleep 3'
+expect "the link is still there, the VPN stays off" "true false false" 'gatygo status | jq -r "\"\(.configured) \(.running) \(.enabled)\""'
+check "marked as stopped, nothing of the tunnel" 'test -e /var/run/gatygo/stopped && ! nft list table inet gatygo >/dev/null 2>&1 && test -z "$(uci -q get dhcp.@dnsmasq[0].noresolv)"'
 
 echo "== 11. removal"
 vm '/etc/init.d/gatygo stop; apk del luci-app-gatygo gatygo >/dev/null 2>&1; true'

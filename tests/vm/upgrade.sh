@@ -110,7 +110,7 @@ vm '/etc/init.d/gatygo stop >/dev/null 2>&1
     [ ! -f /etc/config/gatygo ] || { uci -q set gatygo.main.enabled=0; uci commit gatygo; }
     apk add --allow-untrusted /tmp/up/v1/*.apk >/dev/null 2>&1; rm -rf /etc/gatygo/* /var/run/gatygo/upgrade*
     cp /usr/lib/gatygo/defaults.config /etc/config/gatygo
-    uci set gatygo.main.enabled=1; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub
+    uci set gatygo.main.enabled=1; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci set gatygo.main.on_crash=block
     uci set gatygo.main.release_api=http://10.0.2.2:8790/releases; uci set gatygo.main.release_raw=http://10.0.2.2:8790/raw
     uci add gatygo rule >/dev/null; uci set gatygo.@rule[-1].domain=rare.example; uci set gatygo.@rule[-1].to=direct; uci commit gatygo'
 v1
@@ -152,6 +152,14 @@ upgrade
 expect "outcome ok" "ok" 'jq -r .state /var/run/gatygo/upgrade.json'
 expect "v2, still stopped" "$V2 false" 'echo "$(gatygo version) $(gatygo status | jq -r .running)"'
 check "the stop flag stays" 'test -e /var/run/gatygo/stopped'
+
+echo "== 3b. autostart off, the VPN on"
+v1
+vm 'uci set gatygo.main.enabled=0; uci commit gatygo'
+_pid=$(vm 'gatygo status | jq -r .pid')
+upgrade
+expect "v2, the VPN goes on" "ok $V2 $_pid" 'echo "$(jq -r .state /var/run/gatygo/upgrade.json) $(gatygo version) $(gatygo status | jq -r .pid)"'
+vm 'uci set gatygo.main.enabled=1; uci commit gatygo'
 
 echo "== 4. no room on the flash"
 v1
@@ -203,6 +211,7 @@ v1
 _core=$(vm "$CORE")
 upgrade
 expect "outcome ok, core step warns" "ok  false warn" "$OUTCOME"
+expect "and says why" "download" 'jq -r .core_why /var/run/gatygo/upgrade.json'
 expect "v2 on the old core, running" "$V2 true" 'echo "$(gatygo version) $(gatygo status | jq -r .running)"'
 expect "the old core byte for byte" "$_core" "$CORE"
 
@@ -233,6 +242,15 @@ _t0=$(date +%s); upgrade; _t1=$(date +%s)
 expect "outcome ok" "ok $V2" 'echo "$(jq -r .state /var/run/gatygo/upgrade.json) $(gatygo version)"'
 if [ $((_t1 - _t0)) -lt 200 ]; then ok "the upgrade did not wait for itself ($((_t1 - _t0)) s)"; else bad "the upgrade waited for itself ($((_t1 - _t0)) s)"; fi
 vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; /etc/init.d/gatygo start >/dev/null 2>&1'
+
+echo "== 7d. the provider refuses to give servers"
+v1
+vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-maxdev; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 3'
+upgrade
+expect "outcome ok, the refusal stays, the home network closed" "ok $V2 false device_limit true" \
+    'echo "$(jq -r .state /var/run/gatygo/upgrade.json) $(gatygo version) $(gatygo status | jq -r "\"\(.running) \(.refused.code) \(.refused.block)\"")"'
+check "servers again: the VPN starts by itself" 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; gatygo update >/dev/null 2>&1
+    i=0; until gatygo status | jq -e .running >/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done'
 
 echo "== 8. clean-up"
 check "no executor copies left in /tmp" '! ls -d /tmp/gatygo-upgrade.* >/dev/null 2>&1'
