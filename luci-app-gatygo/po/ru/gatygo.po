@@ -1645,6 +1645,10 @@ msgid "The new core was not downloaded."
 msgstr "Новое ядро не загрузилось."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The new core was not installed."
+msgstr "Новое ядро не установилось."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "gatygo will try again at a subscription update, the VPN is running."
 msgstr "gatygo попробует снова при обновлении подписки, VPN работает."
 

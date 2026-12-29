@@ -50,7 +50,20 @@ NEWPIN="1111111111111111111111111111111111111111111111111111111111111111  v26.10
 printf '# test pin\n%s\n' "$NEWPIN" > "$www/raw/v20261105.1200/gatygo/files/lib/core.pin"
 echo "2222222222222222222222222222222222222222222222222222222222222222  v26.9.9/Xray-linux-arm64-v8a.zip" > "$GATYGO_CORE_DIR/pin"
 
-python3 -m http.server 8793 --bind 127.0.0.1 --directory "$www" >/dev/null 2>&1 &
+# the files of $www; FILE.status next to one makes its answer that HTTP error
+cat > "$tmp/srv.py" <<'EOF'
+import http.server, os, sys
+os.chdir(sys.argv[1])
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            code = int(open(self.translate_path(self.path) + '.status').read())
+        except OSError:
+            return super().do_GET()
+        self.send_error(code)
+http.server.ThreadingHTTPServer(('127.0.0.1', 8793), H).serve_forever()
+EOF
+python3 "$tmp/srv.py" "$www" >/dev/null 2>&1 &
 _srv=$!
 for _ in $(seq 1 50); do curl -fs -o /dev/null http://127.0.0.1:8793/releases/latest && break; sleep 0.1; done
 uci set gatygo.main.release_api=http://127.0.0.1:8793/releases
@@ -132,6 +145,18 @@ mv "$tmp/core.pin.away" "$www/raw/v20261105.1200/gatygo/files/lib/core.pin"
 uci set gatygo.main.release_raw=http://127.0.0.1:1/raw
 assert_eq '1 "fail" "no_answer" []' "$(_fresh; _pre)" "raw files do not answer: no_answer, not a missing core"
 uci set gatygo.main.release_raw=http://127.0.0.1:8793/raw
+# only a 404 says that the file is not there; GitHub's limit of requests or a failure of its own is
+# worth another try, whatever was asked for
+for _f in releases/latest releases/tags/v20261027.1753 raw/v20261105.1200/gatygo/files/lib/core.pin; do
+    for _c in 403 429 503; do
+        echo "$_c" > "$www/$_f.status"
+        assert_eq '1 "fail" "no_release" []' "$(_fresh; _pre)" "HTTP $_c for $_f: no_release"
+    done
+    rm -f "$www/$_f.status"
+done
+mv "$www/releases/latest" "$tmp/latest.json"
+assert_eq '1 "fail" "no_release" []' "$(_fresh; _pre)" "no release at all"
+mv "$tmp/latest.json" "$www/releases/latest"
 # _mounts LINE... — a fresh root with this /proc/mounts (the container has no /overlay: the check looks at /)
 _mounts() { _sysroot 25.12.5 aarch64_generic; mkdir -p "$GATYGO_SYSROOT/proc"; printf '%s\n' "$@" > "$GATYGO_SYSROOT/proc/mounts"; }
 _pre_core() { _pre > "$WORK/pre.out"; echo "$(cat "$WORK/pre.out") $_gatygo_up_core"; }
@@ -194,10 +219,11 @@ export GATYGO_UPGRADE_TARGET="$tmp/newlib" GATYGO_BIN=/src/tests/stubs/gatygo-cl
 export GATYGO_CLI_LOG="$tmp/cli.log" GATYGO_INIT_LOG="$tmp/init.log" APK_STUB_ADDED="$tmp/added" GATYGO_UPGRADE_SETTLE=0
 mkdir -p "$GATYGO_UPGRADE_TARGET"
 echo 20261105.1200 > "$GATYGO_UPGRADE_TARGET/version"
-# the new version's core.sh: FAKE_CORE says what gatygo_core_ensure did; a new core replaces the
+# the new version's core.sh: FAKE_CORE says what gatygo_core_ensure did, FAKE_WHY the cause it noted; a new core replaces the
 # file (a new inode, as the real one does with xray.new)
 cat > "$GATYGO_UPGRADE_TARGET/core.sh" <<'EOF'
 gatygo_core_ensure() {
+    _gatygo_why=${FAKE_WHY:-}
     case ${FAKE_CORE:-ready} in
         none) return 1 ;;
         installed) echo new > "$GATYGO_CORE_DIR/xray.new"; mv "$GATYGO_CORE_DIR/xray.new" "$GATYGO_CORE_DIR/xray"
@@ -238,11 +264,18 @@ _r=$(_setup; _run; echo "$(_added new)/ $(_added old)/ $(_starts) $(cat "$GATYGO
 assert_eq '0 "ok" "" false "skip" "ok"
 new/gatygo.apk new/luci-app-gatygo.apk / / 1 old {"v":"new"} 0' "$_r" "success, the same core: new packages once, one start, nothing left over"
 
-_r=$(_setup; export FAKE_CORE=installed; _run; echo "$(cat "$GATYGO_CORE_DIR/xray") $(cat "$GATYGO_CORE_DIR/pin") $(_clean)")
+_r=$(_setup; export FAKE_CORE=installed FAKE_WHY=no_room; _run; echo "$(cat "$GATYGO_CORE_DIR/xray") $(cat "$GATYGO_CORE_DIR/pin") $(_clean)")
 assert_eq '0 "ok" "" false "ok" "ok"
 new newpin 0' "$_r" "success, a new core: the old one is gone"
 
-assert_eq '0 "ok" "" false "warn" "ok"' "$(_setup; export FAKE_CORE=kept; _run)" "the new core was not downloaded: success with a warning"
+assert_eq '0 "ok" "" false "warn" "ok"' "$(_setup; export FAKE_CORE=kept; _run)" "the old core kept: success with a warning"
+_r=$(for w in download no_room damaged; do _setup; export FAKE_CORE=kept FAKE_WHY=$w; _run; _j .core_why; done)
+assert_eq '0 "ok" "" false "warn" "ok"
+"download"
+0 "ok" "" false "warn" "ok"
+"no_room"
+0 "ok" "" false "warn" "ok"
+"damaged"' "$_r" "and why the new one is not in place"
 
 _r=$(_setup; export FAKE_CORE=none; _run; echo "$(_added old)/ $(cat "$GATYGO_STATE/xray.json") $(cat "$GATYGO_CORE_DIR/xray") $(_starts) $(_clean)"
     tr '\n' ' ' < "$GATYGO_INIT_LOG")

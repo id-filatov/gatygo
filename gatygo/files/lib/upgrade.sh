@@ -110,7 +110,10 @@ gatygo_upgrade_check() {
 }
 
 # gatygo_upgrade_status_json — what the page needs: the latest known release, whether it is
-# newer than this one, and the progress of an upgrade ($GATYGO_RUN/upgrade.json) when there is one
+# newer than this one, and the progress of an upgrade ($GATYGO_RUN/upgrade.json) when there is one.
+# A failure of a version that is not the installed one any more is over (gatygo was installed anew
+# since): no progress. Not so after a failed rollback or a killed executor: the new version may be
+# the one they left.
 gatygo_upgrade_status_json() {
     _gatygo_ul=$(jq -r '.version // empty' "$GATYGO_STATE/upgrade-latest.json" 2>/dev/null)
     _gatygo_ua=false
@@ -121,14 +124,16 @@ gatygo_upgrade_status_json() {
         *'"state":"running"'*) gatygo_locked upgrade || _gatygo_urun=$(printf '%s' "$_gatygo_urun" | jq -c '.state = "failed"
             | .code = "interrupted" | .args = [] | .steps |= map_values(if . == "now" then "fail" else . end)') ;;
     esac
-    jq -nc --arg latest "$_gatygo_ul" --argjson available "$_gatygo_ua" --argjson run "${_gatygo_urun:-null}" \
-        '{latest: (if $latest == "" then null else $latest end), available: $available, run: $run}'
+    jq -nc --arg latest "$_gatygo_ul" --argjson available "$_gatygo_ua" --argjson run "${_gatygo_urun:-null}" --arg v "$GATYGO_VERSION" \
+        '{latest: (if $latest == "" then null else $latest end), available: $available,
+          run: ($run | if .state == "failed" and .from != $v and .code != "rollback_failed" and .code != "interrupted" then null else . end)}'
 }
 
 # --- the progress of an upgrade: $GATYGO_RUN/upgrade.json
 # {"state":"running"|"ok"|"failed","from":…,"to":…,"time":<epoch of the last change>,
 #  "steps":{"check":S,"download":S,"install":S,"core":S,"restart":S},"code":…,"args":[…],
-#  "rolled_back":…}, S one of todo now ok skip warn fail. The executor of the old version writes
+#  "rolled_back":…,"core_why":<with core = warn: why the new core is not in place, as core.sh names
+#  it>}, S one of todo now ok skip warn fail. The executor of the old version writes
 # it, the pages of the old and of the new version read it: fields are added, never renamed.
 
 # _gatygo_upgrade_edit FILTER [JQ_ARG…] — apply FILTER to the progress file, stamp the time
@@ -195,16 +200,21 @@ _gatygo_upgrade_kb() {
     case $1 in '' | *[!0-9]*) echo 0 ;; *) echo "$1" ;; esac
 }
 
-# _gatygo_upgrade_get URL FILE — one download, quiet; exit as curl
+# _gatygo_upgrade_get URL FILE [SECONDS] — one download, quiet; prints the HTTP status, exit as curl
 _gatygo_upgrade_get() {
-    curl -fsSL --proto '=http,https' --connect-timeout 15 --max-time "${3:-60}" -o "$2" "$1" 2>/dev/null
+    curl -fsSL --proto '=http,https' --connect-timeout 15 --max-time "${3:-60}" -w '%{http_code}' -o "$2" "$1" 2>/dev/null
 }
 
-# _gatygo_upgrade_fetch URL FILE CODE — one download of the checks. Not there (an HTTP error):
-# fail with CODE; no answer at all: fail with no_answer (the router's internet, not the release)
+# _gatygo_upgrade_fetch URL FILE CODE — one download of the checks. Not there (a 404): fail with
+# CODE; another HTTP error (GitHub's limit of requests, a failure of its own): no_release, try
+# later; no answer at all: no_answer (the router's internet, not the release)
 _gatygo_upgrade_fetch() {
-    _gatygo_upgrade_get "$1" "$2" && return 0
-    case $? in 22) gatygo_upgrade_fail "$3" ;; *) gatygo_upgrade_fail no_answer ;; esac
+    _gatygo_uh=$(_gatygo_upgrade_get "$1" "$2") && return 0
+    case $?:$_gatygo_uh in
+        22:404) gatygo_upgrade_fail "$3" ;;
+        22:*) gatygo_upgrade_fail no_release ;;
+        *) gatygo_upgrade_fail no_answer ;;
+    esac
     return 1
 }
 
@@ -269,7 +279,7 @@ gatygo_upgrade_download() {
         for _gatygo_up in gatygo luci; do
             _gatygo_uf=$_gatygo_uw/$_gatygo_ud/gatygo.apk
             [ "$_gatygo_up" = luci ] && _gatygo_uf=$_gatygo_uw/$_gatygo_ud/luci-app-gatygo.apk
-            _gatygo_upgrade_get "$(jq -r ".$_gatygo_up.url" "$_gatygo_uw/$_gatygo_ud.json")" "$_gatygo_uf" 120 \
+            _gatygo_upgrade_get "$(jq -r ".$_gatygo_up.url" "$_gatygo_uw/$_gatygo_ud.json")" "$_gatygo_uf" 120 >/dev/null \
                 || { gatygo_upgrade_fail download_failed; return 1; }
             _gatygo_us=$(jq -r ".$_gatygo_up.sha256" "$_gatygo_uw/$_gatygo_ud.json")
             [ -z "$_gatygo_us" ] || [ "$(sha256sum < "$_gatygo_uf" | cut -d' ' -f1)" = "$_gatygo_us" ] \
@@ -314,15 +324,18 @@ gatygo_upgrade_install() {
 }
 
 # gatygo_upgrade_core WORK — the core step, by the new version's core.sh: the core it pins.
-# Not downloaded (kept) is a warning: the core in place still runs.
+# Not replaced (kept) is a warning, with its cause: the core in place still runs.
 gatygo_upgrade_core() {
-    _gatygo_uo=$(env $(_gatygo_upgrade_env) GATYGO_LIB="$GATYGO_UPGRADE_TARGET" sh -c '. "$GATYGO_LIB/core.sh"; gatygo_core_ensure' 2>/dev/null) || {
+    _gatygo_uo=$(env $(_gatygo_upgrade_env) GATYGO_LIB="$GATYGO_UPGRADE_TARGET" sh -c '. "$GATYGO_LIB/core.sh"; gatygo_core_ensure && echo "$_gatygo_why"' 2>/dev/null) || {
         _gatygo_upgrade_abort "$1" core_failed
         return 1
     }
     case $_gatygo_uo in
-        *ready) gatygo_upgrade_mark core skip ;;
-        *kept) gatygo_upgrade_mark core warn ;;
+        *ready*) gatygo_upgrade_mark core skip ;;
+        *kept*)
+            _gatygo_upgrade_edit '.core_why = $w' --arg w "${_gatygo_uo##*[!a-z_]}"
+            gatygo_upgrade_mark core warn
+            ;;
         *) gatygo_upgrade_mark core ok ;;
     esac
 }

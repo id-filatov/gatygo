@@ -110,6 +110,18 @@ kill "$_up"; wait "$_up" 2>/dev/null
 # the executor is gone (killed, the router's memory): the page gets a failure it can close
 assert_eq "failed interrupted fail" "$(gatygo_upgrade_status_json | jq -r '"\(.run.state) \(.run.code) \(.run.steps.install)"')" "run: an executor that is gone is a failure"
 rm -rf "$GATYGO_RUN/upgrade.json" "$GATYGO_RUN/upgrade.lock"
+# _run_of STATE CODE — what the page gets of a run from 20261027.1753 that ended so
+_run_of() {
+    echo "{\"state\":\"$1\",\"from\":\"20261027.1753\",\"to\":\"20261105.1200\",\"steps\":{},\"code\":\"$2\",\"args\":[]}" > "$GATYGO_RUN/upgrade.json"
+    gatygo_upgrade_status_json | jq -r '.run | if . == null then "null" else "\(.state) \(.code)" end'
+}
+assert_eq "failed no_rollback" "$(_run_of failed no_rollback)" "run: a failure of the installed version's upgrade"
+echo 20261105.1200 > "$GATYGO_LIB/version"; gatygo_load_config
+assert_eq "null" "$(_run_of failed no_rollback)" "run: gatygo was installed anew since: the failure is over"
+assert_eq "failed rollback_failed" "$(_run_of failed rollback_failed)" "run: a failed rollback may leave the new version: still a failure"
+assert_eq "failed interrupted" "$(_run_of running "")" "run: so may an executor that is gone"
+assert_eq "ok " "$(_run_of ok "")" "run: a success stays"
+rm -f "$GATYGO_RUN/upgrade.json"
 echo 20261105.1200 > "$GATYGO_LIB/version"; gatygo_load_config
 assert_eq "false" "$(gatygo_upgrade_status_json | jq .available)" "not newer than itself"
 echo 20261027.1753 > "$GATYGO_LIB/version"; gatygo_load_config

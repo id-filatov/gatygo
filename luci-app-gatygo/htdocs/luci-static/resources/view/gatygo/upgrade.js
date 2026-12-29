@@ -247,15 +247,14 @@ return view.extend({
 		else if (state == 'ok') {
 			title = _('Updated to %s').format(run.to);
 			body = [ this.renderSteps(run),
-				(run.steps && run.steps.core == 'warn') ? notice(false, _('The new core was not downloaded.'), [ this.status.running
+				(run.steps && run.steps.core == 'warn') ? notice(false, (run.core_why == 'download') ? _('The new core was not downloaded.') : _('The new core was not installed.'), [ this.status.running
 					? _('gatygo will try again at a subscription update, the VPN is running.') : _('gatygo will try again at a subscription update.') ]) : '',
 				E('div', { 'class': 'gg-up-actions' }, button('cbi-button-action important', _('To the main page'), 'handleDone')) ];
 		}
 		else {
-			// why, what to do, then the version left on the router: not after these two codes (it may be
-			// either), nor when gatygo was reinstalled since
-			var why = this.upgradeReason(run), left = (run.code != 'rollback_failed' && run.code != 'interrupted' && run.from == this.status.version)
-				? _('The router still has version %s.').format(run.from) : '';
+			// why, what to do, then the version left on the router: not after these two codes, it may be
+			// either
+			var why = this.upgradeReason(run), left = (run.code != 'rollback_failed' && run.code != 'interrupted') ? _('The router still has version %s.').format(run.from) : '';
 			title = _('Update failed');
 			body = [ this.renderSteps(run),
 				(why[0] || left) ? notice(true, why[0], [ why[1], left ]) : '',

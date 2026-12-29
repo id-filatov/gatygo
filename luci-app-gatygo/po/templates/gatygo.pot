@@ -1631,6 +1631,10 @@ msgid "The new core was not downloaded."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The new core was not installed."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "gatygo will try again at a subscription update, the VPN is running."
 msgstr ""
 
