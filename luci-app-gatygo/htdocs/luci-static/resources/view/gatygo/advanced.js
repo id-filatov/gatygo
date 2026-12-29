@@ -18,9 +18,6 @@ var callRestore = rpc.declare({ object: 'gatygo', method: 'restore', params: [ '
 var callRules = rpc.declare({ object: 'gatygo', method: 'rules', expect: { } });
 var callRoute = rpc.declare({ object: 'gatygo', method: 'route', params: [ 'domain' ], expect: { } });
 var callDevices = rpc.declare({ object: 'gatygo', method: 'devices', expect: { devices: [] } });
-// the account, where the gatygo apps are downloaded; '' leaves out its card and buttons, and the
-// apps' group while it is empty
-var ACCOUNT = 'https://lk.gatygo.app';
 // the devices allowed for the gatygo app and the requests waiting (lib/apps.sh); the buttons
 var callApps = rpc.declare({ object: 'gatygo', method: 'apps', expect: { } });
 var callAppsAllow = rpc.declare({ object: 'gatygo', method: 'apps_allow', params: [ 'id' ], expect: { } });
@@ -32,6 +29,10 @@ var callRoutingLists = rpc.declare({ object: 'gatygo', method: 'routing_lists', 
 var callRoutingFind = rpc.declare({ object: 'gatygo', method: 'routing_find', params: [ 'source', 'text' ], expect: { } });
 // pending gatygo changes of this session (Save without Apply) would put the old link back
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
+
+// the account, where the gatygo apps are downloaded; '' leaves out its card and buttons, and the
+// apps' group while it is empty
+var ACCOUNT = 'https://lk.gatygo.app';
 
 var CSS = [
 	// the main page's tokens (main.js), and the shades this page adds for rules and the log
@@ -189,7 +190,7 @@ var CSS = [
 	'.gg-app-p { display:block; margin-top:2px; font-size:12.5px; color:var(--gg-ink-2); }',
 	'.gg-app.gg-off .gg-dev-n, .gg-app.gg-off .gg-dev-sub, .gg-app.gg-off .gg-app-p { color:var(--gg-ink-3); }',
 	'.gg-app-note { margin:10px 0 0; font-size:12.5px; color:var(--gg-ink-3); }',
-	// the account: the card while the app has no device yet, its button; a smaller one beside the heading
+	// the account: the card while the app has neither a device nor a request, its button; a smaller one beside the heading
 	'.gg-acct-c { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 14px; border:1px solid var(--gg-line); border-radius:8px; background:var(--background-color-high); }',
 	'.gg-acct-t { flex:1 1 16em; min-width:0; font-size:14px; line-height:1.45; color:var(--gg-ink); } .gg-acct-t span { display:block; font-size:13px; color:var(--gg-ink-2); }',
 	'.gg-adv a.gg-acct { flex:none; display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border:1px solid transparent; border-radius:5px; background:#16181d; color:#fff; font-size:13px; font-weight:600; line-height:1.45; white-space:nowrap; text-decoration:none; }',
@@ -340,7 +341,7 @@ function fmtDate(epoch) { return new Date(epoch * 1000).toLocaleDateString(LANG)
 function fmtMb(n) { return _('%s MB').format(fmtNum(n, { maximumSignificantDigits: 2 })); }
 
 function accountLink(size) {
-	return E('a', { 'class': 'gg-acct', 'href': ACCOUNT, 'target': '_blank', 'rel': 'noopener' }, [ mark(size, true), _('My account ↗') ]);
+	return E('a', { 'class': 'gg-acct', 'data-key': 'account', 'href': ACCOUNT, 'target': '_blank', 'rel': 'noopener' }, [ mark(size, true), _('My account ↗') ]);
 }
 
 function authorLink(source) {
@@ -1830,17 +1831,18 @@ return view.extend({
 	},
 
 	// The gatygo app's group of Devices drawn again from this.apps: the requests, then the devices,
-	// the newest first (the router adds a device at the end), so an allowed request stays where it
-	// was; without any, where to get the app. A list that is
-	// the same (data-id: the rows too) is left alone, the focus in it too.
+	// the newest first in both (the router adds a device at the end): an allowed request becomes the
+	// row under those still waiting. Without any, where to get the app. The list is built anew only
+	// when more than the requests' age changed, and the focus comes back to the same button.
 	paintApps: function() {
 		var self = this, a = this.apps, any = a.requests.length + a.devices.length > 0;
 		if (!this.appsBox) return;
 		// one button at a time, the list still till its answer. A failed write is said; a request or
 		// device gone meanwhile (another tab) just leaves the list
 		var press = function(call, id) {
-			return ui.createHandlerFn(self, function() {
+			return ui.createHandlerFn(self, function(ev) {
 				self.appsBusy = true;
+				self.appsPressed = ev.currentTarget;
 				self.appsBox.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
 				return call(id).then(function(r) {
 					if (!r.ok && r.error != 'not_found')
@@ -1856,25 +1858,29 @@ return view.extend({
 		// an account that may only read sees the buttons, as the save bar's, but cannot press them
 		var ro = this.appsReadonly ? true : null;
 		var requests = a.requests.slice().sort(function(x, y) { return x.age - y.age; }).map(function(r) {
-			return E('div', { 'class': 'gg-req', 'data-id': r.id }, [
+			return E('div', { 'class': 'gg-req' }, [
 				E('div', { 'class': 'gg-req-t' }, [
 					E('span', { 'class': 'gg-dev-n' }, [ _('%s asks for access for its apps').format(r.name) ]),
-					E('span', { 'class': 'gg-dev-sub' }, [ [ r.ip, r.mac, fmtAgo(Math.floor(Date.now() / 1000) - (+r.age || 0)) ].filter(Boolean).join(' · ') ])
+					E('span', { 'class': 'gg-dev-sub' }, [ r.ip + ' · ' + r.mac + ' · ',
+						E('span', { 'class': 'gg-ago' }, [ fmtAgo(Math.floor(Date.now() / 1000) - (+r.age || 0)) ]) ])
 				]),
-				E('button', { 'class': 'cbi-button cbi-button-action important', 'disabled': ro, 'click': press(callAppsAllow, r.id) }, _('Allow')),
-				E('button', { 'class': 'cbi-button cbi-button-neutral', 'disabled': ro, 'click': press(callAppsReject, r.id) }, _('Reject'))
+				E('button', { 'class': 'cbi-button cbi-button-action important', 'data-key': 'allow:' + r.id, 'aria-label': _('Allow') + ': ' + r.name, 'disabled': ro,
+					'click': press(callAppsAllow, r.id) }, _('Allow')),
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'data-key': 'reject:' + r.id, 'aria-label': _('Reject') + ': ' + r.name, 'disabled': ro,
+					'click': press(callAppsReject, r.id) }, _('Reject'))
 			]);
 		});
 		var devices = a.devices.slice().reverse().map(function(d) {
 			var apps = Array.isArray(d.apps) ? d.apps.filter(function(x) { return typeof x == 'string' && x; }) : [];
-			return E('div', { 'class': 'gg-app' + (d.online ? '' : ' gg-off'), 'data-id': d.id }, [
+			return E('div', { 'class': 'gg-app' + (d.online ? '' : ' gg-off') }, [
 				E('div', { 'class': 'gg-app-t' }, [
 					d.name ? E('span', { 'class': 'gg-dev-n' }, [ d.name ]) : E('span', { 'class': 'gg-dev-n gg-noname' }, _('no name')),
 					E('span', { 'class': 'gg-dev-sub' }, [ [ d.ip, d.mac ].filter(Boolean).join(' · ') ]),
 					apps.length ? E('span', { 'class': 'gg-app-p' }, [ _('Direct: %s').format(apps.join(', ')) ]) : ''
 				]),
 				E('span', { 'class': 'gg-now' }, [ E('span', { 'class': 'gg-now-dot' + (d.online ? ' on' : '') }), d.online ? _('online') : _('offline') ]),
-				E('button', { 'class': 'cbi-button cbi-button-remove', 'disabled': ro, 'click': press(callAppsForget, d.id) }, _('Forget'))
+				E('button', { 'class': 'cbi-button cbi-button-remove', 'data-key': 'forget:' + d.id, 'aria-label': _('Forget') + ': ' + (d.name || d.mac || d.ip || ''), 'disabled': ro,
+					'click': press(callAppsForget, d.id) }, _('Forget'))
 			]);
 		});
 		var box = E('div', {}, [
@@ -1886,7 +1892,19 @@ return view.extend({
 			]),
 			any ? E('p', { 'class': 'gg-app-note' }, [ _('Allow, Reject and Forget work at once.') ]) : ''
 		]);
-		if (box.innerHTML != this.appsBox.innerHTML) dom.content(this.appsBox, Array.from(box.childNodes));
+		var ages = box.querySelectorAll('.gg-ago');
+		this.appsBox.querySelectorAll('.gg-ago').forEach(function(el, i) {
+			if (ages[i] && el.textContent != ages[i].textContent) el.textContent = ages[i].textContent;
+		});
+		if (box.innerHTML != this.appsBox.innerHTML) {
+			// LuCI takes the focus off a pressed button: it is given back unless it went elsewhere
+			var act = document.activeElement;
+			var was = this.appsBox.contains(act) ? act : (!act || act == document.body) ? this.appsPressed : null;
+			dom.content(this.appsBox, Array.from(box.childNodes));
+			var again = was && this.appsBox.querySelector('[data-key="%s"]'.format(was.getAttribute('data-key')));
+			if (again) again.focus({ preventScroll: true });
+		}
+		this.appsPressed = null;
 		this.appsBox.hidden = !any && !ACCOUNT;
 		var empty = this.panes.devices.querySelector('#cbi-gatygo-device .gg-empty');
 		if (empty) empty.textContent = this.noDevices();
