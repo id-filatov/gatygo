@@ -10,8 +10,9 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 
 > [!WARNING]
 > Beta: expect bugs; behaviour and settings may change between releases.
-> If the VPN fails, by default the home network goes online directly, and sites see your real IP
-> address. To block the internet instead, change **Internet when the VPN fails** in the settings.
+> If the VPN stops by itself, by default the home network goes online directly, and sites see your
+> real IP address. To block the internet instead, change **Internet when the VPN fails** (Advanced,
+> the section "Advanced").
 > Provided as is, without warranty. Report bugs in [Issues](https://github.com/id-filatov/gatygo/issues).
 
 ## Features
@@ -20,8 +21,8 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
   a failed update keeps the working one.
 - The VPN provider refuses to give servers (the device limit, a message in place of the servers, no
   device ID): the VPN turns off, the page shows the reason, and the internet works as set in
-  **Internet when the VPN fails**. Updates go on; once there are servers again, the VPN starts by
-  itself with the country you chose.
+  **Internet when the VPN fails**. Automatic updates go on; once there are servers again, the VPN
+  starts by itself with the country you chose, unless you stopped it.
 - **Autostart** (Advanced → Subscription) decides only whether the VPN starts when the router boots.
 - A server moved to a new IP under the same name: the next update reconnects xray (with updates
   only by hand, a check within the hour).

@@ -245,7 +245,8 @@ vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo; /et
 
 echo "== 7d. the provider refuses to give servers"
 v1
-vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-maxdev; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 3'
+vm 'i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done
+    uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-maxdev; uci commit gatygo; gatygo update >/dev/null 2>&1; sleep 3'
 upgrade
 expect "outcome ok, the refusal stays, the home network closed" "ok $V2 false device_limit true" \
     'echo "$(jq -r .state /var/run/gatygo/upgrade.json) $(gatygo version) $(gatygo status | jq -r "\"\(.running) \(.refused.code) \(.refused.block)\"")"'
