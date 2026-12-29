@@ -21,8 +21,8 @@ msgid "Restoring…"
 msgstr "Восстановление…"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "An update is running. Try again in a minute."
-msgstr "Идёт обновление. Попробуйте через минуту."
+msgid "The settings cannot be restored now: the router is updating the subscription or applying settings. Try again in a minute."
+msgstr "Настройки сейчас не восстановить: роутер обновляет подписку или применяет настройки. Попробуйте через минуту."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The router did not accept the file: it is not a gatygo backup."
@@ -53,20 +53,12 @@ msgid "The current gatygo settings, the routing, My rules and the devices will b
 msgstr "Текущие настройки gatygo, маршрутизация, «Мои правила» и устройства будут заменены данными из файла."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The file has another subscription. The VPN will stop, the subscription will be downloaded, then the VPN will start again."
-msgstr "В файле другая подписка. VPN будет остановлен, подписка загрузится, затем VPN запустится снова."
+msgid "The file has another subscription or key. The VPN will stop, the subscription will be downloaded, then the VPN will start again."
+msgstr "В файле другая подписка или ключ. VPN будет остановлен, подписка загрузится, затем VPN запустится снова."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The file has no subscription. The VPN will stop."
 msgstr "В файле нет подписки. VPN будет остановлен."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Let devices use the regular internet"
-msgstr "Пускать устройства в обычный интернет"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Block the internet until the VPN is back"
-msgstr "Без интернета, пока VPN не вернётся"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "%d d %d h"
@@ -118,6 +110,10 @@ msgid "Deleting…"
 msgstr "Удаление…"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The subscription cannot be deleted now: the router is updating the subscription or applying settings. Try again in a minute."
+msgstr "Подписку сейчас не удалить: роутер обновляет подписку или применяет настройки. Попробуйте через минуту."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The subscription could not be deleted."
 msgstr "Не удалось удалить подписку."
 
@@ -126,12 +122,12 @@ msgid "Delete the subscription?"
 msgstr "Удалить подписку?"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The VPN stops and your devices go online directly, without the VPN."
-msgstr "VPN остановится, и устройства выйдут в интернет напрямую, без VPN."
+msgid "The VPN will stop, the internet will go on working without the VPN."
+msgstr "VPN остановится, интернет продолжит работать без VPN."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Your VPN provider still counts this router as a device: remove it in your account if you need the slot back."
-msgstr "VPN-провайдер по-прежнему считает этот роутер устройством: удалите его в личном кабинете, если нужно освободить место."
+msgid "The other gatygo settings stay."
+msgstr "Остальные настройки gatygo сохранятся."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "through the VPN"
@@ -154,36 +150,24 @@ msgid "— The rule changes nothing"
 msgstr "— Правило ничего не меняет"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: a category sends it direct"
-msgstr "✗ Правило не работает: категория отправляет напрямую"
+msgid "✗ The rule does not work: the routing sends it direct"
+msgstr "✗ Правило не работает: маршрутизация отправляет напрямую"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: the VPN provider sends it direct"
-msgstr "✗ Правило не работает: VPN-провайдер отправляет напрямую"
+msgid "✗ The rule does not work: the routing sends it through the VPN"
+msgstr "✗ Правило не работает: маршрутизация отправляет через VPN"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: a category sends it through the VPN"
-msgstr "✗ Правило не работает: категория отправляет через VPN"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: the VPN provider sends it through the VPN"
-msgstr "✗ Правило не работает: VPN-провайдер отправляет через VPN"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: a category blocks it"
-msgstr "✗ Правило не работает: категория блокирует"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: the VPN provider blocks it"
-msgstr "✗ Правило не работает: VPN-провайдер блокирует"
+msgid "✗ The rule does not work: the routing blocks it"
+msgstr "✗ Правило не работает: маршрутизация блокирует"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "✗ The rule does not work: IPv6 is off in the gatygo settings"
 msgstr "✗ Правило не работает: IPv6 отключён в настройках gatygo"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "✗ The rule does not work: IPv6 goes around the VPN"
-msgstr "✗ Правило не работает: IPv6 идёт мимо VPN"
+msgid "✗ The rule does not work: IPv6 goes direct"
+msgstr "✗ Правило не работает: IPv6 идёт напрямую"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "✗ The rule does not work: the local network always goes direct"
@@ -354,7 +338,7 @@ msgstr "Найти категорию"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Your VPN provider sent no routing rules."
-msgstr "VPN-провайдер не передал правила маршрутизации."
+msgstr "VPN‑провайдер не передал правила маршрутизации."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "To set up split routing, choose a source of lists."
@@ -404,8 +388,8 @@ msgstr[1] "%d категории"
 msgstr[2] "%d категорий"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Version of %s, updated together with the subscription."
-msgstr "Версия от %s, обновляется вместе с подпиской."
+msgid "Checked on %s, updated together with the subscription."
+msgstr "Проверено %s, обновляется вместе с подпиской."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Through the VPN"
@@ -436,6 +420,14 @@ msgid "Block"
 msgstr "Заблокировать"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The lists are not downloaded. Press Try again or Reset."
+msgstr "Списки не загружены. Нажмите «Повторить» или «Сбросить»."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "The lists are not downloaded yet. Wait for the download to end or press Reset."
+msgstr "Списки ещё не загружены. Дождитесь окончания загрузки или нажмите «Сбросить»."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The route for traffic that is in none of the categories."
 msgstr "Маршрут для трафика, который не попал ни в одну категорию."
 
@@ -453,7 +445,7 @@ msgstr "Маршрутизация изменилась. Обновите стр
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The VPN provider’s rules could not be read."
-msgstr "Не удалось прочитать правила VPN-провайдера."
+msgstr "Не удалось прочитать правила VPN‑провайдера."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Your settings apply."
@@ -469,7 +461,7 @@ msgstr "Настройки сохранены, но ещё не вступили
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The routing rules come from your VPN provider and cannot be changed. To block a site, or to add a rule for a site that is not here, use “[My rules]”."
-msgstr "Правила маршрутизации передал VPN-провайдер, изменить их нельзя. Заблокировать сайт или добавить правило для сайта, которого здесь нет, можно в разделе «[Мои правила]»."
+msgstr "Правила маршрутизации передал VPN‑провайдер, изменить их нельзя. Заблокировать сайт или добавить правило для сайта, которого здесь нет, можно в разделе «[Мои правила]»."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "addresses: %s"
@@ -522,19 +514,19 @@ msgstr "Правила ещё не вступили в силу."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Your settings are saved and come into force if your VPN provider stops sending rules."
-msgstr "Ваши настройки сохранены и вступят в силу, если VPN-провайдер перестанет передавать правила."
+msgstr "Ваши настройки сохранены и вступят в силу, если VPN‑провайдер перестанет передавать правила."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The order of the rules is set by your VPN provider."
-msgstr "Порядок правил задаёт VPN-провайдер."
+msgstr "Порядок правил задаёт VPN‑провайдер."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "%s → IPv6 is off in the gatygo settings"
 msgstr "%s → IPv6 отключён в настройках gatygo"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "%s → IPv6 goes around the VPN"
-msgstr "%s → IPv6 идёт мимо VPN"
+msgid "%s → IPv6 goes direct"
+msgstr "%s → IPv6 идёт напрямую"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "%s → direct (local network)"
@@ -573,8 +565,8 @@ msgid "Save to a file"
 msgstr "Сохранить в файл"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The file contains the subscription link. Do not give it to others."
-msgstr "Файл содержит ссылку на подписку. Не передавайте его посторонним."
+msgid "The file contains the subscription link or key. Do not give it to others."
+msgstr "Файл содержит ссылку на подписку или ключ. Не передавайте его посторонним."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Download"
@@ -601,36 +593,36 @@ msgid "%s is not a gatygo backup."
 msgstr "%s — не резервная копия gatygo."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Save & Apply updates the subscription only when the link or Send device ID changes."
-msgstr "«Сохранить и применить» обновляет подписку, только если изменились ссылка или «Отправлять ID устройства»."
+msgid "Save & Apply updates the subscription only when the link or the sending of the device ID changes."
+msgstr "«Сохранить и применить» обновляет подписку, только если изменились ссылка или отправка ID устройства."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Save & Apply updates the subscription with the new settings."
 msgstr "«Сохранить и применить» обновляет подписку с новыми настройками."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Enable"
-msgstr "Включить"
+msgid "Autostart"
+msgstr "Автозапуск"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Start the VPN at boot and keep it running."
-msgstr "Запускать VPN при загрузке роутера и держать его включённым."
+msgid "Turn the VPN on when the router boots."
+msgstr "Включать VPN при загрузке роутера."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Subscription link or key"
 msgstr "Ссылка на подписку или ключ"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). Stored on the router only. The log never shows it."
-msgstr "Ссылка от VPN-провайдера или ключ одного сервера (vless, vmess, trojan, ss, hysteria2). Хранится только на роутере. В журнал не попадает."
+msgid "A subscription link or a key (vless, vmess, trojan, ss or hysteria2)."
+msgstr "Ссылка на подписку или ключ (vless, vmess, trojan, ss или hysteria2)."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Paste a link or key"
 msgstr "Вставьте ссылку или ключ"
 
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Expecting a link (https://) or a key (for example vless://)"
-msgstr "Нужна ссылка (https://) или ключ (например, vless://)"
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Error. A subscription link starts with https://, and a key with its protocol, for example vless:// or trojan://"
+msgstr "Ошибка. Ссылка на подписку начинается с https://, а ключ — с протокола, например vless:// или trojan://"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Subscription link or key, masked"
@@ -641,24 +633,20 @@ msgid "Change"
 msgstr "Изменить"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Send device ID"
-msgstr "Отправлять ID устройства"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Sent as the x-hwid header. Panels with a device limit count this router as one device."
-msgstr "Передаётся в заголовке x-hwid. Панели с лимитом устройств считают этот роутер одним устройством."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Device ID"
 msgstr "ID устройства"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Give the ID to your VPN provider. Without it the list of countries may not load."
+msgstr "Передавать ID VPN‑провайдеру. Без ID список стран может не загрузиться."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "generated on the first update"
 msgstr "создаётся при первом обновлении"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Update every"
-msgstr "Обновлять"
+msgid "Subscription updates"
+msgstr "Обновление подписки"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "How often the subscription is updated."
@@ -685,64 +673,72 @@ msgid "Only by hand"
 msgstr "Только вручную"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "If the VPN stops by itself"
-msgstr "Если VPN остановится сам"
+msgid "Internet when the VPN fails"
+msgstr "Интернет при сбое VPN"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN, but the home has no internet until someone presses Start."
-msgstr "Это редкость, но xray может завершиться, например когда у роутера кончается память. Блокировка держит всё внутри VPN, но дома нет интернета, пока кто-нибудь не нажмёт «Запустить»."
+msgid "What happens to the internet if the VPN stops by itself: because of a failure, too little memory or a refusal of your VPN provider. “Block”: nothing goes around the VPN, but there is no internet until the VPN works again. “Go directly”: the internet stays, but sites see your real IP address."
+msgstr "Что делать с интернетом, если VPN остановился сам: из-за сбоя, нехватки памяти или отказа VPN‑провайдера. «Заблокировать»: ничего не пойдёт в обход VPN, но интернета не будет, пока VPN не заработает. «Пускать напрямую»: интернет останется, но сайты увидят ваш настоящий IP-адрес."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Block LAN IPv6"
-msgstr "Блокировать IPv6 в LAN"
+msgid "Block the internet"
+msgstr "Заблокировать интернет"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN."
-msgstr "IPv6 идёт мимо VPN. Блокировка не даёт устройствам с IPv6-адресами обходить VPN."
+msgid "Go online directly"
+msgstr "Пускать в интернет напрямую"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Connections per device"
-msgstr "Соединений на устройство"
+msgid "Block IPv6"
+msgstr "Блокировать IPv6"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "At most this many connections of one device go through the VPN at a time; new ones over it are refused. A busy device, a torrent client say, cannot take the memory xray needs for the whole home."
-msgstr "Сколько соединений одного устройства может одновременно идти через VPN; новые сверх этого числа отклоняются. Так занятое устройство, например торрент-клиент, не заберёт память, которая нужна xray для всего дома."
+msgid "gatygo does not send IPv6 through the VPN. When this is off, sites with IPv6 may open directly, without the VPN."
+msgstr "gatygo не отправляет IPv6 через VPN. Если выключить, сайты с поддержкой IPv6 могут открываться напрямую, без VPN."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "A whole number from 1 to 65535"
-msgstr "Целое число от 1 до 65535"
+msgid "Connection limit per device"
+msgstr "Лимит соединений на устройство"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Connections in all"
-msgstr "Соединений всего"
+msgid "Keeps one device from taking all the memory of the router. New connections over the limit are refused."
+msgstr "Чтобы одно устройство не заняло всю память роутера. Новые соединения сверх лимита отклоняются."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "At most this many connections of all devices together. Each one costs xray 50–70 KB of memory. 1000 suits a router with 256 MB."
-msgstr "Сколько соединений всех устройств вместе может быть одновременно. Каждое стоит xray 50–70 КБ памяти. Роутеру с 256 МБ подходит 1000."
+msgid "Enter a whole number from 1 to 65535"
+msgstr "Укажите целое число от 1 до 65535"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Resolver outside the VPN"
-msgstr "DNS вне VPN"
+msgid "Connection limit in all"
+msgstr "Общий лимит соединений"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Resolves the VPN servers' own host names and answers the devices going direct, outside the VPN. Empty: the WAN DNS."
-msgstr "Вне VPN находит адреса самих VPN-серверов по их именам и отвечает устройствам, которые ходят напрямую. Пусто: DNS от WAN."
+msgid "How many connections all the devices together can open through the VPN. The more memory the router has, the higher the limit can be: 1000 suits 256 MB."
+msgstr "Сколько соединений через VPN могут открыть все устройства вместе. Чем больше памяти у роутера, тем выше можно поставить лимит: для 256 МБ подходит 1000."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "One IPv4 address, for example 9.9.9.9"
-msgstr "Один IPv4-адрес, например 9.9.9.9"
+msgid "DNS for direct connections"
+msgstr "DNS для прямых подключений"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "WAN DNS"
-msgstr "DNS от WAN"
+msgid "For the sites and devices that go direct. If empty, the DNS of your internet provider is used."
+msgstr "Для сайтов и устройств, которые идут напрямую. Если пусто, используется DNS интернет-провайдера."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Enter one IPv4 address, for example 9.9.9.9"
+msgstr "Укажите один IPv4-адрес, например 9.9.9.9"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "for example, 9.9.9.9"
+msgstr "например, 9.9.9.9"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Log level"
 msgstr "Уровень журнала"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "The lists are not downloaded yet. Wait for the download to end or press Reset."
-msgstr "Списки ещё не загружены. Дождитесь окончания загрузки или нажмите «Сбросить»."
+msgid "For everyday use warning is right. To find the cause of a failure, choose info or debug."
+msgstr "Для обычной работы подходит warning. Чтобы найти причину сбоя, выберите info или debug."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Reset"
@@ -832,12 +828,12 @@ msgid "xray and gatygo events"
 msgstr "события xray и gatygo"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "For experienced users"
-msgstr "Для опытных"
+msgid "Advanced"
+msgstr "Дополнительно"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "VPN stop, IPv6, limits, DNS"
-msgstr "остановка VPN, IPv6, лимиты, DNS"
+msgid "VPN failure, IPv6, limits, DNS"
+msgstr "сбой VPN, IPv6, лимиты, DNS"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Backup"
@@ -985,10 +981,6 @@ msgstr "Страну сейчас не сменить: роутер обновл
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The subscription is already being updated."
 msgstr "Подписка уже обновляется."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Error. A subscription link starts with https://, and a key with its protocol, for example vless:// or trojan://"
-msgstr "Ошибка. Ссылка на подписку начинается с https://, а ключ — с протокола, например vless:// или trojan://"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "You stay connected with the previous settings."

@@ -139,7 +139,8 @@ function needles_ip(ip) {
 }
 
 // The file is read in blocks; index() and split(), C functions, find the needles, and only the hits are
-// checked here. The blocks overlap: an entry (of up to OVERLAP bytes) and the head of a category are whole in one of them.
+// checked here. The blocks overlap: an entry (a few bytes shorter than OVERLAP) and the head of a category
+// are whole in one of them.
 function find(path, needles) {
 	let size = fs.stat(path)?.size, f = size ? fs.open(path, "r") : null;
 	if (!f) return null;

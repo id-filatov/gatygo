@@ -73,7 +73,6 @@ var CSS = [
 	'.gg-savebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid var(--gg-line); }',
 	'.gg-savebar-hint { margin-right:auto; font-size:12.5px; line-height:1.45; color:var(--gg-ink-3); } .gg-savebar-hint:empty { display:none; }',
 	'.gg-adv .gg-savebar .cbi-button-apply { border-color:var(--gg-accent); background:var(--gg-accent); color:#fff; font-weight:600; }',
-	'.gg-savebar-err { flex-basis:100%; order:-1; color:var(--gg-bad-ink); font-size:13px; } .gg-savebar-err:empty { display:none; }',
 	'.gg-adv a.gg-home:focus-visible, .gg-adv .gg-row:focus-visible { outline:2px solid var(--gg-accent); outline-offset:2px; }',
 	// the settings' fields: label | field, a line between them, the help under the field (no "?")
 	'.gg-pane .cbi-map, .gg-pane .cbi-section, .gg-pane .cbi-section-node { margin:0; padding:0; border:0; background:none; box-shadow:none; }',
@@ -87,15 +86,17 @@ var CSS = [
 	'.gg-pane .cbi-value-description::before { display:none; }',
 	'.gg-pane .cbi-value-field input[type="text"], .gg-pane .cbi-value-field input:not([type]), .gg-pane .cbi-value-field select { height:34px; border-radius:6px; }',
 	// a flag is a switch: the real checkbox stays, unseen, over its label, which draws the switch
-	'.gg-pane .cbi-checkbox { position:relative; display:inline-block; width:38px; height:22px; margin-top:6px; }',
+	'.gg-pane .cbi-checkbox { position:relative; display:inline-block; width:40px; height:22px; margin-top:6px; }',
 	'.gg-pane .cbi-checkbox input[type="checkbox"] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; z-index:1; }',
-	'.gg-pane .cbi-checkbox label { position:absolute; inset:0; margin:0; padding:0; border-radius:11px; background:var(--gg-off); transition:background-color 150ms var(--gg-ease); }',
+	'.gg-pane .cbi-checkbox label { position:absolute; inset:0; margin:0; padding:0; border-radius:5px; background:var(--gg-off); transition:background-color 150ms var(--gg-ease); }',
 	'.gg-pane .cbi-checkbox label::before { display:none; }',
-	'.gg-pane .cbi-checkbox label::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / .25); transition:left 150ms var(--gg-ease); }',
+	'.gg-pane .cbi-checkbox label::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:3px; background:#fff; transition:left 150ms var(--gg-ease); }',
 	'.gg-pane .cbi-checkbox input:checked + label { background:var(--gg-accent); }',
-	'.gg-pane .cbi-checkbox input:checked + label::after { left:18px; }',
+	'.gg-pane .cbi-checkbox input:checked + label::after { left:20px; }',
 	'.gg-pane .cbi-checkbox input:focus-visible + label { outline:2px solid var(--gg-accent); outline-offset:2px; }',
 	'.gg-pane .cbi-checkbox input:disabled + label { opacity:.5; }',
+	// the device ID beside its switch: pale while it is not sent
+	'.gg-hwid { display:flex; align-items:center; gap:12px; } .gg-hwid .cbi-checkbox { flex:none; } .gg-hwid-id { min-width:0; margin-top:6px; padding:0; border:0; background:none; color:var(--gg-ink); font-size:13px; line-height:22px; } .cbi-checkbox:has(input:not(:checked)) + .gg-hwid-id { opacity:.45; }',
 	'@media (prefers-reduced-motion:reduce) { .gg-adv *, .gg-adv *::after { transition-duration:0ms !important; } }',
 	'.gg-muted { color:var(--gg-ink-2); }',
 	'.gg-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }',
@@ -130,7 +131,7 @@ var CSS = [
 	'.gg-rules-add input, .gg-check-row input { flex:1 1 14em; min-width:0; max-width:26em; height:34px; border-radius:6px; }',
 	'.gg-rules-add button { flex:0 0 auto; width:auto; min-width:0; }',
 	'.gg-err { flex-basis:100%; color:var(--gg-bad-ink); }',
-	'.gg-err:empty { display:none; }',
+	'.gg-err:empty { display:none; } .gg-field-err { margin-top:5px; font-size:13px; line-height:1.45; }',
 	// the rules: LuCI's table drawn as rows, the site with its state under it, where to, delete
 	'#cbi-gatygo-rule .cbi-section-table, #cbi-gatygo-rule .cbi-section-table > tbody { display:flex; flex-direction:column; gap:6px; margin:0; border:0; background:none; }',
 	'#cbi-gatygo-rule .cbi-section-table-titles, #cbi-gatygo-rule .cbi-section-table-descr { display:none; }',
@@ -238,7 +239,7 @@ var CSS = [
 	'  .gg-pane .cbi-section-node > .cbi-value { grid-template-columns:minmax(0,1fr); gap:6px; padding:12px 0; }',
 	'  .gg-pane .cbi-value > .cbi-value-title { padding-top:0; font-weight:600; }',
 	'  .gg-pane .cbi-value-field select, .gg-pane .cbi-value-field input[type="text"] { width:100%; max-width:none; }',
-	'  .gg-savebar-hint { flex-basis:100%; } .gg-savebar .cbi-button { flex:1 1 auto; }',
+	'  .gg-savebar { display:grid; grid-template-columns:auto minmax(0,1fr); } .gg-savebar-hint { grid-column:1 / -1; } .gg-savebar .cbi-button { min-width:0; white-space:normal; }',
 	'  .gg-adv .gg-rules-add { flex-direction:column; align-items:stretch; } .gg-rules-add input { max-width:none; flex:none; }',
 	'  .gg-seg { display:flex; } .gg-adv .gg-seg-b { flex:1 1 0; padding:5px 6px; }',
 	'  #cbi-gatygo-rule .tr.cbi-section-table-row { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"dom x" "st x" "to to"; row-gap:8px; }',
@@ -313,8 +314,10 @@ var GROUPS = [ 'block', 'proxy', 'direct' ];
 // a category as the router takes it (lib/routing.sh)
 function isCategory(c) { return /^(geosite|geoip):[a-z0-9_.!@-]+$/.test(c); }
 
-// N as the page's language writes it
-function fmtNum(n, opts) { return n.toLocaleString(document.documentElement.lang || undefined, opts); }
+// numbers and dates as the page's language writes them, not the browser's
+var LANG = (document.documentElement.lang || '').replace(/_/g, '-') || undefined;
+function fmtNum(n, opts) { return n.toLocaleString(LANG, opts); }
+function fmtDate(epoch) { return new Date(epoch * 1000).toLocaleDateString(LANG); }
 
 // MB with two digits that say something: 0.35, 28
 function fmtMb(n) { return _('%s MB').format(fmtNum(n, { maximumSignificantDigits: 2 })); }
@@ -347,25 +350,20 @@ function confirmRestore(b, data) {
 			var res = r && r.result;
 			// this session's changes not applied yet would come back over the restored settings
 			if (res == 'ok') return L.resolveDefault(callUciRevert('gatygo'), null).then(function() { window.location.href = L.url('admin/services/gatygo'); });
-			back(res == 'busy' ? _('An update is running. Try again in a minute.')
+			back(res == 'busy' ? _('The settings cannot be restored now: the router is updating the subscription or applying settings. Try again in a minute.')
 				: res == 'not_backup' ? _('The router did not accept the file: it is not a gatygo backup.')
 				: _('The settings could not be restored.') + ' ' + ((r && r.message) || ''));
 		}).catch(function(e) { back(_('The router did not answer: %s').format((e && e.message) || e)); });
 	});
 	ui.showModal(_('Restore the settings?'), [
-		E('p', {}, [ _('Saved on %s, gatygo %s.').format(new Date((+b.time || 0) * 1000).toLocaleDateString(), b.version || '?'), ' ',
+		E('p', {}, [ _('Saved on %s, gatygo %s.').format(fmtDate(+b.time || 0), b.version || '?'), ' ',
 			_('My rules: %d, devices: %d.').format(rules, devices) ]),
 		E('p', {}, _('The current gatygo settings, the routing, My rules and the devices will be replaced with those in the file.')),
-		(link && link != here) ? E('p', {}, _('The file has another subscription. The VPN will stop, the subscription will be downloaded, then the VPN will start again.')) : '',
+		(link && link != here) ? E('p', {}, _('The file has another subscription or key. The VPN will stop, the subscription will be downloaded, then the VPN will start again.')) : '',
 		!link ? E('p', {}, _('The file has no subscription. The VPN will stop.')) : '',
 		note,
 		E('div', { 'class': 'right' }, [ cancel, ' ', go ])
 	]);
-}
-
-// what the home network gets when xray quits for good: the on_crash setting's choice, in words
-function crashLabel(v) {
-	return v == 'direct' ? _('Let devices use the regular internet') : _('Block the internet until the VPN is back');
 }
 
 // A choice of a few words as one row of buttons, a radio group: arrow keys move the choice.
@@ -511,7 +509,7 @@ function confirmForget() {
 			callForget().then(function(r) {
 				if (r && r.result == 'ok') return done();
 				else if (r && r.result == 'busy') {
-					back(_('An update is running. Try again in a minute.'));
+					back(_('The subscription cannot be deleted now: the router is updating the subscription or applying settings. Try again in a minute.'));
 					watch(45);
 				}
 				else return afterError([ _('The subscription could not be deleted.'), E('br'), (r && r.message) || '' ], 45);
@@ -520,8 +518,7 @@ function confirmForget() {
 			});
 		});
 		ui.showModal(_('Delete the subscription?'), [
-			live ? E('p', {}, _('The VPN stops and your devices go online directly, without the VPN.')) : '',
-			(st.send_hwid || (st.hwid_flags && st.hwid_flags.always == '1')) ? E('p', {}, _('Your VPN provider still counts this router as a device: remove it in your account if you need the slot back.')) : '',
+			E('p', {}, (live ? _('The VPN will stop, the internet will go on working without the VPN.') + ' ' : '') + _('The other gatygo settings stay.')),
 			note,
 			E('div', { 'class': 'right' }, [ cancel, ' ', go ])
 		]);
@@ -602,8 +599,11 @@ function normAddr(s) {
 // for, or a subnet (it has a "/"); null for anything else. More than a rule takes: an address with a port, a
 // path or in brackets, an IPv4 address written as ::ffff:1.2.3.4, a site as *.example.com
 function normFind(s) {
-	s = s.trim().replace(/(^|\[)::ffff:(\d+\.\d+\.\d+\.\d+)/i, '$1$2').replace(/^([a-z]+:\/\/)?\*\./i, '$1');
-	return normAddr(s) || normAddr('http://' + s) || normDomain(s);
+	var m = /^\[?([\da-f:.]+?)\]?\/(\d*)$/i.exec(s = s.trim());
+	s = (m ? m[1] : s).replace(/(^|\[)::ffff:(\d+\.\d+\.\d+\.\d+)/i, '$1$2').replace(/^([a-z]+:\/\/)?\*\./i, '$1');
+	var found = normAddr(s) || normAddr('http://' + s) || normDomain(s);
+	// a mask, one too long for the address too, makes a subnet of it; the mask of one address does not
+	return (m && m[2] && normAddr(found) && +m[2] != (m[1].indexOf(':') < 0 ? 32 : 128)) ? found + '/' + m[2] : found;
 }
 
 // "8C-79-F5-1A-22-0B" -> "8c:79:f5:1a:22:0b": a device's MAC in the one form the router stores
@@ -666,17 +666,17 @@ function routeWord(to) {
 	return { proxy: _('through the VPN'), direct: _('direct'), block: _('blocked') }[to];
 }
 
-// a rule's status, the router's line for it ({status, by}: lib/route.sh): [kind, text]. OWN: the
-// routing is the user's, so what came before the rule (provider_…) is a category of his
-function statusText(st, own) {
+// a rule's status, the router's line for it ({status, by}: lib/route.sh): [kind, text]. provider_…:
+// the routing, whoever set it, came before the rule
+function statusText(st) {
 	switch (st && st.status) {
 	case 'works': return [ 'works', _('✓ The rule works') ];
 	case 'nochange': return [ 'nochange', _('— The rule changes nothing') ];
-	case 'provider_direct': return [ 'bad', own ? _('✗ The rule does not work: a category sends it direct') : _('✗ The rule does not work: the VPN provider sends it direct') ];
-	case 'provider_proxy': return [ 'bad', own ? _('✗ The rule does not work: a category sends it through the VPN') : _('✗ The rule does not work: the VPN provider sends it through the VPN') ];
-	case 'provider_block': return [ 'bad', own ? _('✗ The rule does not work: a category blocks it') : _('✗ The rule does not work: the VPN provider blocks it') ];
+	case 'provider_direct': return [ 'bad', _('✗ The rule does not work: the routing sends it direct') ];
+	case 'provider_proxy': return [ 'bad', _('✗ The rule does not work: the routing sends it through the VPN') ];
+	case 'provider_block': return [ 'bad', _('✗ The rule does not work: the routing blocks it') ];
 	case 'ipv6_blocked': return [ 'bad', _('✗ The rule does not work: IPv6 is off in the gatygo settings') ];
-	case 'ipv6_bypass': return [ 'bad', _('✗ The rule does not work: IPv6 goes around the VPN') ];
+	case 'ipv6_bypass': return [ 'bad', _('✗ The rule does not work: IPv6 goes direct') ];
 	case 'local': return [ 'bad', _('✗ The rule does not work: the local network always goes direct') ];
 	case 'blocked_by': return [ 'bad', _('✗ The rule does not work: blocked by the rule %s').format(st.by) ];
 	}
@@ -709,6 +709,8 @@ return view.extend({
 	lists: {},         // the lists of the author chosen: {state: 'downloading' | 'ready' | 'error', code, categories, count: {name: number or null}}
 	picking: null,     // the group a category is being added to
 	picked: [],        // the categories ticked for it
+	pickText: null,    // what was typed to find one, while the lists are loaded again
+	waitShown: false,  // Save & Apply was pressed too early: the lists are not here yet (routingWaits)
 	routingMoved: false, // the router answers with another mode than the section was drawn for
 
 	// The device of section SID as the router knows it now (lib/devices.sh): by its MAC (any of the
@@ -764,7 +766,7 @@ return view.extend({
 	},
 
 	paintStatus: function(el, sid, blank) {
-		var s = blank ? null : statusText(this.ruleStatus(sid), !!this.routing && this.routing.mode != 'provider');
+		var s = blank ? null : statusText(this.ruleStatus(sid));
 		el.className = 'gg-st' + (s ? ' is-' + s[0] : '');
 		el.textContent = s ? s[1] : '';
 	},
@@ -902,14 +904,14 @@ return view.extend({
 		s.renderRowActions = function(sid) {
 			var d = uci.get('gatygo', sid, 'domain') || uci.get('gatygo', sid, 'ip') || '';
 			return E('td', { 'class': 'td cbi-section-table-cell nowrap cbi-section-actions' }, E('div', {},
-				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete %s').format(d),
+				E('button', { 'class': 'btn cbi-button cbi-button-remove gg-rule-x', 'title': _('Delete'), 'aria-label': _('Delete %s').format(d), 'disabled': this.map.readonly || null,
 					'click': ui.createHandlerFn(this, 'handleRemove', sid) }, '×')));
 		};
 
 		// the add bar, put on top of the list: the site or address, the direction, Add (GridSection's own Add opens a modal)
 		s.renderSectionAdd = function() {
-			var map = this.map;
-			var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': _('site or address, for example youtube.com'), 'aria-label': _('Site or address') });
+			var map = this.map, ro = map.readonly || null;
+			var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'disabled': ro, 'placeholder': _('site or address, for example youtube.com'), 'aria-label': _('Site or address') });
 			var dir = segmented([ [ 'proxy', _('through the VPN') ], [ 'direct', _('direct') ], [ 'block', _('block') ] ], 'proxy', _('Route'));
 			var err = E('div', { 'class': 'gg-err' });
 			var add = function() {
@@ -931,7 +933,7 @@ return view.extend({
 			};
 			input.addEventListener('keydown', function(ev) { if (ev.key == 'Enter') { ev.preventDefault(); add(); } });
 			return E('div', { 'class': 'cbi-section-create gg-rules-add' }, [
-				input, dir.node, E('button', { 'class': 'cbi-button cbi-button-add', 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
+				input, dir.node, E('button', { 'class': 'cbi-button cbi-button-add', 'disabled': ro, 'click': ui.createHandlerFn(this, add) }, _('Add')), err ]);
 		};
 
 		return m.render();
@@ -1140,13 +1142,13 @@ return view.extend({
 	// the list to choose categories for group TO from; one that has its place already says where. The field
 	// finds by name here; which categories hold a site or an address the router is asked, when the
 	// typing pauses or at Enter, one question at a time. When the lists have gone from the router meanwhile
-	// (an hour unused), they are loaded again, and this.pickBack {text, picked} is what the new list goes on with.
+	// (an hour unused), they are loaded again, and the new list goes on with this.picked and this.pickText.
 	renderPicker: function(to) {
-		var self = this, c = this.choice, place = {}, back = this.pickBack;
-		this.pickBack = null;
+		var self = this, c = this.choice, place = {}, back = this.pickText;
+		this.pickText = null;
 		var word = { block: _('already blocked'), proxy: _('already through the VPN'), direct: _('already direct') };
 		GROUPS.forEach(function(g) { c[g].forEach(function(n) { place[n] = g; }); });
-		this.picked = back ? back.picked.filter(function(n) { return !place[n] && n in self.lists.count; }) : [];
+		this.picked = this.picked.filter(function(n) { return !place[n] && n in self.lists.count; });
 		var cats = this.lists.categories, close = function() { self.picking = null; self.paintRouting('add:' + to); };
 		var rows = cats.filter(function(x) { return !place[x.name]; }).concat(cats.filter(function(x) { return place[x.name]; })).map(function(x) {
 			var at = place[x.name], name = x.name.replace(/^[^:]*:/, '');
@@ -1196,9 +1198,8 @@ return view.extend({
 				if (look !== mine) return timer ? null : ask();
 				// (once: gone again right after they came, it is an error)
 				if (r.code == 'no_lists' && !mine.again && document.body.contains(find)) {
-					var kept = { text: find.value, picked: self.picked };
-					self.picking = null;
-					return self.loadLists(function() { self.picking = to; self.pickBack = kept; return 'find'; });
+					self.pickText = find.value;
+					return self.loadLists(function() { return 'find'; });
 				}
 				mine.state = (r.state == 'ready' && Array.isArray(r.categories)) ? 'done' : 'error';
 				if (mine.state == 'done') mine.cats = r.categories;
@@ -1223,7 +1224,7 @@ return view.extend({
 				show();
 				ask();
 			} });
-		if (back) find.value = back.text;
+		if (back) find.value = back;
 		typed(0);
 		if (look) look.again = true;
 		paint();
@@ -1242,7 +1243,7 @@ return view.extend({
 		focus = focus || (box.contains(cur) ? cur.getAttribute('data-key') : null);
 		dom.content(this.panes.routing.querySelector('.gg-meta'), (r.mode == 'own' ? _('Your VPN provider sent no routing rules.') + ' ' : '')
 			+ _('To set up split routing, choose a source of lists.'));
-		this.panes.routing.querySelector('.gg-savebar-err').textContent = '';
+		this.waitShown = this.waitShown && this.routingWaits();
 		if (!c.source) {
 			var card = function(source, name, size, desc) {
 				var on = (c.source == source);
@@ -1272,13 +1273,15 @@ return view.extend({
 				: E('span', {}, [ (here || l.state == 'ready') ? [
 					l.state == 'ready' ? N_(l.categories.length, '%d category', '%d categories').format(l.categories.length) : '',
 					fmtMb(here ? f.size / 1048576 : a.mb), (here ? f.where == 'ram' : a.ram) ? 'RAM' : 'Flash'
-				].filter(String).join(', ') + '.' : '', here ? ' ' + _('Version of %s, updated together with the subscription.')
-					.format(new Date(f.time * 1000).toLocaleDateString(document.documentElement.lang || undefined)) : '' ]);
+				].filter(String).join(', ') + '.' : '', here ? ' ' + _('Checked on %s, updated together with the subscription.').format(fmtDate(f.time)) : '' ]);
 			var select = E('select', { 'id': 'gg-rt-source', 'class': 'cbi-input-select', 'data-key': 'source', 'disabled': ro,
 				'change': function(ev) { self.handleSource(ev.currentTarget.value || null); } },
 				[ E('option', { 'value': '' }, _('No routing')) ].concat(Object.keys(AUTHORS).map(function(k) { return E('option', { 'value': k }, [ AUTHORS[k].name ]); })));
 			select.value = c.source;
-			var rest = segmented([ [ 'proxy', _('Through the VPN') ], [ 'direct', _('Directly') ] ], c.rest, _('Everything else'), function(v) { c.rest = v; });
+			var rest = segmented([ [ 'proxy', _('Through the VPN') ], [ 'direct', _('Directly') ] ], c.rest, _('Everything else'), function(v) {
+				c.rest = v;
+				if (self.waitShown) self.paintRouting('rest:' + v);
+			});
 			rest.node.querySelectorAll('button').forEach(function(b) { b.disabled = (ro != null); b.setAttribute('data-key', 'rest:' + b.getAttribute('data-value')); });
 			var chip = function(g, n) {
 				var name = n.replace(/^[^:]*:/, ''), count = self.countText(n);
@@ -1294,7 +1297,9 @@ return view.extend({
 			var title = { block: _('Block'), proxy: _('Through the VPN'), direct: _('Directly') };
 			dom.content(box, [
 				E('div', { 'class': 'gg-rt-f' }, [ E('label', { 'for': 'gg-rt-source' }, _('Lists')), E('div', {}, [
-					E('div', { 'class': 'gg-rt-line' }, [ select, authorLink(c.source) ]), E('div', { 'class': 'gg-rt-small', 'role': 'status' }, about) ]) ]),
+					E('div', { 'class': 'gg-rt-line' }, [ select, authorLink(c.source) ]), E('div', { 'class': 'gg-rt-small', 'role': 'status' }, about),
+					E('div', { 'class': 'gg-err gg-field-err', 'role': 'alert' }, !this.waitShown ? '' : l.state == 'error' ? _('The lists are not downloaded. Press Try again or Reset.')
+						: _('The lists are not downloaded yet. Wait for the download to end or press Reset.')) ]) ]),
 				E('div', { 'class': 'gg-rt-f' }, [ E('span', { 'class': 'gg-rt-l' }, _('Everything else')), E('div', {}, [
 					rest.node, E('div', { 'class': 'gg-rt-small' }, _('The route for traffic that is in none of the categories.')) ]) ]),
 				E('div', { 'class': 'gg-rt-h' }, [ E('p', {}, _('The categories apply in order, from top to bottom. My rules work only for sites outside the categories. Blocks in My rules have the highest priority.')),
@@ -1310,8 +1315,9 @@ return view.extend({
 				return E('div', { 'class': 'gg-rt-g' }, [ E('h4', {}, [ E('i', {}, [ String(i + 1) ]), title[g] ]),
 					E('div', { 'class': 'gg-chips' }, c[g].map(function(n) { return chip(g, n); }).concat(
 						E('button', { 'type': 'button', 'class': 'gg-chip-add', 'disabled': wait, 'data-key': 'add:' + g, 'aria-label': _('Add') + ': ' + title[g],
-							'aria-expanded': self.picking == g ? 'true' : 'false', 'click': function() {
-								self.withLists(function() { self.picking = g; return 'find'; });
+							'aria-expanded': (self.picking == g && l.state == 'ready') ? 'true' : 'false', 'click': function() {
+								if (self.picking != g) { self.picking = g; self.picked = []; self.pickText = null; }
+								self.withLists(function() { return 'find'; });
 							} }, [ '+ ' + _('Add') ]))),
 					(self.picking == g && l.state == 'ready') ? self.renderPicker(g) : '' ]);
 			})));
@@ -1325,7 +1331,7 @@ return view.extend({
 	paintRoutingNotes: function() {
 		var r = this.routing, note = function(text, warn) { return E('p', { 'class': 'gg-rt-note' + (warn ? ' is-warn' : ''), 'role': 'status' }, text); };
 		dom.content(this.routingNotes, this.routingMoved ? note(_('The routing has changed. Reload the page.'), true) : r.mode == 'provider' ? '' : [
-			(r.mode != 'unreadable') ? '' : note(_('The VPN provider’s rules could not be read.') + (r.pending ? '' : ' ' + _('Your settings apply.')), true),
+			(r.mode != 'unreadable') ? '' : note(_('The VPN provider’s rules could not be read.') + ((r.pending || !r.source) ? '' : ' ' + _('Your settings apply.')), true),
 			!r.pending ? '' : note((r.source && !r.files.where) ? _('The settings are saved and come into force once the geo files are downloaded.')
 				: _('The settings are saved but are not in force yet.')) ]);
 	},
@@ -1414,7 +1420,7 @@ return view.extend({
 			return callRoute(d).then(function(a) {
 				dom.content(res, [ !(a && a.to) ? _('Could not check')
 					: a.why == 'ipv6_blocked' ? _('%s → IPv6 is off in the gatygo settings').format(d)
-					: a.why == 'ipv6_bypass' ? _('%s → IPv6 goes around the VPN').format(d)
+					: a.why == 'ipv6_bypass' ? _('%s → IPv6 goes direct').format(d)
 					: a.why == 'local' ? _('%s → direct (local network)').format(d)
 					: d + ' → ' + routeWord(a.to) ]);
 			}).catch(function() { dom.content(res, _('Could not check')); });
@@ -1483,7 +1489,7 @@ return view.extend({
 		return [
 			E('div', { 'class': 'gg-bk' }, [
 				E('div', {}, [ E('h4', {}, _('Save to a file')),
-					E('p', {}, _('The file contains the subscription link. Do not give it to others.')) ]),
+					E('p', {}, _('The file contains the subscription link or key. Do not give it to others.')) ]),
 				E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action', 'disabled': ro, 'click': ui.createHandlerFn(this, 'handleBackup') }, _('Download'))
 			]),
 			E('div', { 'class': 'gg-bk' }, [
@@ -1533,12 +1539,12 @@ return view.extend({
 	// for a new link or device ID flag
 	settingsHint: function() {
 		return (uci.get('gatygo', 'main', 'update_interval') == 'off')
-			? _('Save & Apply updates the subscription only when the link or Send device ID changes.')
+			? _('Save & Apply updates the subscription only when the link or the sending of the device ID changes.')
 			: _('Save & Apply updates the subscription with the new settings.');
 	},
 
 	// The settings in two forms of the main section, one per section of the page: the subscription,
-	// and the rest for experienced users, first what a VPN that stops leaves the home.
+	// and the advanced ones, first what the home has when the VPN fails.
 	renderSettings: function(st) {
 		var maps = {}, o;
 		// a switch says its field's name to a screen reader: LuCI's label points at another element
@@ -1557,14 +1563,13 @@ return view.extend({
 		};
 		var s = part('subscription');
 
-		o = named(s.option(form.Flag, 'enabled', _('Enable'), _('Start the VPN at boot and keep it running.')));
+		o = named(s.option(form.Flag, 'enabled', _('Autostart'), _('Turn the VPN on when the router boots.')));
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('The link from your VPN provider, or the key of one server (vless, vmess, trojan, ss, hysteria2). Stored on the router only. The log never shows it.'));
-		o.rmempty = false;
+		o = s.option(form.Value, 'sub_url', _('Subscription link or key'), _('A subscription link or a key (vless, vmess, trojan, ss or hysteria2).'));
 		o.placeholder = _('Paste a link or key');
 		o.validate = function(section_id, value) {
-			return (!value || /^(https?:\/\/\S+|(vless|trojan|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?|(vmess|ss):\/\/[^\s#]+(#.*)?)$/.test(value)) ? true : _('Expecting a link (https://) or a key (for example vless://)');
+			return /^(https?:\/\/\S+|(vless|trojan|hysteria2|hy2):\/\/[^\s#@]+@[^\s#]+(#.*)?|(vmess|ss):\/\/[^\s#]+(#.*)?)$/.test(value) || _('Error. A subscription link starts with https://, and a key with its protocol, for example vless:// or trojan://');
 		};
 		// A stored link is shown masked, in a field of its own; Change swaps in the real, empty field.
 		o.renderWidget = function(section_id, option_index, cfgvalue) {
@@ -1591,7 +1596,7 @@ return view.extend({
 			return E('div', {}, [ shown, editing ]);
 		};
 
-		o = named(s.option(form.Flag, 'send_hwid', _('Send device ID'), _('Sent as the x-hwid header. Panels with a device limit count this router as one device.')));
+		o = named(s.option(form.Flag, 'send_hwid', _('Device ID'), _('Give the ID to your VPN provider. Without it the list of countries may not load.')));
 		o.default = '1';
 		o.rmempty = false;
 		// the provider wants it on every request (subscription-always-hwid-enable): shown on and
@@ -1602,13 +1607,16 @@ return view.extend({
 			o.write = o.remove = function() {};
 		}
 
-		o = s.option(form.DummyValue, 'hwid', _('Device ID'));
-		o.depends('send_hwid', '1');
-		o.cfgvalue = function(section_id) { return uci.get('gatygo', section_id, 'hwid') || _('generated on the first update'); };
+		var flag = o.renderWidget;
+		o.renderWidget = function(section_id) {
+			var id = uci.get('gatygo', section_id, 'hwid');
+			return E('div', { 'class': 'gg-hwid' }, [ flag.apply(this, arguments),
+				E(id ? 'code' : 'span', { 'class': 'gg-hwid-id' }, [ id || _('generated on the first update') ]) ]);
+		};
 
 		// a fixed choice: a free number invites 0 or a year. off: only by hand (the hourly relay check stays)
 		var every = uci.get('gatygo', 'main', 'update_interval') || '', manual = (every == 'off');
-		o = s.option(form.ListValue, 'update_interval', _('Update every'), _('How often the subscription is updated.'));
+		o = s.option(form.ListValue, 'update_interval', _('Subscription updates'), _('How often the subscription is updated.'));
 		o.value('', (every && !manual) ? _('As the subscription suggests') : _('As the subscription suggests (%d h)').format(st.update_interval || 12));
 		[ '1', '3', '6', '12', '24' ].concat(manual ? [] : every).filter(function(h, i, all) { return h && all.indexOf(h) == i; })
 			.sort(function(a, b) { return a - b; })
@@ -1616,33 +1624,33 @@ return view.extend({
 		o.value('off', _('Only by hand'));
 
 		s = part('advanced');
-		o = s.option(form.ListValue, 'on_crash', _('If the VPN stops by itself'),
-			_('It is rare, but xray can quit, for example when the router runs out of memory. Blocking keeps everything inside the VPN, but the home has no internet until someone presses Start.'));
-		o.value('block', crashLabel('block'));
-		o.value('direct', crashLabel('direct'));
-		o.default = 'block';
+		o = s.option(form.ListValue, 'on_crash', _('Internet when the VPN fails'),
+			_('What happens to the internet if the VPN stops by itself: because of a failure, too little memory or a refusal of your VPN provider. “Block”: nothing goes around the VPN, but there is no internet until the VPN works again. “Go directly”: the internet stays, but sites see your real IP address.'));
+		o.value('block', _('Block the internet'));
+		o.value('direct', _('Go online directly'));
+		o.default = 'direct';
 
-		o = named(s.option(form.Flag, 'ipv6_block', _('Block LAN IPv6'), _('IPv6 goes around the VPN. Blocking it keeps devices with IPv6 addresses from going around the VPN.')));
+		o = named(s.option(form.Flag, 'ipv6_block', _('Block IPv6'), _('gatygo does not send IPv6 through the VPN. When this is off, sites with IPv6 may open directly, without the VPN.')));
 		o.default = '1';
 		o.rmempty = false;
 
 		// empty = the default the daemon uses (lib/config.sh)
-		o = s.option(form.Value, 'conn_per_device', _('Connections per device'),
-			_('At most this many connections of one device go through the VPN at a time; new ones over it are refused. A busy device, a torrent client say, cannot take the memory xray needs for the whole home.'));
-		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('A whole number from 1 to 65535'); };
+		o = s.option(form.Value, 'conn_per_device', _('Connection limit per device'),
+			_('Keeps one device from taking all the memory of the router. New connections over the limit are refused.'));
+		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('Enter a whole number from 1 to 65535'); };
 		o.placeholder = '600';
 
-		o = s.option(form.Value, 'conn_total', _('Connections in all'),
-			_('At most this many connections of all devices together. Each one costs xray 50–70 KB of memory. 1000 suits a router with 256 MB.'));
-		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('A whole number from 1 to 65535'); };
+		o = s.option(form.Value, 'conn_total', _('Connection limit in all'),
+			_('How many connections all the devices together can open through the VPN. The more memory the router has, the higher the limit can be: 1000 suits 256 MB.'));
+		o.validate = function(section_id, value) { return wholeIn(value, 1, 65535) || _('Enter a whole number from 1 to 65535'); };
 		o.placeholder = '1000';
 
-		o = s.option(form.Value, 'direct_dns', _('Resolver outside the VPN'), _("Resolves the VPN servers' own host names and answers the devices going direct, outside the VPN. Empty: the WAN DNS."));
+		o = s.option(form.Value, 'direct_dns', _('DNS for direct connections'), _('For the sites and devices that go direct. If empty, the DNS of your internet provider is used.'));
 		// one host's IPv4 address, as the daemon takes it (lib/dns.sh, addr.sh): it goes into the firewall's rules
-		o.validate = function(section_id, value) { return resolverOk(value) || _('One IPv4 address, for example 9.9.9.9'); };
-		o.placeholder = _('WAN DNS');
+		o.validate = function(section_id, value) { return resolverOk(value) || _('Enter one IPv4 address, for example 9.9.9.9'); };
+		o.placeholder = _('for example, 9.9.9.9');
 
-		o = s.option(form.ListValue, 'loglevel', _('Log level'));
+		o = s.option(form.ListValue, 'loglevel', _('Log level'), _('For everyday use warning is right. To find the cause of a failure, choose info or debug.'));
 		o.value('warning'); o.value('info'); o.value('debug'); o.value('error'); o.value('none');
 		o.default = 'warning';
 
@@ -1661,28 +1669,39 @@ return view.extend({
 		}, Promise.resolve());
 	},
 
+	// The field BAD does not pass: what its check says goes under it, above the hint, until its value is right
+	showFieldError: function(bad) {
+		var box = bad.closest('.cbi-value-field'), err = box.querySelector('.gg-field-err');
+		if (!err) {
+			err = E('div', { 'class': 'gg-err gg-field-err', 'role': 'alert' });
+			box.insertBefore(err, box.querySelector('.cbi-value-description'));
+			box.addEventListener('validation-success', function() { err.textContent = ''; });
+			// (LuCI's tooltip would cover it with the same words)
+			box.addEventListener('validation-failure', function(ev) { if (err.textContent) ev.target.removeAttribute('data-tooltip'); });
+		}
+		err.textContent = bad.getAttribute('data-tooltip') || err.textContent;
+		bad.removeAttribute('data-tooltip');
+	},
+
 	// Every field is checked before anything is saved: the forms save one after the other, and one
-	// that does not pass would leave the ones before it staged. A field that does not pass is shown
-	// in its section, focused, with its message in the save bar; nothing is saved.
+	// that does not pass would leave the ones before it staged. Each that does not pass says so under
+	// it, the first of them is shown in its section and focused; nothing is saved.
 	checkFields: function() {
 		var root = document.getElementById('maincontent');
 		root.querySelectorAll('.cbi-map').forEach(function(el) {
 			var m = dom.findClassInstance(el);
 			if (m && m.checkDepends) m.checkDepends();
 		});
-		root.querySelectorAll('.gg-savebar-err').forEach(function(el) { el.textContent = ''; });
-		var bad = root.querySelector('.gg-pane .cbi-input-invalid');
-		if (!bad && this.routingWaits()) {
-			this.showSection('routing');
-			this.panes.routing.querySelector('.gg-savebar-err').textContent = _('The lists are not downloaded yet. Wait for the download to end or press Reset.');
-			return false;
+		root.querySelectorAll('.gg-pane .cbi-input-invalid').forEach(this.showFieldError);
+		if (this.routingWaits()) {
+			this.waitShown = true;
+			this.paintRouting();
 		}
-		if (!bad) return true;
-		var pane = bad.closest('.gg-pane'), field = bad.closest('.cbi-value'), title = field && field.querySelector('.cbi-value-title');
-		this.showSection(pane.getAttribute('data-section'));
-		pane.querySelector('.gg-savebar-err').textContent =
-			[ title ? title.textContent : '', bad.getAttribute('data-tooltip') || '' ].filter(String).join(': ');
-		bad.focus();
+		var err = root.querySelector('.gg-field-err:not(:empty)');
+		if (!err) return true;
+		this.showSection(err.closest('.gg-pane').getAttribute('data-section'));
+		err.closest('.cbi-value, .gg-rt-f').scrollIntoView({ block: 'center' });
+		err.parentNode.querySelector('.cbi-input-invalid, select').focus({ preventScroll: true });
 		return false;
 	},
 
@@ -1703,7 +1722,6 @@ return view.extend({
 	saveBar: function(hint, readonly) {
 		var ro = readonly ? true : null;
 		return E('div', { 'class': 'gg-savebar' }, [
-			E('div', { 'class': 'gg-savebar-err', 'role': 'alert' }),
 			E('span', { 'class': 'gg-savebar-hint' }, [ hint || '' ]),
 			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'disabled': ro,
 				'click': ui.createHandlerFn(this, 'handleResetAll') }, _('Reset')),
@@ -1854,7 +1872,7 @@ return view.extend({
 			rules: [ 'listCheck', _('My rules'), _('rules for single sites') ],
 			devices: [ 'devices', _('Devices'), _('exceptions from the VPN') ],
 			log: [ 'log', _('Log'), _('xray and gatygo events') ],
-			advanced: [ 'tune', _('For experienced users'), _('VPN stop, IPv6, limits, DNS') ],
+			advanced: [ 'tune', _('Advanced'), _('VPN failure, IPv6, limits, DNS') ],
 			backup: [ 'save', _('Backup'), _('export and import settings') ]
 		};
 		var list = this.list = E('nav', { 'class': 'gg-list', 'aria-label': _('Sections') }), main = E('div', { 'class': 'gg-main' });
@@ -1911,7 +1929,7 @@ return view.extend({
 				(lu.time && lu.result != 'error') ? _('Updated %s.').format(fmtAgo(+lu.time)) + ' ' : '',
 				(st.auto_update === false) ? _('Automatic updates are off.')
 					: st.next_update ? _('Next update in %s.').format(fmtIn(st.next_update)) : '' ]);
-			if (set.advanced) self.fill('advanced', set.advanced);
+			self.fill('advanced', set.advanced || noUci.cloneNode(true));
 			var r = self.rules || {}, note = _('Routing comes before My rules, except for blocks: they come first of all. A rule for a site covers its subdomains.');
 			self.fill('rules', nodes[1] ? [ nodes[1], self.renderCheck() ] : noUci.cloneNode(true),
 				[ r.profile ? _('Now, in %s').format(r.profile) + '. ' + note : note ]);

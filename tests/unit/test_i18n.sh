@@ -115,6 +115,7 @@ print('ok' if not bad else 'missing: ' + '; '.join(bad))
 EOF
 )
 assert_eq ok "$_out" "every Russian string is found the way LuCI looks it up, plurals for 1 2 5 11 12 21 22 25 111"
+assert_eq 0 "$(grep -c 'VPN-провайдер' /src/luci-app-gatygo/po/ru/gatygo.po)" "VPN‑провайдер has the hyphen that does not break (U+2011)"
 
 rm -rf "$T"
 report

@@ -335,7 +335,6 @@ return view.extend({
 		dom.content(this.panel, this.renderPanel(st));
 		url = this.panel.querySelector('.gg-url');
 		if (url && this.draft != null) url.value = this.draft;
-		else if (st.profile_used) this.draft = null;
 		this.placeSide();
 		if (focus) {
 			var el = this.panel.querySelector('[data-key="' + focus.replace(/["\\]/g, '\\$&') + '"]');
@@ -516,7 +515,7 @@ return view.extend({
 		var retry = { label: _('Try again'), handler: 'handleUpdate' };
 
 		// xray quit and procd no longer restarts it (or is about to). What the home network has now
-		// is the "If the VPN stops by itself" setting: no way out (the firewall rules stay), or the
+		// is the "Internet when the VPN fails" setting: no way out (the firewall rules stay), or the
 		// regular internet (the daemon took them back and says so in st.crash.direct). The daemon
 		// also notes the moment and the last lines of xray's log.
 		if (!running && st.crashed != null) {
@@ -735,6 +734,7 @@ return view.extend({
 		// nothing was ever set up, and nothing to show or to turn off: the form with the link and the error
 		if (refused && refused.first && !refused.block && !(refused.rows || []).length) refused = null;
 		var ready = hasConfig || !!refused;
+		if (ready) this.draft = null;
 		// (at a refusal xray goes a moment after the countries)
 		var running = st.running === true && !refused;
 		// after a reboot the VPN waits for the default geo files (they are kept in RAM)
