@@ -535,11 +535,16 @@ _gatygo_headers_add() {
     [ "$(cat "$1.all")" = "$(cat "$GATYGO_STATE/headers.env")" ] || _gatygo_install "$1.all" "$GATYGO_STATE/headers.env" 600
 }
 
+# _gatygo_headers_ours — exit 0 when the stored headers are of this link's provider
+_gatygo_headers_ours() {
+    [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR 2>/dev/null)" \
+        = "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" ]
+}
+
 # _gatygo_headers_told FILE — all of them, of a provider that says why it gives no servers; of the headers
 # of another link's provider nothing stays
 _gatygo_headers_told() {
-    if [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR 2>/dev/null)" \
-        = "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" ]; then
+    if _gatygo_headers_ours; then
         _gatygo_headers_add "$1" all
     else
         _gatygo_headers_keep "$1"
@@ -752,7 +757,8 @@ _gatygo_update() {
             _gatygo_refusal device_limit "panel reports the device limit reached for this subscription"
             return 1 ;;
         3:*)
-            _gatygo_headers_add "$_gatygo_w/headers.env"
+            # (another link's: they go with its servers, still in use)
+            if [ ! -f "$GATYGO_STATE/headers.env" ] || _gatygo_headers_ours; then _gatygo_headers_add "$_gatygo_w/headers.env"; fi
             gatygo_result error not_recognised "the panel answered, but none of the ways gatygo asks gave a Xray JSON list or links it can use; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
         4:*)

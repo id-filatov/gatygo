@@ -834,7 +834,9 @@ rm -f "$GATYGO_RUN/refused"
 
 # no subscription and no refusal: the old servers stay; what the answer says of the traffic is kept, what it
 # does not say wipes nothing
-_to sub-msgs; _a0=$(_h ANNOUNCE) _i0=$(_h INFO_TEXT) _x0=$(sha256sum < "$GATYGO_STATE/xray.json")
+_answers "$(cat "$FIXTURES/subscription.json")" 'profile-title: Example VPN' 'profile-update-interval: 3' 'announce: Hello' 'sub-info-text: New countries' \
+    'subscription-userinfo: upload=1024; download=123456789; total=0; expire=4102444800'
+_to sub-file; _a0=$(_h ANNOUNCE) _i0=$(_h INFO_TEXT) _x0=$(sha256sum < "$GATYGO_STATE/xray.json")
 _answers "$_page" 'content-type: text/html'
 _to sub-file; assert_eq "not_recognised null $_x0" "$(_last CODE) $(_refused) $(sha256sum < "$GATYGO_STATE/xray.json")" "a web page: the old servers stay"
 assert_eq "$_a0|$_i0|123456789|Example VPN" "$(_h ANNOUNCE)|$(_h INFO_TEXT)|$(_h USERINFO_DOWNLOAD)|$(_h PROFILE_TITLE)" "and what is stored"
@@ -842,6 +844,9 @@ _answers "$_page" "$_traffic"
 _to sub-file; assert_eq "$_a0|2|4102444800" "$(_h ANNOUNCE)|$(_h USERINFO_DOWNLOAD)|$(_h USERINFO_EXPIRE)" "its traffic and term are kept, the announcement stays"
 _answers "$_page" "announce: It's over"
 _to sub-file; assert_eq "It's over|2|Example VPN|3" "$(_h ANNOUNCE)|$(_h USERINFO_DOWNLOAD)|$(_h PROFILE_TITLE)|$(_h UPDATE_INTERVAL)" "its announcement is kept, the rest stays"
+# another link: the servers in use are still the old one's, and so is what the page says of them
+_to sub; _h0=$(cat "$GATYGO_STATE/headers.env"); _answers "$_page" "$_traffic" "announce: It's over"
+_to sub-file; assert_eq "not_recognised $_h0" "$(_last CODE) $(cat "$GATYGO_STATE/headers.env")" "a web page to a new link: the traffic, the term and the announcement stay the old link's"
 # connect with a link that is refused, and with another one after it: asked at once, not left to the next update
 rm -f "$GATYGO_STATE"/*.json; _to sub-maxdev; echo block > "$GATYGO_RUN/refused"; _calls >/dev/null; uci set gatygo.main.update_interval=off
 _mark; sh "$CLI" connect "$M/sub-maxdev" 2>>"$tmp/stderr.log"
