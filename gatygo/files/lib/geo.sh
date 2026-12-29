@@ -479,14 +479,13 @@ _gatygo_geo_backoff() {
 }
 
 # gatygo_geo_restore_later [start] — gatygo_geo_restore in the background until the dats are in
-# place, they have no mark any more, they do not fit the config, or the VPN is stopped by hand or
-# switched off. With `start` the VPN waits for them ($GATYGO_RUN/geo-start, a running download takes
-# it up too): a try every minute (GATYGO_GEO_RETRY_DELAY seconds), the page is told
-# ($GATYGO_RUN/geo-wait), and the service is started once they are there. Without it, and after a
-# damaged file (28 MB every minute), the pauses grow (_gatygo_geo_backoff). Only the first failed
-# try is logged. At most one runs ($GATYGO_RUN/geo-retry: its pid; $GATYGO_RUN/geo-pause: it waits for
-# its next try). It lets go of procd's lock (rc.common holds it on fd 1000): kept, it would hold up
-# every stop until then.
+# place, they have no mark any more, they do not fit the config, or the VPN is stopped. With
+# `start` the VPN waits for them ($GATYGO_RUN/geo-start, a running download takes it up too): a try
+# every minute (GATYGO_GEO_RETRY_DELAY seconds), the page is told ($GATYGO_RUN/geo-wait), and the
+# service is started once they are there. Without it, and after a damaged file (28 MB every
+# minute), the pauses grow (_gatygo_geo_backoff). Only the first failed try is logged. At most one
+# runs ($GATYGO_RUN/geo-retry: its pid; $GATYGO_RUN/geo-pause: it waits for its next try). It lets
+# go of procd's lock (rc.common holds it on fd 1000): kept, it would hold up every stop until then.
 gatygo_geo_restore_later() {
     mkdir -p "$GATYGO_RUN"
     _gatygo_alive=0
@@ -508,7 +507,7 @@ gatygo_geo_restore_later() {
         _gatygo_base=${GATYGO_GEO_RETRY_DELAY:-60}
         _gatygo_rr='' _gatygo_failed=0 _gatygo_d=$_gatygo_base
         while :; do
-            while [ ! -f "$GATYGO_RUN/stopped" ] && [ "$(gatygo_cfg enabled 0)" = 1 ]; do
+            while [ ! -f "$GATYGO_RUN/stopped" ]; do
                 rm -f "$GATYGO_RUN/geo-pause"
                 gatygo_geo_restore
                 _gatygo_rr=$?
@@ -533,10 +532,10 @@ gatygo_geo_restore_later() {
                 { [ -f "$GATYGO_RUN/geo-start" ] && [ "$_gatygo_rd" = 0 ]; } || _gatygo_d=$(_gatygo_geo_backoff "$_gatygo_d")
             done
             case $_gatygo_rr in 0 | 2 | 4) break ;; esac
-            # stopped or switched off; a Start that came while it was leaving saw it still running
-            # and started none of its own: then it goes on
+            # stopped; a Start that came while it was leaving saw it still running and started
+            # none of its own: then it goes on
             rm -f "$GATYGO_RUN/geo-retry"
-            if [ ! -f "$GATYGO_RUN/stopped" ] && [ -f "$GATYGO_RUN/geo-start" ] && [ "$(gatygo_cfg enabled 0)" = 1 ]; then
+            if [ ! -f "$GATYGO_RUN/stopped" ] && [ -f "$GATYGO_RUN/geo-start" ]; then
                 echo "$GATYGO_LOCK_PID" > "$GATYGO_RUN/geo-retry"
                 continue
             fi

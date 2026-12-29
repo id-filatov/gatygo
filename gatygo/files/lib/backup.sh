@@ -143,8 +143,8 @@ _gatygo_backup_write() {
 # subscription there is goes first, with all it brought (lib/forget.sh). Exit 0 done, 1 the
 # settings could not be written, 2 an update or an upgrade runs (nothing touched), 3 FILE is no
 # backup (nothing touched), 4 the VPN could not be stopped (nothing touched). Sets
-# _gatygo_restored: what applies it, `start` (another link), `reload` (as Save & Apply) or `none`
-# (no link to run on).
+# _gatygo_restored: what applies it, `start` (another link), `reload` (as Save & Apply; another link
+# too, when the VPN was off and the backup has no autostart: it stays off) or `none` (no link to run on).
 gatygo_restore() {
     _gatygo_bw=$(mktemp -d) || return 1
     if ! _gatygo_backup_plan "$1" > "$_gatygo_bw/all"; then rm -rf "$_gatygo_bw"; return 3; fi
@@ -158,7 +158,8 @@ gatygo_restore() {
     done
     _gatygo_blink=$(sed -n 's/^set gatygo\.main\.sub_url=//p' "$_gatygo_bw/all")
     [ -n "$_gatygo_blink" ] || sed -i '/^set gatygo\.main\.enabled=/d' "$_gatygo_bw/all"
-    _gatygo_restored=reload
+    _gatygo_restored=reload _gatygo_boff=0
+    [ ! -f "$GATYGO_RUN/stopped" ] || _gatygo_boff=1
     if [ "$_gatygo_blink" != "$GATYGO_SUB_URL" ]; then
         gatygo_forget
         case $? in
@@ -179,5 +180,7 @@ gatygo_restore() {
         uci -q revert gatygo; uci -q revert gatygo_apps
         return 1
     fi
+    # forget left the VPN marked as stopped
+    [ "$_gatygo_restored$_gatygo_boff" != start1 ] || [ "$(gatygo_cfg enabled 0)" = 1 ] || _gatygo_restored=reload
     gatygo_log info "settings restored from a backup"
 }

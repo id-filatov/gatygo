@@ -1,7 +1,7 @@
 #!/bin/sh
 # gatygo command line. The service itself is /etc/init.d/gatygo (procd).
 #   gatygo start|stop|restart        service control
-#   gatygo connect <url|key>         store the subscription link or a server's key (vless, vmess, trojan, ss, hysteria2), enable, start
+#   gatygo connect <url|key>         store the subscription link or a server's key (vless, vmess, trojan, ss, hysteria2), turn autostart on, start
 #   gatygo forget                    drop the subscription: stop, erase what it brought; settings and rules stay
 #   gatygo backup                    the settings, my rules and devices as JSON, the subscription link included
 #   gatygo restore <file|-> [bg]     replace the settings with a backup's and apply them (bg: apply in the background)
@@ -40,7 +40,7 @@ usage() {
 	exit 1
 }
 
-# The first run from the page: store the link, enable the service, start it. `start` downloads
+# The first run from the page: store the link, turn autostart on, start the VPN. `start` downloads
 # the subscription when there is no config yet. Done here and not through a UCI apply: the
 # init script's reload trigger only exists while procd knows the service (not after a stop).
 # With a config there already `start` runs that one: the new link is downloaded right after.

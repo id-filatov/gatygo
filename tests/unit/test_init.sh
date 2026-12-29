@@ -25,11 +25,12 @@ printf '#!/bin/sh\necho "$*" >> %s\n[ "$1" != update ] || sleep 3\n' "$tmp/cli.l
 procd_open_instance() { echo "open $1" >> "$tmp/procd.log"; }
 procd_set_param() { :; }
 procd_close_instance() { :; }
-procd_open_service() { :; }
+procd_open_service() { echo "service $1" >> "$tmp/procd.log"; }
 procd_close_service() { :; }
 . "$tmp/init.sh"
-# rc.common's own start (reload_service calls it)
+# rc.common's own start and stop (reload_service and boot call them)
 start() { echo start >> "$tmp/calls"; }
+stop() { echo stop >> "$tmp/calls"; stop_service; service_stopped; }
 _gatygo_env() {
     _gatygo_env_real
     gatygo_fw_apply() { echo "fw_apply${1:+ $1}" >> "$tmp/calls"; }
@@ -292,6 +293,7 @@ assert_exit 0 "their addresses are noted all the same" grep -qx relay_note "$tmp
 
 # --- a start while an update runs (the boot-time refresh, cron) and the config is missing: it waits
 #     for that update instead of skipping its own, and xray starts only with what it needs
+uci set gatygo.main.sub_url=http://127.0.0.1:8790/sub
 _reset; rm -f "$GATYGO_STATE/xray.json"; mkdir -p "$GATYGO_RUN/update.lock"
 ( sleep 2; cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"; rm -rf "$GATYGO_RUN/update.lock" ) &
 _b=$!; echo "$_b" > "$GATYGO_RUN/update.lock/pid"
@@ -339,7 +341,56 @@ _reset; rm -f "$GATYGO_STATE/xray.json"
 start_service; assert_eq "1" "$?" "still no config after its own update: no start"
 assert_eq "update" "$(cat "$tmp/cli.log")" "it downloaded itself"
 assert_eq "" "$(cat "$tmp/procd.log")" "no xray without a config"
-cp "$tmp/geo.json" "$GATYGO_STATE/xray.json"
+cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
+
+# --- autostart (`enabled`) decides about the boot alone
+_xray() { grep -c '^open xray$' "$tmp/procd.log"; }
+_off() { test -e "$GATYGO_RUN/stopped" && echo off || echo on; }
+_boot() { rm -rf "$GATYGO_RUN"; _reset; boot; }
+touch "$GATYGO_RUN/boot-update-done"
+_boot; assert_eq "start on" "$(_calls) $(_off)" "autostart on: a boot starts the VPN"
+uci set gatygo.main.enabled=0
+_boot; assert_eq "stop dns_restore fw_remove off" "$(_calls) $(_off)" "autostart off: a boot leaves the VPN as a Stop does, the DNS a power cut left at xray put back"
+assert_eq "service gatygo" "$(cat "$tmp/procd.log")" "registered with procd, so that Save & Apply reaches it; no xray"
+reload_service; sleep 1
+assert_eq "apply wait update settings 0 off" "$(tr '\n' ' ' < "$tmp/cli.log")$(_xray) $(_off)" "Save & Apply after it: the settings are applied, nothing starts"
+sleep 3; mkdir -p "$GATYGO_RUN"; touch "$GATYGO_RUN/boot-update-done"
+_reset; touch "$GATYGO_RUN/stopped"
+start_service; assert_eq "0 1 on" "$? $(_xray) $(_off)" "autostart off: Start starts it"
+: > "$tmp/calls"; UBUS_STUB_RUNNING=1 service_started
+assert_eq "fw_apply dns_apply" "$(_calls)" "with the firewall and the DNS around it"
+stop_service; assert_eq "off" "$(_off)" "autostart off: a Stop is a Stop"
+# Save & Apply with autostart switched
+for _e in 0 1; do
+    uci set gatygo.main.enabled=$_e
+    _reset; UBUS_STUB_RUNNING=1 reload_service
+    assert_eq "start on" "$(_calls) $(_off)" "autostart switched to $_e: a VPN that runs goes on"
+    sleep 4; _reset; touch "$GATYGO_RUN/stopped"; reload_service
+    assert_eq " off" "$(_calls) $(_off)" "autostart switched to $_e: a stopped one stays stopped"
+    sleep 4
+done
+# a package upgrade (default_postinst calls `start` with PKG_UPGRADE=1)
+uci set gatygo.main.enabled=0
+_reset; PKG_UPGRADE=1 start_service; service_started
+assert_eq "0 off " "$(_xray) $(_off) $(_calls)" "autostart off, the VPN off, no mark (a version before left none): stays off, marked now"
+_reset; UBUS_STUB_RUNNING=1 PKG_UPGRADE=1 start_service
+assert_eq "1 on" "$(_xray) $(_off)" "autostart off, the VPN runs: it goes on"
+_reset; UBUS_STUB_CRASHED=1 PKG_UPGRADE=1 start_service
+assert_eq "1 on" "$(_xray) $(_off)" "autostart off, xray quit by itself: started again, as with autostart on"
+_reset; echo "GATYGO_GEO_WAIT='unfit'" > "$GATYGO_RUN/geo-wait"; PKG_UPGRADE=1 start_service
+assert_eq "1 on" "$(_xray) $(_off)" "autostart off, the VPN waits for its geo files: it is on"
+_reset; GATYGO_GEO_START=1 PKG_UPGRADE=1 start_service
+assert_eq "1 on" "$(_xray) $(_off)" "nor does the start their download asks for end there, with the upgrade's environment"
+uci set gatygo.main.enabled=1
+_reset; PKG_UPGRADE=1 start_service; assert_eq "1 on" "$(_xray) $(_off)" "autostart on, no mark: the upgrade starts it"
+_reset; touch "$GATYGO_RUN/stopped"; PKG_UPGRADE=1 start_service; assert_eq "0 off" "$(_xray) $(_off)" "autostart on, stopped by hand: stays off"
+# no subscription (just installed): nothing to start; a link saved in the settings is applied, not started
+uci delete gatygo.main.sub_url; rm -f "$GATYGO_STATE/xray.json"
+_reset; start_service; assert_eq "0 off" "$? $(_off)" "no link: nothing to start"
+service_started; reload_service; sleep 1
+assert_eq "  " "$(_calls) $(cat "$tmp/procd.log") $(cat "$tmp/cli.log")" "nor to download, nor for Save & Apply"
+uci set gatygo.main.sub_url=http://127.0.0.1:8790/sub; reload_service; sleep 1
+assert_eq "apply wait update settings  off" "$(tr '\n' ' ' < "$tmp/cli.log")$(_calls) $(_off)" "a link saved: downloaded, Start is the user's"
 
 kill $_mock 2>/dev/null; rm -rf "$tmp"
 report

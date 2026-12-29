@@ -28,7 +28,7 @@ gatygo_forget() {
     for _gatygo_f in geosite.dat geoip.dat; do ! gatygo_geo_ours "$_gatygo_f" || _gatygo_geo="$_gatygo_geo $_gatygo_f"; done
     # the usual stop, running or not: dnsmasq gets its DNS back (from dnsmasq.backup, hence before
     # the wipe), the nft table goes (with an on_crash=block block), the cron line goes. The boot
-    # link stays, as after an install: enabled=0 keeps the service off, and Enable brings it back.
+    # link stays, as after an install.
     gatygo_update_to_init
     if ! "$GATYGO_INIT" stop >/dev/null 2>&1; then
         gatygo_update_unlock
@@ -42,12 +42,13 @@ gatygo_forget() {
     gatygo_routing_lists_drop
     for _gatygo_f in "$GATYGO_RUN"/* "$GATYGO_RUN"/.[!.]*; do
         [ -e "$_gatygo_f" ] || continue
-        # the update lock is ours to release; an upgrade's lock and its outcome are the upgrade's
-        case $_gatygo_f in "$GATYGO_RUN"/update.lock | "$GATYGO_RUN"/upgrade.lock | "$GATYGO_RUN"/upgrade.json) continue ;; esac
+        # the update lock is ours to release; an upgrade's lock and its outcome are the upgrade's; the
+        # VPN stays stopped (the init script): a link saved in the settings later does not start it
+        case $_gatygo_f in "$GATYGO_RUN"/stopped | "$GATYGO_RUN"/update.lock | "$GATYGO_RUN"/upgrade.lock | "$GATYGO_RUN"/upgrade.json) continue ;; esac
         rm -rf "$_gatygo_f"
     done
-    # the provider's part of the settings: its link and the country chosen among its own; with
-    # nothing to connect to, the VPN is off
+    # the provider's part of the settings: its link and the country chosen among its own; autostart
+    # as after an install, `gatygo connect` turns it on
     uci set gatygo.main=gatygo
     uci -q delete gatygo.main.sub_url
     uci -q delete gatygo.main.profile

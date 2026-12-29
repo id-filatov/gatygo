@@ -290,11 +290,12 @@ wait "$_p"
 assert_eq "" "$(cat "$GATYGO_INIT_LOG")" "stopped by hand meanwhile: no start"
 assert_exit 1 "stopped by hand: the download ends" test -e "$GATYGO_RUN/geo-retry"
 rm -f "$GATYGO_RUN/stopped"
-# switched off in the settings (or the subscription deleted): it ends as well
+# autostart is about the boot only: without it the VPN waits for its files all the same
 uci set gatygo.main.enabled=0
-gatygo_geo_restore_later start; _p=$(cat "$GATYGO_RUN/geo-retry"); wait "$_p"
-assert_eq "" "$(cat "$GATYGO_INIT_LOG")" "switched off: no start"
-uci set gatygo.main.enabled=1; mv "$tmp/geo-away/"*.dat "$tmp/geo-src/"
+gatygo_geo_restore_later start; _p=$(cat "$GATYGO_RUN/geo-retry"); sleep 2
+mv "$tmp/geo-away/"*.dat "$tmp/geo-src/"; wait "$_p"
+assert_eq "start 1" "$(cat "$GATYGO_INIT_LOG")" "autostart off: the files come and the service is started"
+uci set gatygo.main.enabled=1; rm -rf "$GATYGO_RUN/geo"; : > "$GATYGO_INIT_LOG"
 # the VPN runs on a profile without geo rules: the files follow for the others, nothing waits
 gatygo_geo_restore_later; _p=$(cat "$GATYGO_RUN/geo-retry")
 assert_exit 1 "nothing waits: the page is not told" test -e "$GATYGO_RUN/geo-wait"

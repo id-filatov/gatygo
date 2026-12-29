@@ -42,15 +42,15 @@ _populate() {
 # --- a connected router
 _populate
 assert_exit 0 "forget succeeds" sh "$CLI" forget
-assert_eq "stop" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "the service is stopped (dnsmasq, firewall, cron put back); the boot link stays, as after an install (enabled=0 keeps it off)"
+assert_eq "stop" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "the service is stopped (dnsmasq, firewall, cron put back); the boot link stays, as after an install"
 assert_eq "" "$(ls -A "$GATYGO_STATE")" "nothing of the subscription left in the state dir"
 assert_exit 0 "the state dir itself stays (sysupgrade keep list)" test -d "$GATYGO_STATE"
-assert_eq "" "$(ls -A "$GATYGO_RUN")" "the run dir is empty, the update lock released too"
+assert_eq "stopped" "$(ls -A "$GATYGO_RUN")" "the run dir is empty, the update lock released too; the VPN stays marked as stopped: a link saved later does not start it"
 assert_eq "other.dat" "$(ls "$GATYGO_ASSETS")" "gatygo's geo files go, anything else stays"
 assert_exit 0 "the xray core stays" test -s "$GATYGO_CORE_DIR/xray"
 assert_exit 1 "the link goes" uci -q get gatygo.main.sub_url
 assert_exit 1 "the chosen country goes" uci -q get gatygo.main.profile
-assert_eq "0" "$(uci get gatygo.main.enabled)" "the VPN is off: there is nothing to connect to"
+assert_eq "0" "$(uci get gatygo.main.enabled)" "autostart is off, as after an install"
 assert_eq "$HWID 23456 0 direct off 192.0.2.53 300" \
     "$(for o in hwid tproxy_port ipv6_block on_crash update_interval direct_dns conn_per_device; do uci get gatygo.main.$o; done | tr '\n' ' ' | sed 's/ $//')" \
     "the user's own settings and the device ID stay"
@@ -75,7 +75,7 @@ _populate
 mkdir -p "$GATYGO_RUN/upgrade.lock"; echo 999999 > "$GATYGO_RUN/upgrade.lock/pid"
 echo '{"state":"failed"}' > "$GATYGO_RUN/upgrade.json"
 assert_exit 0 "forget with an upgrade's files in the run dir" sh "$CLI" forget
-assert_eq "upgrade.json upgrade.lock" "$(ls "$GATYGO_RUN" | tr '\n' ' ' | sed 's/ $//')" "the upgrade's lock and progress stay"
+assert_eq "stopped upgrade.json upgrade.lock" "$(ls "$GATYGO_RUN" | tr '\n' ' ' | sed 's/ $//')" "the upgrade's lock and progress stay"
 
 # --- an update is running: nothing is touched
 _populate
