@@ -10,14 +10,19 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 
 > [!WARNING]
 > Beta: expect bugs; behaviour and settings may change between releases.
-> If xray crashes, by default the home network stays offline until the VPN is back up or turned off
-> (configurable in Advanced → Settings).
+> If the VPN fails, by default the home network goes online directly, and sites see your real IP
+> address. To block the internet instead, change **Internet when the VPN fails** in the settings.
 > Provided as is, without warranty. Report bugs in [Issues](https://github.com/id-filatov/gatygo/issues).
 
 ## Features
 
 - Scheduled subscription updates, or only by hand. Every config is checked with `xray run -test`;
   a failed update keeps the working one.
+- The VPN provider refuses to give servers (the device limit, a message in place of the servers, no
+  device ID): the VPN turns off, the page shows the reason, and the internet works as set in
+  **Internet when the VPN fails**. Updates go on; once there are servers again, the VPN starts by
+  itself with the country you chose.
+- **Autostart** (Advanced → Subscription) decides only whether the VPN starts when the router boots.
 - A server moved to a new IP under the same name: the next update reconnects xray (with updates
   only by hand, a check within the hour).
 - LAN DNS goes through xray, the router's own traffic is untouched.
@@ -31,7 +36,7 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
   [Loyalsoldier](https://github.com/Loyalsoldier/v2ray-rules-dat). Put their categories into
   Block, Through the VPN or Directly; Everything else goes through the VPN or directly.
 - Loyalsoldier's lists take about 28 MB of RAM and are downloaded again after a reboot; the VPN
-  starts after that (by default the home network stays offline meanwhile). The provider's
+  starts after that (by default the home network goes online directly meanwhile). The provider's
   rules use the same lists when they need geo files and come without them.
 - Shows what the VPN provider sends with the subscription: tile descriptions, announcements,
   links to its site and support, the expiry notice. Follows a moved subscription (`new-url`,
@@ -43,7 +48,8 @@ profile and routes the whole LAN through the tunnel (nftables tproxy).
 - An address rule works where no site name is seen (Telegram, calls, games); for sites, use the
   domain. gatygo does not take IPv6 or the local network; a rule's status says so.
 - Devices that go direct (Advanced → Devices): chosen from the devices the router knows, or by
-  MAC or IP. Their traffic and DNS go around the VPN, as without gatygo.
+  MAC or IP. Their traffic and DNS go around the VPN, as without gatygo; My rules do not apply to
+  them.
 - Backup (Advanced → Backup, `gatygo backup`, `gatygo restore`): the subscription link, the
   settings, the routing you chose, the rules and the devices in one file. Restoring replaces the
   settings, on this router or another. The file contains the link: keep it private.
@@ -73,7 +79,7 @@ New releases install from the page: **Update** next to the version number. The r
 first; if the new version does not start, the previous one is put back. A version without the
 button: run the install command above once.
 
-- Drop the subscription: **Delete** in Advanced → Settings or `gatygo forget`.
+- Drop the subscription: **Delete** in Advanced → Subscription or `gatygo forget`.
 - Remove: `apk del luci-app-gatygo gatygo`; `/etc/gatygo` and `/etc/config/gatygo` stay.
 
 ## The xray core
@@ -89,7 +95,7 @@ gatygo. The patches are under the MPL-2.0, as Xray-core.
 
 ```
 gatygo start|stop|restart        service control
-gatygo connect <url|key>         store the link or the key, enable and start
+gatygo connect <url|key>         store the link or the key, turn autostart on and start
 gatygo forget                    delete the subscription; settings and rules stay
 gatygo update                    update the subscription
 gatygo select <profile>          switch profile
