@@ -126,10 +126,12 @@ gatygo_updating() { gatygo_locked update; }
 # gatygo_update_to_init — the holder of the update lock is about to call the init script (or a
 # package that does): it may wait there for procd's lock, which a start holds while it waits for
 # an update. gatygo_update_awaited — exit 0 while an update runs that a start can wait for: not the
-# upgrade whose package calls that start (v20261226.1710 does not say to-init; its two locks have one pid).
+# upgrade whose package calls that start (v20261226.1710 does not say to-init: PKG_UPGRADE=1, and its two
+# locks have one pid).
 gatygo_update_to_init() { [ ! -d "$GATYGO_RUN/update.lock" ] || : > "$GATYGO_RUN/update.lock/to-init"; }
 gatygo_update_awaited() {
     gatygo_updating && [ ! -e "$GATYGO_RUN/update.lock/to-init" ] || return 1
+    [ "${PKG_UPGRADE:-}" = 1 ] || return 0
     _gatygo_p=$(cat "$GATYGO_RUN/update.lock/pid" 2>/dev/null)
     [ -z "$_gatygo_p" ] || [ "$_gatygo_p" != "$(cat "$GATYGO_RUN/upgrade.lock/pid" 2>/dev/null)" ]
 }

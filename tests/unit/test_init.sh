@@ -339,9 +339,10 @@ _upgrades() {
 }
 _start_beside _upgrades
 assert_eq "1 1" "$_rc $((_took < 10))" "an upgrade whose package starts the service: the start does not wait for its own upgrade (${_took} s)"
-# the upgrade code of v20261226.1710 leaves no to-init: its two locks name the same process
+# the upgrade code of v20261226.1710 leaves no to-init: its two locks name the same process, and apk's
+# post-upgrade script sets PKG_UPGRADE
 _upgrades_1710() { _own_lock; gatygo_lock upgrade; "$tmp/init-busy"; gatygo_unlock upgrade; gatygo_update_unlock; }
-_start_beside _upgrades_1710
+PKG_UPGRADE=1; _start_beside _upgrades_1710; PKG_UPGRADE=''
 assert_eq "1 1" "$_rc $((_took < 10))" "nor for one run by the release before, which does not mark its lock (${_took} s)"
 # _awaited UPDATE_PID UPGRADE_PID — whether a start waits, with these pids in the locks (none: no file)
 _awaited() {
@@ -351,10 +352,11 @@ _awaited() {
     if gatygo_update_awaited; then echo waits; else echo goes on; fi
     rm -rf "$GATYGO_RUN/update.lock" "$GATYGO_RUN/upgrade.lock"
 }
-assert_eq "goes on" "$(_awaited $$ $$)" "one process holds both locks: not waited for"
-assert_eq "waits" "$(_awaited $$ 99999)" "an update beside an upgrade of another process: waited for"
-assert_eq "waits" "$(_awaited $$ none)" "the upgrade's lock without its pid yet: waited for"
-assert_eq "waits" "$(_awaited none none)" "both without a pid yet: waited for"
+assert_eq "goes on" "$(PKG_UPGRADE=1; _awaited $$ $$)" "one process holds both locks, the start is its package's: not waited for"
+assert_eq "waits" "$(_awaited $$ $$)" "a Start by the user in an upgrade's first steps: waited for"
+assert_eq "waits" "$(PKG_UPGRADE=1; _awaited $$ 99999)" "an update beside an upgrade of another process: waited for"
+assert_eq "waits" "$(PKG_UPGRADE=1; _awaited $$ none)" "the upgrade's lock without its pid yet: waited for"
+assert_eq "waits" "$(PKG_UPGRADE=1; _awaited none none)" "both without a pid yet: waited for"
 # nothing brings it: its own update, and no xray without a config
 _reset; rm -f "$GATYGO_STATE/xray.json"
 start_service; assert_eq "1" "$?" "still no config after its own update: no start"
