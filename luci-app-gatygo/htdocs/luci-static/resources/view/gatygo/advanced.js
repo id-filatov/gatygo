@@ -252,6 +252,8 @@ var CSS = [
 	'  .gg-pane .cbi-value-field select, .gg-pane .cbi-value-field input[type="text"] { width:100%; max-width:none; }',
 	'  .gg-savebar { display:grid; grid-template-columns:auto minmax(0,1fr); } .gg-savebar-hint { grid-column:1 / -1; } .gg-savebar .cbi-button { min-width:0; white-space:normal; }',
 	'  .gg-adv .gg-rules-add { flex-direction:column; align-items:stretch; } .gg-rules-add input { max-width:none; flex:none; }',
+	// LuCI's 3 px on the sides push the field out of the bar's padding, or leave the button narrower
+	'  .gg-adv .gg-rules-add > * { margin-left:0; margin-right:0; }',
 	'  .gg-seg { display:flex; } .gg-adv .gg-seg-b { flex:1 1 0; padding:5px 6px; }',
 	'  #cbi-gatygo-rule .tr.cbi-section-table-row { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"dom x" "st x" "to to"; row-gap:8px; }',
 	'  #cbi-gatygo-rule .td[data-name="to"] select { width:100%; }',
