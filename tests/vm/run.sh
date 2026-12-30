@@ -793,8 +793,9 @@ expect "the settings as they were" "same" "($S9) | sort > /tmp/settings.post; so
 expect "the rule works again, the block is gone, the VPN runs" "example.org 1 true" 'echo "$(gatygo rules | jq -r "\"\(.rules[0].domain) \(.rules | length)\"") $(gatygo status | jq -r .running)"'
 check "the device goes direct again" "nft list set inet gatygo direct_mac | grep -q '$MAC1'"
 check "a file that is no backup is refused" 'test "$(ubus -S call gatygo restore "{\"data\":\"{}\"}")" = "{\"result\":\"not_backup\"}" && gatygo status | jq -e .running'
-# a new router: nothing of gatygo's settings, another device ID
-vm 'gatygo forget; cp /usr/lib/gatygo/defaults.config /etc/config/gatygo; uci set gatygo.main.hwid=00112233445566778899aabbccddeeff; uci commit gatygo'
+# a new router: nothing of gatygo's settings, another device ID (the restore's restart may have an update
+# under way: forget turns back then)
+vm 'i=0; until gatygo forget 2>/dev/null || [ $i -ge 30 ]; do i=$((i + 1)); sleep 1; done; cp /usr/lib/gatygo/defaults.config /etc/config/gatygo; uci set gatygo.main.hwid=00112233445566778899aabbccddeeff; uci commit gatygo'
 check "restore on a new router" 'gatygo restore /tmp/backup.json'
 vm "$UPD; sleep 3"
 expect "the VPN runs with the backup's subscription" "true ok" 'gatygo status | jq -r "\"\(.running) \(.last_update.result)\""'
