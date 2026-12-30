@@ -763,6 +763,7 @@ _gatygo_update() {
             download) _gatygo_why='it could not be downloaded' ;;
             damaged) _gatygo_why='the downloaded file is damaged or does not run on this router' ;;
             no_room) _gatygo_why="it could not be written, is the router's flash full? It takes about 35 MB" ;;
+            no_memory) _gatygo_why='the router ran out of memory (is /tmp full?)' ;;
             no_build) _gatygo_why="there is no build of it for this router's processor" ;;
         esac
         gatygo_result error core_failed "the xray core is not installed: $_gatygo_why" "" 0 "$_gatygo_core"

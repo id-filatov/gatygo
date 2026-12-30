@@ -73,7 +73,8 @@ gatygo_core_ready() {
 # _gatygo_core_install — download, check, unpack, try, swap. The archive goes to /tmp (RAM), the
 # binary straight to its directory; the core in place is replaced only by one that runs. A failure
 # leaves its cause in _gatygo_why: no_build (none for this router's processor), download, damaged
-# (not the pinned archive, or a binary that does not run here), no_room (on the flash).
+# (not the pinned archive, or a binary that does not run here), no_room (on the flash), no_memory
+# (/tmp does not take the archive, or curl or unzip gets no memory).
 _gatygo_core_install() {
     _gatygo_why=no_build
     _gatygo_as=$(gatygo_core_asset) || {
@@ -84,14 +85,19 @@ _gatygo_core_install() {
         gatygo_log error "core: no xray release is pinned for ${_gatygo_as% *}"
         return 1
     }
+    _gatygo_why=no_memory
+    _gatygo_z=$(mktemp -d) || { gatygo_log error "core: the router ran out of memory (is /tmp full?)"; return 1; }
     _gatygo_why=download
-    _gatygo_z=$(mktemp -d)
     gatygo_log info "core: downloading xray ${_gatygo_p##* }"
     curl -fsSL --proto '=http,https' --connect-timeout 15 --max-time 600 --retry 2 --retry-delay 5 \
         -o "$_gatygo_z/core.zip" "$(gatygo_core_base "${_gatygo_p##* }")/${_gatygo_p##* }" 2>/dev/null
     _gatygo_rc=$?
     if [ "$_gatygo_rc" -ne 0 ]; then
-        gatygo_log error "core: download failed (curl exit $_gatygo_rc)"
+        # 23: the archive could not be written, 27: out of memory
+        case $_gatygo_rc in
+            23 | 27) _gatygo_why=no_memory; gatygo_log error "core: the router ran out of memory (is /tmp full?), curl exit $_gatygo_rc" ;;
+            *) gatygo_log error "core: download failed (curl exit $_gatygo_rc)" ;;
+        esac
         rm -rf "$_gatygo_z"; return 1
     fi
     _gatygo_why=damaged
@@ -99,13 +105,23 @@ _gatygo_core_install() {
         gatygo_log error "core: the archive's SHA256 is not the pinned one; not unpacked"
         rm -rf "$_gatygo_z"; return 1
     fi
-    # the archive is good: what fails from here on is the writing
+    # the archive is good: what fails from here on is the writing, or unzip for want of memory.
+    # OpenWrt's unzip -p exits 0 when its output cannot be written: cat writes, and says so
     _gatygo_why=no_room
     mkdir -p "$GATYGO_CORE_DIR"
-    unzip -p "$_gatygo_z/core.zip" "${_gatygo_as#* }" > "$GATYGO_CORE_DIR/xray.new" 2>/dev/null
-    _gatygo_rc=$?
+    _gatygo_rc=$({
+        { unzip -p "$_gatygo_z/core.zip" "${_gatygo_as#* }" 2>/dev/null; echo "$?" >&3; } \
+            | cat 2>/dev/null > "$GATYGO_CORE_DIR/xray.new" || echo unwritten >&3
+    } 3>&1)
     rm -rf "$_gatygo_z"
-    if [ "$_gatygo_rc" -ne 0 ] || [ ! -s "$GATYGO_CORE_DIR/xray.new" ]; then
+    case $_gatygo_rc in
+        # unzip's codes for no memory, or killed for it
+        [4-7] | 137)
+            _gatygo_why=no_memory
+            gatygo_log error "core: the router ran out of memory, unzip exit $_gatygo_rc"
+            return 1 ;;
+    esac
+    if [ "$_gatygo_rc" != 0 ] || [ ! -s "$GATYGO_CORE_DIR/xray.new" ]; then
         gatygo_log error "core: unpacking failed (is there room for $(_gatygo_core_arch)'s 35 MB binary?)"
         return 1
     fi

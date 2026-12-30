@@ -355,6 +355,7 @@ done <<'EOF'
 download|it could not be downloaded
 damaged|the downloaded file is damaged or does not run on this router
 no_room|it could not be written, is the router's flash full? It takes about 35 MB
+no_memory|the router ran out of memory (is /tmp full?)
 no_build|there is no build of it for this router's processor
 EOF
 assert_eq "$_before" "$(curl -fs http://127.0.0.1:8789/log | jq '[.[] | select(.path == "/sub")] | length')" "the subscription is not asked for without a core to test it with"

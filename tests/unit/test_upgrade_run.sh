@@ -225,7 +225,7 @@ cat > "$GATYGO_UPGRADE_TARGET/core.sh" <<'EOF'
 gatygo_core_ensure() {
     _gatygo_why=${FAKE_WHY:-}
     case ${FAKE_CORE:-ready} in
-        none) return 1 ;;
+        none) echo "$_gatygo_why"; return 1 ;;
         installed) echo new > "$GATYGO_CORE_DIR/xray.new"; mv "$GATYGO_CORE_DIR/xray.new" "$GATYGO_CORE_DIR/xray"
             echo newpin > "$GATYGO_CORE_DIR/pin" ;;
     esac
@@ -269,11 +269,13 @@ assert_eq '0 "ok" "" false "ok" "ok"
 new newpin 0' "$_r" "success, a new core: the old one is gone"
 
 assert_eq '0 "ok" "" false "warn" "ok"' "$(_setup; export FAKE_CORE=kept; _run)" "the old core kept: success with a warning"
-_r=$(for w in download no_room damaged; do _setup; export FAKE_CORE=kept FAKE_WHY=$w; _run; _j .core_why; done)
+_r=$(for w in download no_room no_memory damaged; do _setup; export FAKE_CORE=kept FAKE_WHY=$w; _run; _j .core_why; done)
 assert_eq '0 "ok" "" false "warn" "ok"
 "download"
 0 "ok" "" false "warn" "ok"
 "no_room"
+0 "ok" "" false "warn" "ok"
+"no_memory"
 0 "ok" "" false "warn" "ok"
 "damaged"' "$_r" "and why the new one is not in place"
 
@@ -282,6 +284,10 @@ _r=$(_setup; export FAKE_CORE=none; _run; echo "$(_added old)/ $(cat "$GATYGO_ST
 assert_eq '1 "failed" "core_failed" true "fail" "todo"
 old/gatygo.apk old/luci-app-gatygo.apk / {"v":"old"} old 1 0
 stop start ' "$_r" "no core: the new version stopped, rolled back and started again"
+
+_r=$(_setup; export FAKE_CORE=none FAKE_WHY=no_memory; _run; _j .args)
+assert_eq '1 "failed" "core_failed" true "fail" "todo"
+["no_memory"]' "$_r" "no core: the page gets the cause"
 
 _r=$(_setup; export APK_STUB_ADD_FAIL=/new/; _run; echo "$(_j .steps.install) $(_added old)/ $(_clean)")
 assert_eq '1 "failed" "install_failed" true "todo" "todo"

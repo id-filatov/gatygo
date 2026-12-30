@@ -183,7 +183,7 @@ return view.extend({
 		case 'checksum': return [ _('A downloaded file is damaged: its checksum does not match.') ];
 		case 'deps': return [ a[0] ? _('Couldn’t find these OpenWrt packages: %s.').format(a[0]) : _('Couldn’t find the OpenWrt packages the new version needs.'), _('Check the router\'s internet connection and try again.') ];
 		case 'install_failed': return [ _('The packages did not install.') ];
-		case 'core_failed': return [ _('The xray core did not install.') ];
+		case 'core_failed': return [ _('The xray core did not install.'), (a[0] == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : '' ];
 		case 'config_failed': return [ _('The new version could not set up the VPN from your subscription.'), _('Update the subscription and try again.') ];
 		case 'not_started': return [ _('The new version did not start.') ];
 		case 'rollback_failed': return [ _('The previous version could not be put back.'), _('Reinstall gatygo with install.sh.') ];
@@ -247,7 +247,8 @@ return view.extend({
 		else if (state == 'ok') {
 			title = _('Updated to %s').format(run.to);
 			body = [ this.renderSteps(run),
-				(run.steps && run.steps.core == 'warn') ? notice(false, (run.core_why == 'download') ? _('The new core was not downloaded.') : _('The new core was not installed.'), [ this.status.running
+				(run.steps && run.steps.core == 'warn') ? notice(false, (run.core_why == 'download') ? _('The new core was not downloaded.') : _('The new core was not installed.'), [
+					(run.core_why == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : '', this.status.running
 					? _('gatygo will try again at a subscription update, the VPN is running.') : _('gatygo will try again at a subscription update.') ]) : '',
 				E('div', { 'class': 'gg-up-actions' }, button('cbi-button-action important', _('To the main page'), 'handleDone')) ];
 		}

@@ -274,6 +274,7 @@ function coreText(cause, button) {
 	switch (cause) {
 	case 'no_build': return _('gatygo does not work on routers with this processor.');
 	case 'no_room': return _('The VPN does not work without it. The flash memory is probably full: about 35 MB are needed. Remove packages you do not need and press “%s”.').format(button);
+	case 'no_memory': return _('The router ran out of memory. Reboot the router and try again.');
 	case 'damaged': return _('The VPN does not work without it. The downloaded file is damaged or does not suit this router. Press “%s”.').format(button);
 	// 'download', and a failure recorded before there were causes
 	default: return _('The VPN does not work without it. Check whether the router has internet and GitHub opens, then press “%s”.').format(button);

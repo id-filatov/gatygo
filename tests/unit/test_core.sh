@@ -126,6 +126,22 @@ ln -s /dev/full "$GATYGO_CORE_DIR/xray.new"
 assert_eq "no_room 1" "$(_ensure)" "no room to unpack it"
 assert_exit 1 "nothing is left behind" test -L "$GATYGO_CORE_DIR/xray.new"
 assert_eq "no_room 1" "$(mv() { return 1; }; _ensure)" "no room to put it in place"
+# OpenWrt's unzip -p exits 0 when the binary was cut short (a file may take 32 KB here)
+python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED).writestr("xray", "#!/bin/sh\necho Xray 5.0.1\n#" + "x" * 300000 + "\n")' "$tmp/rel/Xray-linux-arm64-v8a.zip"
+_pin v5.0.1 Xray-linux-arm64-v8a.zip
+assert_eq "no_room 1" "$(unzip() { command unzip "$@"; return 0; }; ulimit -f 64; _ensure)" "no room for all of it, unzip says nothing"
+assert_eq "no_memory 1" "$(unzip() { return 5; }; _ensure)" "unzip got no memory"
+
+# --- a full /tmp (RAM): no place for the archive, the archive is cut short, or curl gets no memory
+_n=$(_requests)
+assert_eq "no_memory 1" "$(mktemp() { return 1; }; _ensure)" "no place for the archive in /tmp"
+assert_eq "$_n" "$(_requests)" "then nothing is downloaded"
+mkdir -p "$tmp/full"; ln -s /dev/full "$tmp/full/core.zip"
+_out=$(mktemp() { echo "$tmp/full"; }; gatygo_core_ensure 2>"$tmp/err"); _rc=$?
+assert_eq "no_memory 1" "$_out $_rc" "the archive cannot be written: curl really fails at it"
+assert_exit 0 "the log says it is the memory" grep -q 'ran out of memory' "$tmp/err"
+assert_eq "no_memory 1" "$(curl() { return 27; }; _ensure)" "curl got no memory"
+assert_eq "download 1" "$(curl() { return 28; }; _ensure)" "a timeout is still a download that failed"
 
 # --- MIPS routers have no FPU: the archive's soft-float binary is the one
 _arch mipsel_24kc

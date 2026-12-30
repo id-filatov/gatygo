@@ -327,7 +327,7 @@ gatygo_upgrade_install() {
 # Not replaced (kept) is a warning, with its cause: the core in place still runs.
 gatygo_upgrade_core() {
     _gatygo_uo=$(env $(_gatygo_upgrade_env) GATYGO_LIB="$GATYGO_UPGRADE_TARGET" sh -c '. "$GATYGO_LIB/core.sh"; gatygo_core_ensure && echo "$_gatygo_why"' 2>/dev/null) || {
-        _gatygo_upgrade_abort "$1" core_failed
+        _gatygo_upgrade_abort "$1" core_failed "${_gatygo_uo##*[!a-z_]}"
         return 1
     }
     case $_gatygo_uo in

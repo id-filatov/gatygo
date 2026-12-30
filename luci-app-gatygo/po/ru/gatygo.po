@@ -970,6 +970,10 @@ msgstr "gatygo не работает на роутерах с таким про�
 msgid "The VPN does not work without it. The flash memory is probably full: about 35 MB are needed. Remove packages you do not need and press “%s”."
 msgstr "Без него VPN не работает. Вероятно, во flash‑памяти нет места: нужно около 35 МБ. Удалите ненужные пакеты и нажмите «%s»."
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The router ran out of memory. Reboot the router and try again."
+msgstr "На роутере не хватило оперативной памяти. Перезагрузите роутер и попробуйте ещё раз."
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The VPN does not work without it. The downloaded file is damaged or does not suit this router. Press “%s”."
 msgstr "Без него VPN не работает. Загруженный файл повреждён или не подходит этому роутеру. Нажмите «%s»."
