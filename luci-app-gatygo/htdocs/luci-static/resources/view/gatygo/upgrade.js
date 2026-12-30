@@ -250,7 +250,7 @@ return view.extend({
 			title = _('Updated to %s').format(run.to);
 			body = [ this.renderSteps(run),
 				(run.steps && run.steps.core == 'warn') ? notice(false, (run.core_why == 'download') ? _('The new core was not downloaded.') : _('The new core was not installed.'), [
-					(run.core_why == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : '', this.status.running
+					(run.core_why == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : this.status.running
 					? _('gatygo will try again at a subscription update, the VPN is running.') : _('gatygo will try again at a subscription update.') ]) : '',
 				E('div', { 'class': 'gg-up-actions' }, button('cbi-button-action important', _('To the main page'), 'handleDone')) ];
 		}

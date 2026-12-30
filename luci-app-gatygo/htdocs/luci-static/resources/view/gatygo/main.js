@@ -715,6 +715,7 @@ return view.extend({
 				: (lu.code == 'device_limit') ? _('Too many devices on this subscription. Remove a device in your VPN provider’s account and try again.')
 				: (lu.code == 'hwid_required') ? _('Your VPN provider needs the device ID') + '. ' + hwidText(st, _('Update'))
 				: (lu.code == 'core_failed') ? _('Couldn’t install the xray core') + '. ' + coreText(lu.text, _('Update'))
+				: (lu.code == 'write_failed' && lu.text == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.')
 				: _('gatygo could not set up the connection.');
 		}
 		return [
