@@ -281,23 +281,31 @@ printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexit 1\n' "$tmp" > "$tmp/slow
 jq '.routing.domainStrategy = "IPOnDemand" | .dns.hosts += {"a.example": "198.51.100.1", "b.example": "198.51.100.2", "c.example": "198.51.100.3"}' "$tmp/host.json" > "$tmp/slow.json"
 USL='[{"ip":"203.0.113.0/24","to":"block"},{"domain":"rare.example","to":"proxy"},{"domain":"a.example","to":"direct"},{"domain":"b.example","to":"proxy"},{"domain":"c.example","to":"direct"}]'
 _conf "$tmp/slow.json" "$tmp/csl.json" "$USL"; _up "$tmp/csl.json"
-assert_eq "works null works null null" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csl.json" "$USL")" "no DNS on the router: what was looked up has xray's answer, the block by address cannot be named; the rest has no status"
+assert_eq "works null null null null" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csl.json" "$USL")" "no DNS on the router: no status for a site, looked up or not"
 assert_eq "2" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "two lookups of 2.5 s, no more"
 _down
 # a slow one that answers is waited for: without the address the last status would be a wrong one
-printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexec %s "$@"\n' "$tmp" "$(command -v nslookup)" > "$tmp/slow/nslookup"
+printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 1.4\nexec %s "$@"\n' "$tmp" "$(command -v nslookup)" > "$tmp/slow/nslookup"
 USA='[{"domain":"a.example","to":"proxy"},{"domain":"b.example","to":"proxy"},{"domain":"c.example","to":"proxy"}]'
 printf 'a.example 9.9.9.9\nb.example 9.9.9.9\nc.example 9.9.9.9\n' > "$NSLOOKUP_STUB_FILE"
 _conf "$tmp/p0.json" "$tmp/csa.json" "$USA" '.inbounds[0].sniffing.routeOnly = true'; _up "$tmp/csa.json"
 assert_eq "provider_direct provider_direct provider_direct" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csa.json" "$USA")" "a slow DNS: every name is asked with its address"
+# a name that does not exist is asked as it is; one the DNS could not tell about is not such a name
+: > "$NSLOOKUP_STUB_FILE"; mkdir -p "$tmp/fail"
+_none=$(_st "$tmp/csa.json" "$USA"); case $_none in *null*) _t_bad "no such name: a status all the same: $_none" ;; *) _t_ok ;; esac
+for _x in "** server can't find a.example: SERVFAIL" "** server can't find a.example: REFUSED" ";; connection timed out; no servers could be reached"; do
+    printf '#!/bin/sh\necho "%s"\nexit 1\n' "$_x" > "$tmp/fail/nslookup"; chmod +x "$tmp/fail/nslookup"
+    assert_eq "null null null" "$(PATH="$tmp/fail:$PATH" _st "$tmp/csa.json" "$USA")" "not told by the DNS: no status ($_x)"
+done
 _down
+printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexec %s "$@"\n' "$tmp" "$(command -v nslookup)" > "$tmp/slow/nslookup"
 # one deadline for the whole of it, however many the rules: what it does not reach has no status
-_late() { _t0=$(date +%s); _r=$("$@"); _t1=$(date +%s); echo "$_r $([ $((_t1 - _t0)) -le 15 ] && echo "in time" || echo "in $((_t1 - _t0)) s")"; }
+_late() { _t0=$(date +%s); _r=$("$@"); _t1=$(date +%s); echo "$_r $([ $((_t1 - _t0)) -le 12 ] && echo "in time" || echo "in $((_t1 - _t0)) s")"; }
 USM=$(jq -nc '[range(8) | {domain: "s\(.).example", to: "proxy"}]')
 for _n in 0 1 2 3 4 5 6 7; do echo "s$_n.example 9.9.9.9"; done > "$NSLOOKUP_STUB_FILE"; : > "$tmp/slow/n"
 _conf "$tmp/p0.json" "$tmp/csm.json" "$USM" '.inbounds[0].sniffing.routeOnly = true'; _up "$tmp/csm.json"
-assert_eq "provider_direct provider_direct provider_direct null null null null null in time" "$(PATH="$tmp/slow:$PATH"; _late _st "$tmp/csm.json" "$USM")" "a slow DNS and many names"
-assert_eq "3" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "no lookup is begun that may outlast it"
+assert_eq "provider_direct provider_direct null null null null null null in time" "$(PATH="$tmp/slow:$PATH"; _late _st "$tmp/csm.json" "$USM")" "a slow DNS and many names"
+assert_eq "2" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "no lookup is begun that may outlast it"
 _down
 # xray's own lookups: IPOnDemand and a dead tunnel, about 4 s a request
 : > "$NSLOOKUP_STUB_FILE"
@@ -323,7 +331,7 @@ UNM=$(jq -nc '[{ip: "203.0.113.0/24", to: "block"}, (range(6) | {domain: "s\(.).
 jq '.dns.hosts += ([range(6) | {key: "s\(.).example", value: "203.0.113.10"}] | from_entries)' "$tmp/hnf.json" > "$tmp/hnm.json"
 for _n in 0 1 2 3 4 5; do echo "s$_n.example 203.0.113.10"; done > "$NSLOOKUP_STUB_FILE"
 _conf "$tmp/hnm.json" "$tmp/cnm.json" "$UNM"; _up "$tmp/cnm.json"
-assert_eq "works blocked_by blocked_by blocked_by null null null in time" "$(PATH="$tmp/slow:$PATH"; _late _st "$tmp/cnm.json" "$UNM")" "a slow DNS: the blocks that could not be named in time"
+assert_eq "works blocked_by blocked_by null null null null in time" "$(PATH="$tmp/slow:$PATH"; _late _st "$tmp/cnm.json" "$UNM")" "a slow DNS: the blocks that could not be named in time"
 _down
 : > "$NSLOOKUP_STUB_FILE"
 

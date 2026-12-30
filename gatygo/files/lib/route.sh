@@ -292,10 +292,12 @@ gatygo_route_where() {
     return "$_gatygo_rc"
 }
 
-# gatygo_route_ips DOMAIN — the IPv4 addresses of DOMAIN from the router's DNS, one per line
+# gatygo_route_ips DOMAIN — the IPv4 addresses of DOMAIN from the router's DNS, one per line. exit 1: the DNS
+# did not tell (no answer in time, a failure of its own); it has none is 0
 gatygo_route_ips() {
-    nslookup "$1" 127.0.0.1 2>/dev/null </dev/null \
-        | awk '/^Name:/ { seen = 1; next } seen && $1 == "Address:" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }'
+    nslookup "$1" 127.0.0.1 2>&1 </dev/null \
+        | awk '/^Name:/ { seen = 1; next } seen && $1 == "Address:" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $2; told = 1 }
+            /NXDOMAIN|No answer/ { told = 1 } END { exit !told }'
 }
 
 # gatygo_route_api XRAY_JSON — exit 0 iff the config has the API inbound and the API answers
@@ -321,7 +323,7 @@ _gatygo_route_by() {
         done
         [ -n "$_gatygo_rbest" ] && { printf '%s\n' "$_gatygo_rbest"; return 0; }
         # shellcheck disable=SC2046
-        [ "$_gatygo_mode$_gatygo_names" != domain ] || _gatygo_route_past 7 || set -- $(gatygo_route_ips "$_gatygo_rv")
+        [ "$_gatygo_mode$_gatygo_names" != domain ] || _gatygo_route_past 5 || set -- $(gatygo_route_ips "$_gatygo_rv")
     fi
     for _gatygo_ra; do
         # shellcheck disable=SC2086
@@ -385,7 +387,7 @@ gatygo_rules_status() {
     while read -r _gatygo_to _gatygo_kd _gatygo_d; do
         _gatygo_k=$((_gatygo_k + 1))
         _gatygo_ips=''
-        if _gatygo_route_past 13; then
+        if _gatygo_route_past 10; then
             echo "$_gatygo_k null" >> "$_gatygo_w/pre"
         elif [ "$_gatygo_kd" = ip ]; then
             # a status known without asking, or the address to ask at
@@ -406,11 +408,17 @@ gatygo_rules_status() {
             # a DNS that does not answer takes 2-5 s a name: after 4 s of lookups that brought nothing the
             # rest are not made, xray needs the time for its answers. Without its address a rule could get
             # a wrong status
-            if [ "$_gatygo_spent" -lt 4 ] && ! _gatygo_route_past 7; then
+            if [ "$_gatygo_spent" -lt 4 ] && ! _gatygo_route_past 5; then
                 _gatygo_t1=${_gatygo_t%%.*}
                 _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
+                _gatygo_told=$?
                 _gatygo_route_past 0
-                [ -n "$_gatygo_ips" ] || _gatygo_spent=$((_gatygo_spent + ${_gatygo_t%%.*} - _gatygo_t1))
+                _gatygo_t1=$((${_gatygo_t%%.*} - _gatygo_t1))
+                # ("no answer" is also what nslookup says of an A record that did not come in time)
+                if [ -z "$_gatygo_ips" ]; then
+                    _gatygo_spent=$((_gatygo_spent + _gatygo_t1))
+                    [ "$_gatygo_told" = 0 ] && [ "$_gatygo_t1" -lt 2 ] || echo "$_gatygo_k null" >> "$_gatygo_w/pre"
+                fi
             else
                 echo "$_gatygo_k null" >> "$_gatygo_w/pre"
             fi
@@ -447,7 +455,7 @@ gatygo_rules_status() {
             if (w == "" && $1 == "block" && $2 == "domain" && mode == "domain") w = "late"
             print FNR, (w == "") ? "-" : w, ($2 == "ip" || mode == "address") ? "-" : $3, ($2 == "domain" && mode == "domain") ? "" : asked[FNR]
         }' "$_gatygo_w/conf" "$_gatygo_w/pre" "$_gatygo_w/asked" "$_gatygo_w/rules" > "$_gatygo_w/ask"
-    while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips && ! _gatygo_route_past 13; do
+    while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips && ! _gatygo_route_past 10; do
         _gatygo_in=gatygo-probe
         [ "$_gatygo_nx" = - ] || _gatygo_in=gatygo-own
         [ "$_gatygo_nx" != late ] || _gatygo_in=gatygo-late
@@ -456,7 +464,7 @@ gatygo_rules_status() {
         # shellcheck disable=SC2086
         _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_i)).req" "$_gatygo_in" "$_gatygo_dm" $_gatygo_ips
     done < "$_gatygo_w/ask"
-    _gatygo_route_past 13 && _gatygo_max=0 || _gatygo_max=$((13 - (${_gatygo_t%%.*} - _gatygo_t0)))
+    _gatygo_route_past 10 && _gatygo_max=0 || _gatygo_max=$((10 - (${_gatygo_t%%.*} - _gatygo_t0)))
     _gatygo_route_send "$_gatygo_w" $((2 * _gatygo_k)) "$_gatygo_max"
     _gatygo_route_dirs "$_gatygo_w"
     awk -v mode="$_gatygo_mode" 'FILENAME == ARGV[1] { d[$1] = $2; next }
@@ -491,7 +499,7 @@ gatygo_rules_status() {
             _gatygo_byk=$_gatygo_kd
             [ "$_gatygo_mode" != address ] || _gatygo_byk=ip
             # shellcheck disable=SC2046
-            ! _gatygo_route_past 13 && _gatygo_by=$(_gatygo_route_by "$_gatygo_byk" "$_gatygo_d" $(sed -n "${_gatygo_k}p" "$_gatygo_w/asked")) \
+            ! _gatygo_route_past 10 && _gatygo_by=$(_gatygo_route_by "$_gatygo_byk" "$_gatygo_d" $(sed -n "${_gatygo_k}p" "$_gatygo_w/asked")) \
                 || { _gatygo_rs=null; _gatygo_by=null; }
         fi
         echo "$_gatygo_to $_gatygo_kd $_gatygo_d $_gatygo_rs $_gatygo_by"
