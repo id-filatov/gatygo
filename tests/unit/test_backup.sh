@@ -131,7 +131,10 @@ done
 # the changes do not go through, or /tmp fills up on the way: known before anything is deleted
 mkdir "$tmp/ub"; printf '#!/bin/sh\ncase " $* " in *" add gatygo device "*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v uci)" > "$tmp/ub/uci"; chmod +x "$tmp/ub/uci"
 GATYGO_STATE=$GATYGO_RUN full_flash "$tmp/fr"
-for _x in 1:ub 5:fr; do for _f in b otherlink; do
+# (uci may say so itself, when what it has collected is cut short)
+mkdir "$tmp/uf"; cp "$tmp/fr/dd" "$tmp/uf/"; sed 's/ exit 1 / echo "uci: Invalid argument" >\&2; exit 1 /' "$tmp/ub/uci" > "$tmp/uf/uci"; chmod +x "$tmp/uf/uci"
+_populate; assert_eq "the router ran out of memory (is /tmp full?)" "$(PATH="$tmp/uf:$PATH" sh "$CLI" restore "$tmp/otherlink.json" 2>&1 >/dev/null | grep -v '\[error\]')" "what is said is ours, not uci's"
+for _x in 1:ub 5:fr 5:uf; do for _f in b otherlink; do
     _populate; _was=$(cat "$UCI_STUB_FILE")
     PATH="$tmp/${_x#*:}:$PATH" sh "$CLI" restore "$tmp/$_f.json" 2>/dev/null
     assert_eq "${_x%:*} $_was  subscription.json xray.json " "$? $(cat "$UCI_STUB_FILE") $(_log) $(ls "$GATYGO_STATE" | tr '\n' ' ')" "nothing is touched ($_x, $_f)"

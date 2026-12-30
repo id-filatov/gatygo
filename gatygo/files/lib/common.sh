@@ -61,13 +61,13 @@ gatygo_uci_own() (
     _gatygo_ucs=$1; shift
     if gatygo_room /tmp; then _gatygo_uci_dir "$GATYGO_RUN"; else _gatygo_uci_dir "$GATYGO_STATE"; fi || exit 6
     uci() { command uci -t "$_gatygo_ut" "$@"; }
-    "$@"
+    "$@" 2>/dev/null
     _gatygo_uc=$?
     if [ "$_gatygo_uc" = 0 ] && ! _gatygo_uci_fits $_gatygo_ucs; then
         gatygo_log error "the settings could not be written: is the router's flash full?"
         _gatygo_uc=6
-    elif [ "$_gatygo_uc" = 0 ] && ! gatygo_room "$_gatygo_ut" 1; then
-        # it filled up meanwhile, and uci loses changes without a word
+    elif ! gatygo_room "$_gatygo_ut" 1; then
+        # it filled up meanwhile, and uci loses changes without a word, or fails over what is left of them
         gatygo_log error "the settings could not be written: the router ran out of memory (is /tmp full?)"
         _gatygo_uc=5
     fi
