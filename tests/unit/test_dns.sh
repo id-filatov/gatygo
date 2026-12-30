@@ -187,6 +187,23 @@ mkdir "$tmp/ns"; printf '#!/bin/sh\necho "tcp        0      0 127.0.0.1:5353    
 (PATH="$tmp/ns:$PATH"; _apply); gatygo_dns_restore; assert_eq "0 127.0.0.1#5353|1" "$? $(_dm | cut -d'|' -f1,2)" "nor is it lost when a Start with the port taken ends in a crash"
 # a copy of 1710's, written before the upgrade
 _own "$_left" 1; printf "SERVER='192.0.2.53'\nNORESOLV=''\n" > "$BK"; _apply; gatygo_dns_restore; assert_eq "0 192.0.2.53|" "$? $(_dm | cut -d'|' -f1,2)" "a copy of the version before"
+# such a copy names no address of xray. The port was changed and not applied before the upgrade: dnsmasq is at the
+# former one, whoever does mDNS there. A DNS set by hand under that version stays, one on the router itself too
+_old() { printf "SERVER='%s'\nNORESOLV='%s'\n" "$1" "$2" > "$BK"; }
+mkdir "$tmp/ns2"; printf '#!/bin/sh\necho "udp        0      0 127.0.0.1:5053          0.0.0.0:*                           322/doh"\necho "udp        0      0 0.0.0.0:5353            0.0.0.0:*                           323/mdns"\n' > "$tmp/ns2/netstat"; chmod +x "$tmp/ns2/netstat"
+for _y in : _apply; do
+    GATYGO_DNS_PORT=5454
+    for _x in "192.0.2.53 /corp.example/192.0.2.54:0" ":" "127.0.0.1#5053:1"; do
+        _own "$_left" 1; _old "${_x%:*}" "${_x##*:}"
+        _r=$(PATH="$tmp/ns2:$PATH"; $_y; gatygo_dns_restore; echo "$?"); assert_eq "0 ${_x%:*}|${_x##*:}" "$_r $(_dm | cut -d'|' -f1,2)" "a copy of the version before, the port changed since ($_x, $_y)"
+    done
+    GATYGO_DNS_PORT=5353
+    for _x in "192.0.2.99:1" "127.0.0.1#5053:1" "127.0.0.1#5053 /mask.example/:1" "127.0.0.1#5053:"; do
+        _own "${_x%:*}" "${_x##*:}"; _old 192.0.2.53 ''
+        _r=$(PATH="$tmp/ns2:$PATH"; $_y; gatygo_dns_restore; echo "$?"); assert_eq "0 ${_x%:*}|${_x##*:}" "$_r $(_dm | cut -d'|' -f1,2)" "set by hand under the version before: stays ($_x, $_y)"
+    done
+    _own 127.0.0.1#5053 1; : > "$BK"; $_y; gatygo_dns_restore; assert_eq "0 127.0.0.1#5053|1" "$? $(_dm | cut -d'|' -f1,2)" "an empty copy tells nothing ($_y)"
+done
 # the copy cannot be written: dnsmasq is left alone
 _own 192.0.2.53 1; ln -s /dev/full "$BK.tmp"
 _apply; assert_eq "1 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "no copy, no change"
