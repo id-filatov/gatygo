@@ -923,6 +923,7 @@ _days() {
     # (a spare without a list: then the other names at the link, for a list of several servers)
     _sp() { _begin v2rayn drop $1; _sa=$2 _so=$3; _t 0; _t 2; _t 3; echo "$(_kept) dropped, $1 to the others, at the spare $2 and $3"; }
     _og=403; _sp json 404 404; _sp json drop drop; _sp json message message; _sp one message message; _sp message 502 message; _sp limit drop drop; _og=''; _sp links message message
+    _begin mixed-json 502 message; _t 0; _t 5; _o=502; _t 5 '' 12; _o=message; _t 10; _t 15; _t 16; _t 18; echo " three updates, after the link was down too"
     _begin mixed-json 502 message; _t 0; uci set gatygo.main.sub_url=http://new.example/s; _t 0 json; echo " a new link:$(_note)"
     uci set gatygo.main.sub_url=http://link.example/s
     echo "$(_begin mixed 502 links 1; _t 0; _kept) links in use, links from another name"
@@ -989,6 +990,7 @@ RRR= dropped, one to the others, at the spare message and message
 KKR= dropped, message to the others, at the spare 502 and message
 RRR= dropped, limit to the others, at the spare drop and drop
 LLLgatygo dropped, links to the others, at the spare message and message
+KKKKKKR three updates, after the link was down too
 KJ a new link:
 Lgatygo links in use, links from another name
 KKK= the link is out, a message at the spare, no /json there

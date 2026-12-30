@@ -384,14 +384,14 @@ _gatygo_outage_holds() {
 }
 
 # _gatygo_outage_unsure — an update in which nobody else had an answer either: the link may be down, the time
-# up to the next one that has does not count
+# up to the next one that has does not count, and the first gap after it may be left out again
 _gatygo_outage_unsure() {
     [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] && _gatygo_clock_set || return 0
     # shellcheck disable=SC2046
     set -- $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
     case $# in
         1) gatygo_way_out "0 0" ;;
-        3) gatygo_way_out "$1 $2" ;;
+        3) gatygo_way_out "$1 0" ;;
     esac
 }
 
