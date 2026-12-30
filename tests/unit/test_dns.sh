@@ -116,6 +116,22 @@ for _x in _free _full; do
     assert_eq "000 /a.example/192.0.2.7 network" "$_r $(uci -q get 'dhcp.@dnsmasq[0].address') $(ls "$UCI_STUB_DELTA")" "others' changes, three times Start and Stop ($_x)"
     assert_eq "192.0.2.53 192.0.2.8|0" "$(_dm | cut -d'|' -f1,2)" "one of the DNS itself too"
 done
+# /tmp fills up while the changes are collected: after the first of them uci loses the rest without a word (once:
+# the tries in the background have this uci too)
+_fills() { : > "$tmp/fills"; uci() { command uci "$@"; _x=$?; case "$*" in *'delete dhcp.@dnsmasq[0].server') ! rm "$tmp/fills" 2>/dev/null || $_on ;; esac; return $_x; }; "$@"; _x=$?; unset -f uci; return $_x; }
+_both() { _full; : > "$tmp/noflash"; echo all > "$UCI_STUB_FILE.lost"; }
+_own 192.0.2.53 1; _apply; _at=$(_dm)
+for _on in _full _both; do
+    _own 192.0.2.53 1; uci add_list 'dhcp.@dnsmasq[0].address=/a.example/192.0.2.7'; uci set 'network.lan.mtu=1400'; _w=$(cat "$UCI_STUB_DELTA/dhcp"); : > "$SYSLOG_STUB_FILE"
+    _fills _apply
+    if [ $_on = _full ]; then assert_eq "$_at" "$(_dm)" "/tmp fills up in a Start: at xray, all of it"
+    else assert_eq "192.0.2.53|1 $_w 1" "$(_dm | cut -d'|' -f1,2) $(cat "$UCI_STUB_DELTA/dhcp") $(grep -c 'are left as they were' "$SYSLOG_STUB_FILE")" "the flash is full too: none of it, and the log says so"; fi
+    assert_eq "/a.example/192.0.2.7 1400" "$(uci -q get 'dhcp.@dnsmasq[0].address') $(uci -q get network.lan.mtu)" "others' changes are kept ($_on)"
+    _own 192.0.2.53 1; _apply; uci add_list 'dhcp.@dnsmasq[0].address=/a.example/192.0.2.7'
+    _fills gatygo_dns_restore 2>/dev/null; _r=$?; _free; _done
+    assert_eq "$([ $_on = _full ] && echo 0 || echo 1) 192.0.2.53|1|server=192.0.2.53  /a.example/192.0.2.7" "$_r $(_dm) $(uci -q get 'dhcp.@dnsmasq[0].address')" "in a Stop: the user's DNS is back ($_on)"
+    assert_exit 1 "and the copy is gone" test -e "$BK"
+done
 # a full flash: a commit would leave an empty file, there is none. The changes wait in RAM, where dnsmasq's init
 # script sees them: there is DNS, and they are written once there is room
 _own 192.0.2.53 1; _apply; _b=$(cat "$BK"); _f=$(cat "$UCI_STUB_FILE"); _noflash; : > "$SYSLOG_STUB_FILE"
