@@ -605,14 +605,6 @@ msgid "%s is not a gatygo backup."
 msgstr "%s — не резервная копия gatygo."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Save & Apply updates the subscription only when the link, the sending of the device ID or the source of the lists changes."
-msgstr "«Сохранить и применить» обновляет подписку, только если изменились ссылка, отправка ID устройства или источник списков."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
-msgid "Save & Apply updates the subscription with the new settings."
-msgstr "«Сохранить и применить» обновляет подписку с новыми настройками."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Autostart"
 msgstr "Автозапуск"
 
@@ -933,6 +925,10 @@ msgstr "Обновить"
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "Last 200 xray and gatygo lines of the system log"
 msgstr "Последние 200 строк xray и gatygo из системного журнала"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
+msgid "Save & Apply updates the subscription with the new settings."
+msgstr "«Сохранить и применить» обновляет подписку с новыми настройками."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "New rules start working once saved."

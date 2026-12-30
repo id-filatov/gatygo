@@ -1566,14 +1566,6 @@ return view.extend({
 		reader.readAsText(f);
 	},
 
-	// what Save & Apply does to the subscription: with updates only by hand it asks the provider only
-	// for a new link or device ID flag, or for the geo files of another author
-	settingsHint: function() {
-		return (uci.get('gatygo', 'main', 'update_interval') == 'off')
-			? _('Save & Apply updates the subscription only when the link, the sending of the device ID or the source of the lists changes.')
-			: _('Save & Apply updates the subscription with the new settings.');
-	},
-
 	// The settings in two forms of the main section, one per section of the page: the subscription,
 	// and the advanced ones, first what the home has when the VPN fails.
 	renderSettings: function(st) {
@@ -2010,7 +2002,7 @@ return view.extend({
 					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': L.bind(self.handleCopy, self) }, _('Copy')),
 					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral', 'click': ui.createHandlerFn(self, 'renderLog') }, _('Refresh')) ]),
 				self.logBox ], _('Last 200 xray and gatygo lines of the system log'));
-			var hint = haveUci ? self.settingsHint() : '';
+			var hint = haveUci ? _('Save & Apply updates the subscription with the new settings.') : '';
 			// read-only as LuCI's own footer would be: every form read-only (an account that may only read)
 			var forms = Array.prototype.map.call(page.querySelectorAll('.cbi-map'), function(el) { return dom.findClassInstance(el); }).filter(Boolean);
 			var ro = forms.length ? forms.every(function(m) { return m.readonly; }) : true;
