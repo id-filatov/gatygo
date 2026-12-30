@@ -309,14 +309,15 @@ _gatygo_reload() {
 #   200, a list of links               kept (lib/links.jq) and the next way: it has no routing, Xray JSON
 #                                      from any way goes first; done at once when SAVED_WAY brought
 #                                      one the last time too (_gatygo_way_l)
-#   200, anything else                 the next way
+#   200, anything else                 the next way; to SAVED_WAY a page in place of its answer, an outage
+#                                      of it (but a word on the device ID in the headers is an answer)
 # An address that answered 200 is the last one tried. Only the link's first request retries (the
 # page stays locked while an update runs); gatygo's name is no such request unless it is
 # SAVED_WAY, and is given 10 s at most. Sets _gatygo_used (the address), _gatygo_at (the address
 # that answered, as "<kind> <url>"), _gatygo_got (the way), _gatygo_code (the status of
 # the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
 # and _gatygo_refused (1 when SAVED_WAY was refused: the next update starts over), _gatygo_outage (SAVED_WAY
-# is out, and no address gave it a 200 after that: the status, or none); _gatygo_links is 1 when the
+# is out, and no address had an answer for it after that: the status, or none); _gatygo_links is 1 when the
 # subscription is a list of links. exit 0 done, 1 no address answered 200 or SAVED_WAY is out
 # (_gatygo_outage_holds), 2 the device limit, 3 an address answered, but no way gave a subscription; with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and
 # DIR/nohwid.env has the headers of an answer to another name than gatygo's own that wants the device ID
@@ -330,6 +331,10 @@ _gatygo_sub_download() {
     # the one place where an outage of SAVED_WAY is decided on: the servers in use stay, whatever the other
     # names got, but for the device limit, a Xray JSON list of several servers (one may be a message on a
     # real address), and links where links are in use
+    # (a page to SAVED_WAY, and no word from the others: not_recognised, which keeps the servers too)
+    if [ "$_gatygo_outage:$_gatygo_sa:$_gatygo_lkind:$_gatygo_told$_gatygo_ownhwid" = 200:3::0 ] && [ ! -f "$3/nohwid.env" ]; then
+        _gatygo_outage=''
+    fi
     if [ -n "$_gatygo_outage" ]; then
         case $_gatygo_sa:$_gatygo_jkind:$_gatygo_way_l$_gatygo_lkind:${_gatygo_told:+1}$_gatygo_ownhwid in
             2:* | 0:many:* | [13]:*:1many:*) ;;
@@ -359,6 +364,15 @@ _gatygo_outage_holds() {
     _gatygo_now=$(date +%s) _gatygo_since=$(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
     if [ -z "$_gatygo_since" ] || [ "$_gatygo_since" -gt "$_gatygo_now" ]; then gatygo_way_out "$_gatygo_now"; return 0; fi
     [ $((_gatygo_now - _gatygo_since)) -lt 259200 ]
+}
+
+# _gatygo_answers DIR — exit 0 when the 200 in DIR is the provider's answer, not some page: Xray JSON or
+# links, servers or a message, or a word on the device in the headers
+_gatygo_answers() {
+    ! grep -qE "^GATYGO_HWID_(MAX_DEVICES|NOT_SUPPORTED|ALWAYS)='?1'?\$" "$1/headers.env" || return 0
+    ! gatygo_sub_validate "$1/body" 2>/dev/null || return 0
+    rm -rf "$1/try"; mkdir "$1/try"
+    gatygo_sub_links "$1/body" "$1/try"
 }
 
 # _gatygo_links_keep DIR — the answer in DIR/body when it is a list of links: kept in DIR/links, one of
@@ -474,7 +488,7 @@ _gatygo_sub_ask() {
             fi
             if [ "$_gatygo_k" = "$1" ]; then
                 case $_gatygo_rc:$_gatygo_c in
-                    0:*) _gatygo_outage=''; gatygo_way_out ;;
+                    0:*) ;; # (looked at below)
                     2:*) _gatygo_outage=none ;;
                     1:5?? | 1:408 | 1:429) _gatygo_outage=$_gatygo_c ;;
                     # (a spare that turns away the way the link is out for says nothing of it)
@@ -495,6 +509,9 @@ _gatygo_sub_ask() {
             fi
             [ "$_gatygo_probe" = 1 ] || { _gatygo_answered=1; _gatygo_at="$_gatygo_kind $_gatygo_addr"; }
             gatygo_parse_headers "$3/hdr" > "$3/headers.env"
+            if [ "$_gatygo_k" = "$1" ]; then
+                if _gatygo_answers "$3"; then _gatygo_outage=''; gatygo_way_out; else _gatygo_outage=${_gatygo_outage:-200}; fi
+            fi
             [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || { _gatygo_rows_keep "$3"; return 2; }
             [ "$_gatygo_k" = gatygo ] || _gatygo_other=1
             if [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_NOT_SUPPORTED)" = 1 ]; then

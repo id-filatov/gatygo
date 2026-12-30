@@ -816,14 +816,15 @@ _table() { (
     _srv() { jq -nc --arg r "$1" --arg a "$2" '{remarks: $r, outbounds: [{tag: "proxy", protocol: "vless", settings: {vnext: [{address: $a, port: 443, users: [{id: "11111111-1111-1111-1111-111111111111"}]}]}}]}'; }
     echo "[$(_srv A 192.0.2.1),$(_srv B 192.0.2.2)]" > servers; echo "[$(_srv C 192.0.2.3),$(_srv D 192.0.2.4)]" > json
     echo "[$(_srv 'App not supported' 192.0.2.9)]" > one; echo "[$(_row 'App not supported')]" > message
-    printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.%s:443?security=none#L%s\n' 5 5 6 6 > links; echo "$_page" > page; cp json limit
+    printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.%s:443?security=none#L%s\n' 5 5 6 6 > links; echo "$_page" > page; cp json limit; cp page wants; cp page always
     printf 'HTTP/1.1 200 OK\r\n\r\n' > hdr; printf 'HTTP/1.1 200 OK\r\nx-hwid-max-devices-reached: true\r\n\r\n' > hdr.limit
+    printf 'HTTP/1.1 200 OK\r\nx-hwid-not-supported: true\r\n\r\n' > hdr.wants; printf 'HTTP/1.1 200 OK\r\nsubscription-always-hwid-enable: 1\r\n\r\n' > hdr.always
     # $_w gets $_a, the others $_o; at the spare address, if any, $_sa and $_so
     gatygo_fetch() {
         _x=$_o _y=$_so; [ "$1 $2" != "$(gatygo_way_url "$_w" "${1%/json}") $(gatygo_way_ua "$_w")" ] || _x=$_a _y=$_sa
         case $1 in *//spare.*) _x=$_y ;; esac
         case $_x in drop) return 2 ;; [2-5]??) echo "$_x"; return 1 ;; esac
-        cp "$_x" "$4"; if [ "$_x" = limit ]; then cp hdr.limit "$5"; else cp hdr "$5"; fi; echo 200
+        cp "$_x" "$4"; if [ -f "hdr.$_x" ]; then cp "hdr.$_x" "$5"; else cp hdr "$5"; fi; echo 200
     }
     gatygo_core_ensure() { :; }; gatygo_routing_receive() { :; }; gatygo_fetched_note() { :; }; gatygo_suburl_record() { :; }; gatygo_relay_moved() { return 1; }
     gatygo_suburl_spares() { [ -z "$_sa" ] || echo "fallback http://spare.example/s"; }
@@ -857,6 +858,10 @@ gatygo drop KKK= KKK= KKK= JJJmixed RRR=
 mixed drop KKK= KKK= KKK= JJJgatygo RRR=
 mixed-json drop KKK= KKK= KKK= JJJgatygo RRR=
 v2rayn drop KKK= KKK= KKK= JJJgatygo RRR=
+gatygo page KKK= KKK= KKK= JJJmixed RRR=
+mixed page KKK= KKK= KKK= JJJgatygo RRR=
+mixed-json page KKK= KKK= KKK= JJJgatygo RRR=
+v2rayn page KKK= KKK= KKK= JJJgatygo RRR=
 gatygo 403 RRR- 111mixed LLLmixed JJJmixed RRR-
 mixed 403 KKK- K11gatygo LLLgatygo JJJgatygo RRR=
 mixed-json 403 RRR- 111mixed LLLgatygo JJJgatygo RRR=
@@ -881,7 +886,13 @@ _days() {
     _begin mixed-json 502 message; _t 0; _i0=$(_ino); _t 1; _t 2; [ "$(_ino)" = "$_i0" ] && printf ' once '; _t 3; _t 4; _kept
     for _x1 in one links; do _begin gatygo drop $_x1; _t 0; _t 2; _t 3; _kept; done
     _begin mixed-json 502 message; _t 0; _t 2 servers; _t 2 502; _t 4; _t 5; echo " answered between"
-    _begin mixed-json 502 message; _t 0; _o=page; _t 2 page; echo " a web page is an answer:$(_note)"
+    _begin mixed-json 502 message; _t 0; _o=page; _t 2 page; echo " a web page to all then: $_code, noted $(_note)"
+    for _x1 in message one links; do _begin mixed-json page $_x1; _t 0; _t 2; printf ' %s ' $_code; _t 3; _kept; done
+    for _x1 in gatygo mixed-json v2rayn; do _begin $_x1 page page; _t 0; _t 4; echo "$(_kept) a web page to all: $_code$(_note)"; done
+    _begin mixed page links 1; _t 0; echo "$(_kept) links in use, a web page to their name, links to another"
+    _begin mixed-json page wants; _t 0; echo " a web page, the device ID wanted of the others: $_code"
+    for _x1 in wants always; do _begin mixed-json $_x1 message; _t 0; echo " a web page with a word on the device ID ($_x1): $_code"; done
+    _begin mixed-json links message; _t 0; echo "$(_kept) links in place of the JSON"
     _begin mixed-json drop drop; _t 0; _o=message; _t 9; _t 11; _t 12; echo " nobody answered at first"
     _begin mixed-json 502 message; gatygo_way_out 2000000000; _t 0; _t 2; _t 3; echo " noted by a clock that was ahead"
     _begin mixed-json 502 message; GATYGO_SYSROOT=$tmp/tb/boot; mkdir -p boot/proc; echo "599.00 1.00" > boot/proc/uptime
@@ -900,7 +911,18 @@ KKK once RR=
 KK1mixed
 KKLmixed
 KKKKR answered between
-KK a web page is an answer:
+KK a web page to all then: not_recognised, noted 1800000000
+KK fetch_failed R=
+KK fetch_failed 1mixed
+KK fetch_failed Lgatygo
+KK= a web page to all: not_recognised
+KK= a web page to all: not_recognised
+KK= a web page to all: not_recognised
+Lgatygo links in use, a web page to their name, links to another
+K a web page, the device ID wanted of the others: fetch_failed
+R a web page with a word on the device ID (wants): provider_message
+R a web page with a word on the device ID (always): provider_message
+L= links in place of the JSON
 KKKR nobody answered at first
 KKR noted by a clock that was ahead
 KKR the clock right after a boot
