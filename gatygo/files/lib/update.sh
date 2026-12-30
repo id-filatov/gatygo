@@ -19,23 +19,26 @@
 
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
 
-# _gatygo_record FILE RESULT CODE MESSAGE [PROFILE] [RESTARTED] [TEXT] — write an outcome file and log the message
+# _gatygo_record FILE RESULT CODE MESSAGE [PROFILE] [RESTARTED] [TEXT] — write an outcome file and log the message.
+# Exit 1: it could not be written
 _gatygo_record() {
     _gatygo_rf=$1; shift
-    {
-        echo "RESULT=$(gatygo_shquote "$1")"
-        echo "CODE=$(gatygo_shquote "$2")"
-        echo "TIME=$(date +%s)"
-        echo "MESSAGE=$(gatygo_shquote "$3")"
-        echo "PROFILE=$(gatygo_shquote "${4:-}")"
-        echo "RESTARTED=$(gatygo_shquote "${5:-0}")"
-        echo "TEXT=$(gatygo_shquote "${6:-}")"
-    } > "$_gatygo_rf.tmp" && mv "$_gatygo_rf.tmp" "$_gatygo_rf"
+    _gatygo_rt="RESULT=$(gatygo_shquote "$1")
+CODE=$(gatygo_shquote "$2")
+TIME=$(date +%s)
+MESSAGE=$(gatygo_shquote "$3")
+PROFILE=$(gatygo_shquote "${4:-}")
+RESTARTED=$(gatygo_shquote "${5:-0}")
+TEXT=$(gatygo_shquote "${6:-}")"
+    _gatygo_rw=0
+    { printf '%s\n' "$_gatygo_rt" > "$_gatygo_rf.tmp" && mv "$_gatygo_rf.tmp" "$_gatygo_rf"; } 2>/dev/null \
+        || { _gatygo_rw=1; rm -f "$_gatygo_rf.tmp"; }
     case $1 in
         error) gatygo_log error "$3" ;;
         warning) gatygo_log warn "$3" ;;
         *) gatygo_log info "$3" ;;
     esac
+    return "$_gatygo_rw"
 }
 
 # gatygo_result RESULT CODE MESSAGE [PROFILE] [RESTARTED] [TEXT] — record the outcome of an update for
@@ -43,9 +46,15 @@ _gatygo_record() {
 # for the log; TEXT is for the page: what the provider says, or the cause of core_failed (as
 # gatygo_core_ensure prints it), or no_memory with write_failed when it was /tmp. One small file in the state dir, overwritten each time: the panel shows
 # the last real result right after a reboot instead of nothing until the boot-time update has run.
+# With a full flash it goes to the run dir, and counts there until one fits on the flash (gatygo_result_file).
 gatygo_result() {
-    mkdir -p "$GATYGO_STATE" && chmod 700 "$GATYGO_STATE"
-    _gatygo_record "$GATYGO_STATE/last-update.env" "$@"
+    mkdir -p "$GATYGO_STATE" "$GATYGO_RUN" && chmod 700 "$GATYGO_STATE"
+    if _gatygo_record "$GATYGO_STATE/last-update.env" "$@"; then
+        rm -f "$GATYGO_RUN/last-update.env"
+    else
+        GATYGO_LOG_QUIET=1 _gatygo_record "$GATYGO_RUN/last-update.env" "$@"
+    fi
+    return 0
 }
 
 # gatygo_select_result RESULT CODE MESSAGE [PROFILE] [RESTARTED] — the same for a switch of the
@@ -405,7 +414,7 @@ _gatygo_outage_holds() {
     [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] && _gatygo_clock_set || return 0
     _gatygo_now=$(date +%s)
     # shellcheck disable=SC2046
-    set -- $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
+    set -- $(_gatygo_env_get "$(gatygo_way_file)" GATYGO_WAY_OUT)
     # (one number: the time of the first such update, as the version before noted it)
     [ $# != 1 ] || set -- 0 0 "$1"
     _gatygo_seen=${1:-0} _gatygo_left=${2:-0} _gatygo_gap=$((_gatygo_now - ${3:-$_gatygo_now}))
@@ -423,7 +432,7 @@ _gatygo_outage_holds() {
 _gatygo_outage_unsure() {
     [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] && _gatygo_clock_set || return 0
     # shellcheck disable=SC2046
-    set -- $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
+    set -- $(_gatygo_env_get "$(gatygo_way_file)" GATYGO_WAY_OUT)
     case $# in
         1) gatygo_way_out "0 0" ;;
         3) gatygo_way_out "$1 0" ;;
@@ -836,7 +845,7 @@ gatygo_update() {
     rm -f "$GATYGO_RUN/direct-names"
     _gatygo_update
     _gatygo_urc=$?
-    rm -f "$GATYGO_RUN/direct-names"
+    rm -f "$GATYGO_RUN/direct-names" "$GATYGO_STATE/subscription.json.new"
     return "$_gatygo_urc"
 }
 _gatygo_update() {
@@ -900,7 +909,7 @@ _gatygo_update() {
     fi
     # a saved way that failed is not kept: with no settings to change, it would stay stuck
     if [ "$_gatygo_dl" != 0 ] && [ "$_gatygo_refused" = 1 ]; then
-        rm -f "$GATYGO_STATE/sub-way.env"
+        rm -f "$GATYGO_STATE/sub-way.env" "$GATYGO_RUN/sub-way.env"
         gatygo_log info "subscription: the $_gatygo_asked request failed; the next update tries every way again"
     fi
     case $_gatygo_dl:$_gatygo_told_by in
@@ -957,6 +966,12 @@ _gatygo_update() {
     _gatygo_sub_changed=1
     [ -f "$GATYGO_STATE/subscription.json" ] \
         && [ "$(sha256sum < "$_gatygo_w/body")" = "$(sha256sum < "$GATYGO_STATE/subscription.json")" ] && _gatygo_sub_changed=0
+    # beside the old one, before the config is changed: the two go in together or not at all
+    if [ "$_gatygo_sub_changed" = 1 ] && ! _gatygo_install "$_gatygo_w/body" "$GATYGO_STATE/subscription.json.new" 600; then
+        rm -f "$GATYGO_STATE/subscription.json.new.tmp"
+        gatygo_result error write_failed "the subscription could not be written; keeping the current config: is the router's flash full?"
+        rm -rf "$_gatygo_w"; return 1
+    fi
     # 3. the provider's routing beside its servers, and geo
     gatygo_routing_receive "$_gatygo_w" "$_gatygo_links"
     _gatygo_update_geo
@@ -1036,7 +1051,7 @@ _gatygo_update() {
     # neither the subscription nor the user's choice needs geo files any more: the ones there go, but
     # for the provider's
     [ -n "$_gatygo_urls" ] || [ -z "$_gatygo_had" ] || gatygo_geo_drop
-    _gatygo_install "$_gatygo_w/body" "$GATYGO_STATE/subscription.json" 600
+    [ "$_gatygo_sub_changed" = 0 ] || mv "$GATYGO_STATE/subscription.json.new" "$GATYGO_STATE/subscription.json"
     _gatygo_headers_keep "$_gatygo_w/headers.env"
     rm -f "$GATYGO_STATE/refused.json"
     if [ ! -f "$_gatygo_w/provider-routing.json" ]; then rm -f "$GATYGO_STATE/provider-routing.json"

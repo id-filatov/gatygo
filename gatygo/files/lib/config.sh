@@ -46,6 +46,11 @@ _gatygo_env_get() {
     sed -n "s/^$2='\(.*\)'\$/\1/p" "$1" 2>/dev/null | head -n 1 | sed "s/'\\\\''/'/g"
 }
 
+# gatygo_result_file — the outcome of the last update (gatygo_result)
+gatygo_result_file() {
+    if [ -f "$GATYGO_RUN/last-update.env" ]; then echo "$GATYGO_RUN/last-update.env"; else echo "$GATYGO_STATE/last-update.env"; fi
+}
+
 # gatygo_sub_refused — exit 0 while the provider refuses to give servers (lib/update.sh): refused.json has
 # the code, the rows it sent and `first` (nothing was set up before), and goes before a config.
 # $GATYGO_RUN/refused: the VPN would be on, and the init script treats the home network as on_crash says

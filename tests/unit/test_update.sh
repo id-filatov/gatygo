@@ -1044,6 +1044,26 @@ _nr=$(
 )
 assert_eq "1 write_failed null  $_s0" "$_nr $(_last CODE) $(_refused) $(_calls) $(_st)" "no room in /tmp for the rows: write_failed, all stays"
 assert_eq "no_memory|0" "$(_last TEXT)|$(_last MESSAGE | grep -c 'flash full')" "the memory is to blame, not the flash"
+# a full flash: an update says so from RAM, where a result of its own does not fit on the flash either; nothing has changed
+_lu() { sh "$CLI" status | jq -r '.last_update | "\(.result) \(.code)"'; }
+_noflash() { for _x1 in "$@"; do ln -sf /dev/full "$GATYGO_STATE/$_x1.tmp"; done; }
+_to sub; _calls >/dev/null; _s0=$(_st); _answers "$(jq '.[:-1]' "$FIXTURES/subscription.json")" 'content-type: application/json'; uci set gatygo.main.sub_url=$M/sub-file
+printf '#!/bin/sh\ncase "$*" in *subscription.json*) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/nocp/cp"
+_noflash last-update.env; PATH="$tmp/nocp:$PATH" sh "$CLI" update 2>>"$tmp/stderr.log"
+assert_eq "1 error write_failed ok updated $_s0 " "$? $(_lu) $(_last RESULT) $(_last CODE) $(_st) $(ls "$GATYGO_STATE" | grep 'new\|tmp')" "the servers do not fit: told, nothing is half done, nothing left"
+_noflash last-update.env; sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0 ok updated 21" "$? $(_lu) $(jq length "$GATYGO_STATE/subscription.json")" "they fit, the result alone does not"
+sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0 ok updated ok " "$? $(_lu) $(_last RESULT) $(ls "$GATYGO_RUN" | grep last-update)" "room again: it is on the flash, the one in RAM is gone"
+_noflash last-update.env; uci set gatygo.main.update_interval=off; GATYGO_XRAY=/bin/false sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "1 error settings_failed" "$? $(_lu)" "a failed Save & Apply"
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 ok updated" "$? $(_lu)" "and a good one after it: the update's result is back"; uci delete gatygo.main.update_interval
+# the saved way has answered, and that cannot be noted: the outage of long ago is over all the same, no servers go for it
+gatygo_load_config; _w1="GATYGO_WAY='mixed'
+GATYGO_WAY_FOR='$(printf '%s' "$M/sub-file" | sha256sum | cut -d' ' -f1)'"
+printf "%s\nGATYGO_WAY_OUT='200000 1 1800000000'\n" "$_w1" > "$GATYGO_STATE/sub-way.env"; cp "$GATYGO_STATE/sub-way.env" "$tmp/way.out"
+_later() { ( _ln=$((1800000000 + $1)); date() { echo "$_ln"; }; _gatygo_clock_set() { :; }; _gatygo_outage_holds; echo "$? $(gatygo_way_saved "$M/sub-file")" ); }
+assert_eq "1 mixed" "$(_later 864000)" "(it would end by what the others get now)"
+cp "$tmp/way.out" "$GATYGO_STATE/sub-way.env"; _noflash sub-way.env; gatygo_way_out 2>>"$tmp/stderr.log"
+_noflash sub-way.env; assert_eq "0 mixed" "$(_later 864000 2>>"$tmp/stderr.log")" "a full flash is no outage"
+rm -f "$GATYGO_STATE/sub-way.env.tmp"; gatygo_way_out; assert_eq "$_w1 " "$(cat "$GATYGO_STATE/sub-way.env") $(ls "$GATYGO_RUN" | grep sub-way)" "room again: noted on the flash"
 # no room in /tmp: for the answer, for what is made of it, for the config, or xray was killed in the test. All stays, the
 # note of an outage too
 _to sub; _calls >/dev/null; _s0=$(_st); _w0=$(cat "$GATYGO_STATE/sub-way.env")

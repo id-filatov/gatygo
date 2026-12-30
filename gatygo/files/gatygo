@@ -478,12 +478,12 @@ cmd_apply() {
 		gatygo_log info "apply: the gatygo upgrade rebuilds the config"
 	}
 	_upgrade_rebuilds && return 0
-	_lu=$GATYGO_STATE/last-update.env
+	_lu=$(gatygo_result_file)
 	# with updates only by hand no download follows to tell the page: the failure is its
 	# result until the next good apply, which puts the last update's result back
 	_apply_failed() {
 		if ! gatygo_auto_update && [ "${GATYGO_UPGRADE_RUN:-}" != 1 ]; then
-			[ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ] || { [ -f "$_lu" ] && cp -p "$_lu" "$_lu.before"; }
+			[ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ] || { [ -f "$_lu" ] && ! cp -p "$_lu" "$_lu.before" 2>/dev/null && rm -f "$_lu.before"; }
 			gatygo_result error settings_failed "$1" "" 0 "${2:-}"
 		else
 			gatygo_log error "$1"
@@ -605,7 +605,8 @@ cmd_status() {
 	_moved=$(gatygo_suburl_moved "$GATYGO_SUB_URL")
 	(
 		[ -f "$GATYGO_STATE/headers.env" ] && . "$GATYGO_STATE/headers.env"
-		[ -f "$GATYGO_STATE/last-update.env" ] && . "$GATYGO_STATE/last-update.env"
+		_file=$(gatygo_result_file)
+		[ -f "$_file" ] && . "$_file"
 		# the profile of the installed config; installs from before this file existed only have
 		# the one named by the last result
 		_used=$(cat "$GATYGO_STATE/profile" 2>/dev/null) || _used=${PROFILE:-}

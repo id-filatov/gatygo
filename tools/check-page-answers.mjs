@@ -66,5 +66,13 @@ for (const [what, room, want] of [['room', async () => ({ room: true }), 'saved 
 	check(want, log.join(' '), `Save & Apply: ${what}`);
 }
 
+// main.js: the first download came and did not fit
+{
+	const view = { link: '' }, E = (...a) => a;
+	view.renderSetup = method('main.js', 'renderSetup', { _, E, ui: { createHandlerFn() {} }, coreText() {}, hwidText() {} });
+	for (const [text, want] of [['', full], ['no_memory', 'The router ran out of memory. Reboot the router and try again.']])
+		check(true, JSON.stringify(view.renderSetup({ configured: true, last_update: { result: 'error', code: 'write_failed', text } })).includes(want), `setup: write_failed ${text}`);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -87,9 +87,14 @@ _gatygo_way_for() {
     printf '%s' "$1" | sha256sum | cut -d' ' -f1
 }
 
+# gatygo_way_file — where the way is kept: on the flash, or, what did not fit there, in the run dir
+gatygo_way_file() {
+    if [ -f "$GATYGO_RUN/sub-way.env" ]; then echo "$GATYGO_RUN/sub-way.env"; else echo "$GATYGO_STATE/sub-way.env"; fi
+}
+
 # gatygo_way_saved URL — the way that worked last time for the link URL, or nothing
 gatygo_way_saved() {
-    _gatygo_wfile="$GATYGO_STATE/sub-way.env"
+    _gatygo_wfile=$(gatygo_way_file)
     [ -f "$_gatygo_wfile" ] || return 0
     [ "$(_gatygo_env_get "$_gatygo_wfile" GATYGO_WAY_FOR)" = "$(_gatygo_way_for "$1")" ] || return 0
     _gatygo_env_get "$_gatygo_wfile" GATYGO_WAY
@@ -97,7 +102,7 @@ gatygo_way_saved() {
 
 # gatygo_way_links URL — exit 0 when that way brought a list of links, no way having Xray JSON
 gatygo_way_links() {
-    [ -n "$(gatygo_way_saved "$1")" ] && [ "$(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_LINKS)" = 1 ]
+    [ -n "$(gatygo_way_saved "$1")" ] && [ "$(_gatygo_env_get "$(gatygo_way_file)" GATYGO_WAY_LINKS)" = 1 ]
 }
 
 # gatygo_way_save WAY URL [1] — keep WAY for the link URL, 1: it brought a list of links (0600, atomic); a file that already says so
@@ -110,14 +115,19 @@ gatygo_way_save() {
 
 # gatygo_way_out [NOTE] — note in the file that the way is out (_gatygo_outage_holds), or that it is not any more
 gatygo_way_out() {
-    [ -f "$GATYGO_STATE/sub-way.env" ] || return 0
-    _gatygo_wnew=$(grep -v '^GATYGO_WAY_OUT=' "$GATYGO_STATE/sub-way.env")
+    [ -f "$(gatygo_way_file)" ] || return 0
+    _gatygo_wnew=$(grep -v '^GATYGO_WAY_OUT=' "$(gatygo_way_file)")
     [ -z "${1:-}" ] || _gatygo_wnew=$(printf "%s\nGATYGO_WAY_OUT='%s'" "$_gatygo_wnew" "$1")
     _gatygo_way_write
 }
 _gatygo_way_write() {
     _gatygo_wfile="$GATYGO_STATE/sub-way.env"
-    [ "$(cat "$_gatygo_wfile" 2>/dev/null)" = "$_gatygo_wnew" ] && return 0
-    printf '%s\n' "$_gatygo_wnew" > "$_gatygo_wfile.tmp" && chmod 600 "$_gatygo_wfile.tmp" \
-        && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"
+    if [ "$(cat "$_gatygo_wfile" 2>/dev/null)" = "$_gatygo_wnew" ] || { printf '%s\n' "$_gatygo_wnew" > "$_gatygo_wfile.tmp" \
+        && chmod 600 "$_gatygo_wfile.tmp" && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"; } 2>/dev/null; then
+        rm -f "$GATYGO_RUN/sub-way.env"
+    else
+        # a full flash: an outage that is over must not go on in the file there
+        rm -f "$_gatygo_wfile.tmp"
+        mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_wnew" > "$GATYGO_RUN/sub-way.env"
+    fi
 }
