@@ -96,8 +96,8 @@ _gatygo_route_request() {
 }
 
 # _gatygo_route_send DIR COUNT — send DIR/1.req … DIR/COUNT.req (a missing one is skipped) with one
-# curl, over one HTTP/2 connection, and write DIR/answers, a line per request: "<n> <tag>" for the
-# outbound xray picked, "<n> -" when it found no route (the traffic takes the first outbound),
+# curl, over one HTTP/2 connection, and write DIR/answers, a line per request with a tab between the
+# two, as a tag may have spaces: "<n> <tag>" for the outbound xray picked, "<n> -" when it found no route (the traffic takes the first outbound),
 # "<n> !" when the call failed (no answer, no HTTP/2 in curl, any other gRPC status)
 _gatygo_route_send() {
     _gatygo_d=$1 _gatygo_k=$2 _gatygo_i=1
@@ -153,11 +153,11 @@ _gatygo_route_send() {
                 else if (a[2] == "2") print a[1], "-"
                 else print a[1], "!"
             }
-        }' > "$_gatygo_d/answers"
+        }' OFS='\t' > "$_gatygo_d/answers"
 }
 
-# _gatygo_route_conf XRAY_JSON DIR — write DIR/conf (the protocol of every outbound, "-" for the
-# first one: xray's default) and print what the LAN's connections carry for the rules to see:
+# _gatygo_route_conf XRAY_JSON DIR — write DIR/conf (the protocol of every outbound after its tag and
+# a tab, "-" for the first one: xray's default) and print what the LAN's connections carry for the rules to see:
 # domain; both (a domain and its address: routeOnly); address (the inbound does not sniff the
 # domain of an HTTPS connection, so no domain rule can take it). gatygo's own blackhole, the one
 # the user's rules lead to (transform.jq), is listed as "own", not "blackhole"; the tag of the API,
@@ -170,9 +170,9 @@ _gatygo_route_conf() {
         | ([.inbounds[]? | select(.tag == "tproxy") | .sniffing][0] // {}) as $s
         | ($s.enabled == true and (($s.destOverride // []) | any(. == "fakedns" or (. == "tls" and $s.metadataOnly != true)))) as $dom
         | (if $dom then (if $s.routeOnly == true then "both" else "domain" end) else "address" end),
-          "- \(.outbounds[0].protocol // "")",
-          (.outbounds[]? | "\(.tag) \(if .protocol == "blackhole" and (.tag | IN($mine[])) then "own" else .protocol end)"),
-          (.api.tag // empty | "\(.) mine"),
+          "-\t\(.outbounds[0].protocol // "")",
+          (.outbounds[]? | "\(.tag)\t\(if .protocol == "blackhole" and (.tag | IN($mine[])) then "own" else .protocol end)"),
+          (.api.tag // empty | "\(.)\tmine"),
           ($own[] | .outboundTag as $t | ([$cfg.outbounds[]? | select($t != null and .tag == $t) | .protocol][0]) as $p
             | "= \(if .domain then "domain " + (.domain[0] | ltrimstr("domain:")) else "ip " + .ip[0] end) \(
                 if $p == "freedom" then "direct" elif $p == "blackhole" then "block" else "proxy" end)"),
@@ -187,7 +187,7 @@ _gatygo_route_conf() {
 # (freedom = direct, blackhole = block, gatygo's own blackhole = own_block, the API's tag = mine: the
 # answer to gatygo-own; anything else the tunnel)
 _gatygo_route_dirs() {
-    awk 'FILENAME == ARGV[1] { if (FNR > 1) p[$1] = $2; next }
+    awk -F'\t' 'FILENAME == ARGV[1] { if (FNR > 1) p[$1] = $2; next }
         { x = ($2 == "!") ? "" : p[$2]
           print $1, (x == "") ? "!" : (x == "freedom") ? "direct" : (x == "blackhole") ? "block" : (x == "own") ? "own_block" : (x == "mine") ? "mine" : "proxy" }' \
         "$1/conf" "$1/answers" > "$1/dirs"

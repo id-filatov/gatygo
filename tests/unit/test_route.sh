@@ -100,6 +100,17 @@ _up "$tmp/nf.json"
 assert_eq "proxy" "$(gatygo_route_to "$tmp/nf.json" tproxy other.example)" "a balancer that picks nothing still means the tunnel"
 _down
 
+# --- outbound tags with a space, one of them beginning with another's name
+UT='[{"domain":"a.example","to":"proxy"},{"domain":"b.example","to":"direct"},{"domain":"rare.example","to":"direct"}]'
+jq '(.outbounds[] | select(.protocol == "vless")) as $v | .outbounds += [{tag: "my direct", protocol: "freedom"}, ($v | .tag = "direct NL")]
+    | .routing.rules = [{type: "field", domain: ["domain:a.example"], outboundTag: "my direct"}, {type: "field", domain: ["domain:b.example"], outboundTag: "direct NL"}] + .routing.rules' \
+    "$tmp/p0.json" | jq -s '.[0]' > "$tmp/sp-in.json"
+_conf "$tmp/sp-in.json" "$tmp/sp.json" "$UT"; _up "$tmp/sp.json"
+assert_eq "my direct" "$(gatygo_route_ask tproxy a.example)" "a tag with a space, whole"
+assert_eq "direct proxy direct" "$(for _d in a.example b.example rare.example; do gatygo_route_to "$tmp/sp.json" tproxy $_d; done | tr '\n' ' ' | sed 's/ $//')" "and its direction"
+assert_eq "provider_direct provider_proxy works" "$(_st "$tmp/sp.json" "$UT")" "and the statuses"
+_down
+
 # --- routeOnly: the traffic keeps its address, and the provider's address rules see it first
 UR3='[{"domain":"rare.example","to":"proxy"}]'
 _conf "$tmp/p0.json" "$tmp/ro.json" "$UR3" '.inbounds[0].sniffing.routeOnly = true'
