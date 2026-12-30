@@ -805,6 +805,112 @@ _answers "[$(_row 'App not supported')]" "$_traffic"; _then='echo "sub Happ/3.0.
 for _r in drop 502; do assert_eq "updated none||mixed|same" "$(_lost mixed-json json $_r 1)" "/json out ($_r), servers to the mixed name: they are taken"; done
 assert_eq "updated none||mixed|same" "$(_lost v2rayn v2rayN/ 502 1)" "an app's name out, the same"
 PATH=$_path0 _then=''
+# the whole of it, a table: the saved way gets ANSWER, every other name gets the column's, three updates in a row.
+# A cell: what is in use after each (K the servers there were, R refused, J a Xray JSON list from another name,
+# 1 its one server, L links) and the way kept (= the same, - forgotten). The requests are stood in for, and so is
+# all that comes after the download
+_table() { (
+    GATYGO_STATE=$tmp/table GATYGO_INIT=/none; mkdir -p "$GATYGO_STATE" "$tmp/tb"; cd "$tmp/tb" || exit
+    uci set gatygo.main.sub_url=http://link.example/s
+    _for=$(printf http://link.example/s | sha256sum | cut -d' ' -f1)
+    _srv() { jq -nc --arg r "$1" --arg a "$2" '{remarks: $r, outbounds: [{tag: "proxy", protocol: "vless", settings: {vnext: [{address: $a, port: 443, users: [{id: "11111111-1111-1111-1111-111111111111"}]}]}}]}'; }
+    echo "[$(_srv A 192.0.2.1),$(_srv B 192.0.2.2)]" > servers; echo "[$(_srv C 192.0.2.3),$(_srv D 192.0.2.4)]" > json
+    echo "[$(_srv 'App not supported' 192.0.2.9)]" > one; echo "[$(_row 'App not supported')]" > message
+    printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.%s:443?security=none#L%s\n' 5 5 6 6 > links; echo "$_page" > page; cp json limit
+    printf 'HTTP/1.1 200 OK\r\n\r\n' > hdr; printf 'HTTP/1.1 200 OK\r\nx-hwid-max-devices-reached: true\r\n\r\n' > hdr.limit
+    # $_w gets $_a, the others $_o; at the spare address, if any, $_sa and $_so
+    gatygo_fetch() {
+        _x=$_o _y=$_so; [ "$1 $2" != "$(gatygo_way_url "$_w" "${1%/json}") $(gatygo_way_ua "$_w")" ] || _x=$_a _y=$_sa
+        case $1 in *//spare.*) _x=$_y ;; esac
+        case $_x in drop) return 2 ;; [2-5]??) echo "$_x"; return 1 ;; esac
+        cp "$_x" "$4"; if [ "$_x" = limit ]; then cp hdr.limit "$5"; else cp hdr "$5"; fi; echo 200
+    }
+    gatygo_core_ensure() { :; }; gatygo_routing_receive() { :; }; gatygo_fetched_note() { :; }; gatygo_suburl_record() { :; }; gatygo_relay_moved() { return 1; }
+    gatygo_suburl_spares() { [ -z "$_sa" ] || echo "fallback http://spare.example/s"; }
+    _gatygo_update_geo() { _gatygo_geo_ok=0 _gatygo_geo_dl=0 _gatygo_geo_fail=0 _gatygo_own='' _gatygo_rec='' _gatygo_urls='' _gatygo_had='' _gatygo_mark=''; }
+    gatygo_apply_profile() { echo same > "$GATYGO_RUN/swap-result"; : > "$GATYGO_STATE/xray.json"; }
+    gatygo_result() { _code=$2; }; gatygo_log() { :; }
+    _now=1800000000; date() { echo "$_now"; }
+    # _set WAY [1]: it brought the servers (1: links)
+    _set() {
+        _w=$1; rm -f "$GATYGO_STATE"/*; : > "$GATYGO_STATE/xray.json"; cp servers "$GATYGO_STATE/subscription.json"
+        gatygo_way_save "$_w" http://link.example/s "${2:-}"
+    }
+    _look() {
+        if [ -f "$GATYGO_STATE/refused.json" ]; then printf R; return; fi
+        for _f in servers:K json:J one:1; do ! cmp -s "${_f%:*}" "$GATYGO_STATE/subscription.json" || { printf %s "${_f#*:}"; return; }; done; printf L
+    }
+    _kept() { case $(_way) in "$_w") echo = ;; '') echo - ;; *) echo "$(_way)" ;; esac; }
+    # _run WAY ANSWER OTHERS [SPARE'S ANSWER] [SPARE'S OTHERS]
+    _run() { _set "$1"; _a=$2 _o=$3 _sa=${4:-} _so=${5:-}; for _i in 1 2 3; do _gatygo_update; _look; done; _kept; }
+    "$@"
+) 2>>"$tmp/stderr.log"; }
+_rows() { while read -r _w1 _a1 _; do
+    printf '%s %s' "$_w1" "$_a1"; for _o1 in message one links json limit; do printf ' %s' "$(_run "$_w1" "$_a1" $_o1)"; done; echo
+done; }
+cat > "$tmp/table.want" <<'EOF'
+gatygo 502 KKK= KKK= KKK= JJJmixed RRR=
+mixed 502 KKK= KKK= KKK= JJJgatygo RRR=
+mixed-json 502 KKK= KKK= KKK= JJJgatygo RRR=
+v2rayn 502 KKK= KKK= KKK= JJJgatygo RRR=
+gatygo drop KKK= KKK= KKK= JJJmixed RRR=
+mixed drop KKK= KKK= KKK= JJJgatygo RRR=
+mixed-json drop KKK= KKK= KKK= JJJgatygo RRR=
+v2rayn drop KKK= KKK= KKK= JJJgatygo RRR=
+gatygo 403 RRR- 111mixed LLLmixed JJJmixed RRR-
+mixed 403 KKK- K11gatygo LLLgatygo JJJgatygo RRR=
+mixed-json 403 RRR- 111mixed LLLgatygo JJJgatygo RRR=
+v2rayn 403 KRR- K11gatygo LLLgatygo JJJgatygo RRR=
+gatygo message RRR= 111mixed LLLmixed JJJmixed RRR=
+mixed message RRR= RRR= LLLgatygo JJJgatygo RRR=
+mixed-json message RRR= RRR= LLLgatygo JJJgatygo RRR=
+v2rayn message RRR= RRR= LLLgatygo JJJgatygo RRR=
+gatygo limit RRR= RRR= RRR= RRR= RRR=
+mixed limit RRR= RRR= RRR= JJJgatygo RRR=
+mixed-json limit RRR= RRR= RRR= JJJgatygo RRR=
+v2rayn limit RRR= RRR= RRR= JJJgatygo RRR=
+EOF
+_table _rows < "$tmp/table.want" > "$tmp/table.got"
+while read -r _l; do _k="${_l% * * * * *}"; assert_eq "$_l" "$(grep "^$_k " "$tmp/table.got")" "$_k; the others get message one links json limit"; done < "$tmp/table.want"
+# how long an outage is one: 3 days from the first update that had another answer to pass over. _t DAYS [ANSWER]:
+# an update so many days after the first
+_days() {
+    _t() { _now=$((1800000000 + $1 * 86400)); [ -z "${2:-}" ] || _a=$2; _gatygo_update; _look; }
+    _note() { _gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT; }
+    _begin() { _set "$1" "${4:-}"; _a=$2 _o=$3 _sa='' _so=''; }
+    _begin mixed-json 502 message; _t 0; _i0=$(_ino); _t 1; _t 2; [ "$(_ino)" = "$_i0" ] && printf ' once '; _t 3; _t 4; _kept
+    for _x1 in one links; do _begin gatygo drop $_x1; _t 0; _t 2; _t 3; _kept; done
+    _begin mixed-json 502 message; _t 0; _t 2 servers; _t 2 502; _t 4; _t 5; echo " answered between"
+    _begin mixed-json 502 message; _t 0; _o=page; _t 2 page; echo " a web page is an answer:$(_note)"
+    _begin mixed-json drop drop; _t 0; _o=message; _t 9; _t 11; _t 12; echo " nobody answered at first"
+    _begin mixed-json 502 message; gatygo_way_out 2000000000; _t 0; _t 2; _t 3; echo " noted by a clock that was ahead"
+    _begin mixed-json 502 message; GATYGO_SYSROOT=$tmp/tb/boot; mkdir -p boot/proc; echo "599.00 1.00" > boot/proc/uptime
+    _t 0; printf '%s' "$(_note)"; gatygo_way_out 1; _t 0; echo "600.00 1.00" > boot/proc/uptime; _t 0; echo " the clock right after a boot"
+    _begin mixed-json 502 message; _t 0; uci set gatygo.main.sub_url=http://new.example/s; _t 0 json; echo " a new link:$(_note)"
+    uci set gatygo.main.sub_url=http://link.example/s
+    echo "$(_begin mixed 502 links 1; _t 0; _kept) links in use, links from another name"
+    echo "$(_run mixed-json 502 502 404 message) the link is out, a message at the spare, no /json there"
+    echo "$(_run mixed-json drop drop 404 404) the link is out, the spare has nothing"
+    echo "$(_run mixed-json 502 502 message message) the link is out, a message to that way at the spare"
+    echo "$(_run gatygo one limit) one server to gatygo's name, the device limit to the next"
+}
+_table _days > "$tmp/days.got"
+while read -r _l; do read -r _g <&3; assert_eq "$_l" "$_g" "an outage of the saved way: $_l"; done 3< "$tmp/days.got" <<'EOF'
+KKK once RR=
+KK1mixed
+KKLmixed
+KKKKR answered between
+KK a web page is an answer:
+KKKR nobody answered at first
+KKR noted by a clock that was ahead
+KKR the clock right after a boot
+KJ a new link:
+Lgatygo links in use, links from another name
+KKK= the link is out, a message at the spare, no /json there
+KKK= the link is out, the spare has nothing
+RRR= the link is out, a message to that way at the spare
+RRR= one server to gatygo's name, the device limit to the next
+EOF
 _to sub; _calls >/dev/null
 # a refusal's answer without some of the headers: what it lacks stays, of the same link
 _answers "$(cat "$FIXTURES/subscription.json")" 'profile-title: Example VPN' 'support-url: https://example.com/support' 'profile-update-interval: 3' 'announce: Hello' 'subscription-always-hwid-enable: 1'

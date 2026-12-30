@@ -101,9 +101,20 @@ gatygo_way_links() {
 # gatygo_way_save WAY URL [1] — keep WAY for the link URL, 1: it brought a list of links (0600, atomic); a file that already says so
 # is left alone: the router's flash is not written on every update
 gatygo_way_save() {
-    _gatygo_wfile="$GATYGO_STATE/sub-way.env"
     _gatygo_wnew=$(printf 'GATYGO_WAY=%s\nGATYGO_WAY_FOR=%s' "$(gatygo_shquote "$1")" "$(gatygo_shquote "$(_gatygo_way_for "$2")")")
     [ "${3:-}" != 1 ] || _gatygo_wnew=$(printf "%s\nGATYGO_WAY_LINKS='1'" "$_gatygo_wnew")
+    _gatygo_way_write
+}
+
+# gatygo_way_out [TIME] — note in the file since when the way is out, or that it is not any more
+gatygo_way_out() {
+    [ -f "$GATYGO_STATE/sub-way.env" ] || return 0
+    _gatygo_wnew=$(grep -v '^GATYGO_WAY_OUT=' "$GATYGO_STATE/sub-way.env")
+    [ -z "${1:-}" ] || _gatygo_wnew=$(printf "%s\nGATYGO_WAY_OUT='%s'" "$_gatygo_wnew" "$1")
+    _gatygo_way_write
+}
+_gatygo_way_write() {
+    _gatygo_wfile="$GATYGO_STATE/sub-way.env"
     [ "$(cat "$_gatygo_wfile" 2>/dev/null)" = "$_gatygo_wnew" ] && return 0
     printf '%s\n' "$_gatygo_wnew" > "$_gatygo_wfile.tmp" && chmod 600 "$_gatygo_wfile.tmp" \
         && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"

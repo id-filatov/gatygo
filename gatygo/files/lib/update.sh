@@ -304,7 +304,8 @@ _gatygo_reload() {
 #     no server in it is one           it is a message in place of the subscription, kept in
 #                                      _gatygo_told, its headers in DIR/told.env: the next way
 #     one server, to gatygo's name     the same message may be on a real address: one more way is
-#                                      asked, and its list is taken when its servers are others
+#                                      asked, and its list is taken when its servers are others;
+#                                      SAVED_WAY speaks for itself, that one server is dropped then
 #   200, a list of links               kept (lib/links.jq) and the next way: it has no routing, Xray JSON
 #                                      from any way goes first; done at once when SAVED_WAY brought
 #                                      one the last time too (_gatygo_way_l)
@@ -314,10 +315,10 @@ _gatygo_reload() {
 # SAVED_WAY, and is given 10 s at most. Sets _gatygo_used (the address), _gatygo_at (the address
 # that answered, as "<kind> <url>"), _gatygo_got (the way), _gatygo_code (the status of
 # the link's first request in a way other than gatygo's name and /json, else that of gatygo's name)
-# and _gatygo_refused (1 when SAVED_WAY was refused: the next update starts over), _gatygo_outage (when its
-# last request ended with an outage: the status, or none); _gatygo_links is 1 when the subscription is a
-# list of links. exit 0 done, 1 no address answered 200, 2 the device limit, 3 an address answered, but no
-# way gave a subscription; with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and
+# and _gatygo_refused (1 when SAVED_WAY was refused: the next update starts over), _gatygo_outage (SAVED_WAY
+# is out, and no address gave it a 200 after that: the status, or none); _gatygo_links is 1 when the
+# subscription is a list of links. exit 0 done, 1 no address answered 200 or SAVED_WAY is out
+# (_gatygo_outage_holds), 2 the device limit, 3 an address answered, but no way gave a subscription; with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and
 # DIR/nohwid.env has the headers of an answer to another name than gatygo's own that wants the device ID
 # (x-hwid-not-supported; _gatygo_ownhwid is 1 when gatygo's name got one). With 2 and with _gatygo_told,
 # DIR/rows.json has the rows. _gatygo_other is 1 when another name than gatygo's own was answered 200.
@@ -326,8 +327,38 @@ _gatygo_sub_download() {
     rm -rf "$3/links"
     _gatygo_sub_ask "$@"
     _gatygo_sa=$?
+    # the one place where an outage of SAVED_WAY is decided on: the servers in use stay, whatever the other
+    # names got, but for the device limit, a Xray JSON list of several servers (one may be a message on a
+    # real address), and links where links are in use
+    if [ -n "$_gatygo_outage" ]; then
+        case $_gatygo_sa:$_gatygo_jkind:$_gatygo_way_l$_gatygo_lkind:${_gatygo_told:+1}$_gatygo_ownhwid in
+            2:* | 0:many:* | [13]:*:1many:*) ;;
+            # (nobody else said a thing)
+            1:*:[01]:0) ;;
+            *) if _gatygo_outage_holds; then
+                _gatygo_told='' _gatygo_told_by='' _gatygo_ownhwid=0 _gatygo_code=$_gatygo_outage
+                rm -f "$3/nohwid.env"
+                return 1
+            fi ;;
+        esac
+    fi
+    # SAVED_WAY got a message, another name one server: that is the message too
+    case $1 in '' | gatygo) ;; *) [ "$_gatygo_sa:$_gatygo_jkind:$_gatygo_told_by" != "0:one:$1" ] || _gatygo_sa=3 ;; esac
     case $_gatygo_sa:$_gatygo_lkind in [13]:?*) ;; *) return "$_gatygo_sa" ;; esac
     _gatygo_links_take "$3"
+}
+
+# _gatygo_outage_holds — exit 0 while an outage of the saved way is one: for 3 days from the first update
+# that had another answer to pass over; then the other answers count. sub-way.env has that time. The
+# router's clock may be unset after a boot: in its first 10 minutes nothing is noted and nothing ends. A
+# time in the future was noted by a wrong clock: the days are counted anew
+_gatygo_outage_holds() {
+    [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] || return 0
+    _gatygo_up=$(cut -d. -f1 "$GATYGO_SYSROOT/proc/uptime" 2>/dev/null)
+    [ "${_gatygo_up:-0}" -ge 600 ] || return 0
+    _gatygo_now=$(date +%s) _gatygo_since=$(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
+    if [ -z "$_gatygo_since" ] || [ "$_gatygo_since" -gt "$_gatygo_now" ]; then gatygo_way_out "$_gatygo_now"; return 0; fi
+    [ $((_gatygo_now - _gatygo_since)) -lt 259200 ]
 }
 
 # _gatygo_links_keep DIR — the answer in DIR/body when it is a list of links: kept in DIR/links, one of
@@ -388,7 +419,7 @@ _gatygo_links_note() {
 # _gatygo_sub_ask SAVED_WAY HWID DIR [ADDRESS] — the requests of _gatygo_sub_download
 _gatygo_sub_ask() {
     _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
-    _gatygo_told='' _gatygo_told_by='' _gatygo_one='' _gatygo_other=0 _gatygo_ownhwid=0 _gatygo_outage=''
+    _gatygo_told='' _gatygo_told_by='' _gatygo_one='' _gatygo_other=0 _gatygo_ownhwid=0 _gatygo_outage='' _gatygo_jkind=''
     rm -f "$3/nohwid.env"
     if [ -n "${4:-}" ]; then
         _gatygo_addrs=$4
@@ -414,7 +445,12 @@ _gatygo_sub_ask() {
             _gatygo_c=$(gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$_gatygo_addr")" "$(gatygo_way_ua "$_gatygo_k")" \
                 "$2" "$3/body" "$3/hdr" "$_gatygo_tries" "$_gatygo_lvl" "$_gatygo_maxt")
             _gatygo_rc=$?
+            [ "$_gatygo_k" != "$1" ] || _gatygo_one=''
             if [ -n "$_gatygo_one" ]; then
+                if [ "$_gatygo_rc" -eq 0 ]; then
+                    gatygo_parse_headers "$3/hdr" > "$3/headers.env"
+                    [ "$(_gatygo_env_get "$3/headers.env" GATYGO_HWID_MAX_DEVICES)" != 1 ] || { _gatygo_rows_keep "$3"; return 2; }
+                fi
                 # gatygo's name got one server, at this address: the other name's list, when its servers
                 # are others, else that one
                 if [ "$_gatygo_rc" -eq 0 ] && gatygo_sub_validate "$3/body" 2>/dev/null \
@@ -437,11 +473,12 @@ _gatygo_sub_ask() {
                 fi
             fi
             if [ "$_gatygo_k" = "$1" ]; then
-                _gatygo_outage=''
                 case $_gatygo_rc:$_gatygo_c in
+                    0:*) _gatygo_outage=''; gatygo_way_out ;;
                     2:*) _gatygo_outage=none ;;
                     1:5?? | 1:408 | 1:429) _gatygo_outage=$_gatygo_c ;;
-                    1:*) _gatygo_refused=1 ;;
+                    # (a spare that turns away the way the link is out for says nothing of it)
+                    *) [ -n "$_gatygo_outage" ] || _gatygo_refused=1 ;;
                 esac
             fi
             # gatygo's name refused or dropped: the next way
@@ -452,7 +489,7 @@ _gatygo_sub_ask() {
             fi
             if [ "$_gatygo_rc" -ne 0 ]; then
                 [ "$_gatygo_k" != mixed-json ] || continue
-                [ "$_gatygo_k" != "$1" ] || [ -z "$_gatygo_outage" ] || continue
+                [ "$_gatygo_k" != "$1" ] || case $_gatygo_c in 5?? | 408 | 429) continue ;; esac
                 [ "$_gatygo_answered" = 0 ] || return 3
                 break
             fi
@@ -464,7 +501,8 @@ _gatygo_sub_ask() {
                 if [ "$_gatygo_k" = gatygo ]; then _gatygo_ownhwid=1; else cp "$3/headers.env" "$3/nohwid.env"; fi
             fi
             if gatygo_sub_validate "$3/body" 2>/dev/null; then
-                case $_gatygo_k:$(gatygo_sub_kind "$3/body" "$(gatygo_direct_dns)") in
+                _gatygo_jkind=$(gatygo_sub_kind "$3/body" "$(gatygo_direct_dns)")
+                case $_gatygo_k:$_gatygo_jkind in
                     *:none)
                         _gatygo_told_keep "$3/body" "$3"
                         gatygo_log info "subscription: a message in place of the servers to the $_gatygo_k request"
@@ -721,10 +759,7 @@ _gatygo_update() {
         rm -f "$GATYGO_STATE/sub-way.env"
         gatygo_log info "subscription: the $_gatygo_asked request failed; the next update tries every way again"
     fi
-    case ${_gatygo_outage:+out:}$_gatygo_dl:$_gatygo_told_by in
-        # the way that brought the servers is out: what the other names get is no refusal, and the way is
-        # kept, or the next update would take it for one
-        out:[13]:*) _gatygo_dl=1 _gatygo_told='' _gatygo_code=$_gatygo_outage ;;
+    case $_gatygo_dl:$_gatygo_told_by in
         [13]: | [13]:gatygo)
             if [ -f "$_gatygo_w/nohwid.env" ]; then
                 mv "$_gatygo_w/nohwid.env" "$_gatygo_w/told.env"; echo '[]' > "$_gatygo_w/rows.json"

@@ -98,6 +98,10 @@ gatygo_way_save happ "$L"
 assert_eq "$_ino" "$(ls -i "$GATYGO_STATE/sub-way.env" | awk '{print $1}')" "the same way again: the file is not rewritten"
 gatygo_way_save mixed-json "$L"
 assert_eq "mixed-json" "$(gatygo_way_saved "$L")" "another way replaces it"
+gatygo_way_out 1800000000
+assert_eq "mixed-json 1800000000" "$(gatygo_way_saved "$L") $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)" "since when it is out is noted beside it"
+gatygo_way_out
+assert_eq "mixed-json " "$(gatygo_way_saved "$L") $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)" "and goes when it answers"
 
 # --- gatygo_curl: a name the router's DNS does not find is asked of the resolver outside the tunnel
 # (the nslookup stub), the names of redirects too; found ones are kept for the update
