@@ -12,14 +12,14 @@ GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
 
 # gatygo_forget — exit 0 done, 2 an update is running (nothing touched), 1 the VPN could not be
 # stopped (nothing erased), 3 the settings could not be written (a full overlay: the link may
-# still be in the config), 4 a state path is not absolute (nothing touched)
+# still be in the config), 4 a state path is not absolute, 5 /tmp is full (nothing touched)
 gatygo_forget() {
     # the one guard between an empty or relative path and `rm -rf /*`; config.sh never gives one
     case $GATYGO_STATE:$GATYGO_RUN in /?*:/?*) ;; *) return 4 ;; esac
     # an upgrade of gatygo rebuilds the config with the settings it finds: not under its feet
     gatygo_locked upgrade && return 2
     # an update is never cut off halfway through writing its files
-    gatygo_update_lock || return 2
+    gatygo_update_lock || { [ $? = 2 ] && return 5; return 2; }
     # a link or anything in the state dir: there is a subscription to remove (and to log)
     _gatygo_had=0
     [ -n "$GATYGO_SUB_URL" ] || [ -n "$(ls -A "$GATYGO_STATE" 2>/dev/null)" ] && _gatygo_had=1

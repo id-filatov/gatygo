@@ -152,7 +152,9 @@ return view.extend({
 
 	handleStart: function(ev) {
 		var before = JSON.stringify(this.run());
-		return callUpgrade('start').then(L.bind(function() {
+		return callUpgrade('start').then(L.bind(function(r) {
+			// /tmp is full: nothing was launched, and there is no progress file to say so
+			if (r && r.code == 'no_memory') return ui.addNotification(null, E('p', _('The router ran out of memory. Reboot the router and try again.')), 'error');
 			this.before = before;
 			this.startedAt = Date.now();
 			this.update();

@@ -390,7 +390,7 @@ gatygo_geo_damaged() {
 # new release may lack a tag it names), and put in place under the update lock, only when they are
 # still the recorded ones (an update or `gatygo forget` may have come meanwhile). A config with the
 # user's own routing or the provider's record they do not fit is built again, without the categories
-# they lack. exit 0 they are in place, 1 they could not be downloaded, or what came is no geo file, 2
+# they lack. exit 0 they are in place, 1 they could not be downloaded, what came is no geo file, or /tmp is full, 2
 # the installed dats have no mark (nothing done), 3 an update runs (try again later), 4 they do not fit
 # the config; 1, 3, 4: nothing touched. Sets _gatygo_rd to 1 when what came is no geo file.
 gatygo_geo_restore() {
@@ -428,7 +428,7 @@ gatygo_geo_restore() {
         fi
         rm -rf "$_gatygo_rs/test"
     fi
-    if ! gatygo_update_lock; then rm -rf "$_gatygo_rs"; return 3; fi
+    gatygo_update_lock || { _gatygo_rr=$?; rm -rf "$_gatygo_rs"; [ "$_gatygo_rr" = 2 ] && return 1; return 3; }
     _gatygo_rr=2
     if [ "$(gatygo_geo_mark)" = "$_gatygo_rm" ] && gatygo_geo_source_matches "$_gatygo_rgs" "$_gatygo_rgi"; then
         _gatygo_rr=0

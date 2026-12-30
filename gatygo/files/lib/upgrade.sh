@@ -200,6 +200,14 @@ _gatygo_upgrade_kb() {
     case $1 in '' | *[!0-9]*) echo 0 ;; *) echo "$1" ;; esac
 }
 
+# _gatygo_upgrade_no_memory [FILE] — the run failed: /tmp is full. FILE, what came of a download, goes: the
+# progress file needs the room
+_gatygo_upgrade_no_memory() {
+    _gatygo_ufree=$(_gatygo_upgrade_kb "$(gatygo_upgrade_free_kb "$GATYGO_UPGRADE_TMP")")
+    [ -z "${1:-}" ] || rm -f "$1"
+    gatygo_upgrade_fail no_memory 1 $((_gatygo_ufree / 1024))
+}
+
 # _gatygo_upgrade_get URL FILE [SECONDS] — one download, quiet; prints the HTTP status, exit as curl
 _gatygo_upgrade_get() {
     curl -fsSL --proto '=http,https' --connect-timeout 15 --max-time "${3:-60}" -w '%{http_code}' -o "$2" "$1" 2>/dev/null
@@ -224,7 +232,10 @@ _gatygo_upgrade_fetch() {
 # The first refusal fails the run, exit 1.
 gatygo_upgrade_preflight() {
     _gatygo_uw=$1
-    gatygo_update_lock || { gatygo_upgrade_fail busy; return 1; }
+    gatygo_update_lock || {
+        if [ $? = 2 ]; then _gatygo_upgrade_no_memory; else gatygo_upgrade_fail busy; fi
+        return 1
+    }
     _gatygo_upgrade_fetch "$(gatygo_upgrade_api)/latest" "$_gatygo_uw/release.json" no_release || return 1
     gatygo_upgrade_release "$_gatygo_uw/release.json" > "$_gatygo_uw/new.json" \
         && _gatygo_up_new=$(jq -r .version "$_gatygo_uw/new.json") \
@@ -398,14 +409,19 @@ gatygo_upgrade_restart() {
 gatygo_upgrade_rollback() {
     _gatygo_uw=$1 _gatygo_uok=0
     gatygo_log warn "upgrade: putting gatygo $GATYGO_VERSION back"
-    # the update lock again (the rebuild let it go): no update writes the state dir meanwhile
+    # the update lock again (the rebuild let it go): no update writes the state dir meanwhile. The new
+    # packages are of no use any more: in a full /tmp they are the room for it
+    rm -rf "$_gatygo_uw/new"
     if [ "$(cat "$GATYGO_RUN/update.lock/pid" 2>/dev/null)" != "$$" ]; then
         _gatygo_ui=0
-        until gatygo_update_lock || [ "$_gatygo_ui" -ge 300 ]; do
+        until gatygo_update_lock; do
+            _gatygo_uok=$?
+            if [ "$_gatygo_ui" -ge 300 ]; then [ "$_gatygo_uok" != 2 ] || return 1; break; fi
             _gatygo_ui=$((_gatygo_ui + 1))
             sleep 1
         done
     fi
+    _gatygo_uok=0
     gatygo_update_to_init
     [ "$_gatygo_up_running" = 1 ] && env $(_gatygo_upgrade_env) "$GATYGO_INIT" stop >/dev/null 2>&1
     # the one guard between an empty or relative path and `rm -rf /*` (as in forget.sh)
@@ -449,12 +465,17 @@ _gatygo_upgrade_abort() {
 # gatygo_upgrade_run — the whole upgrade, one at a time (another one running: exit 0, its
 # progress file stays). Every step marks its outcome in $GATYGO_RUN/upgrade.json.
 gatygo_upgrade_run() {
-    gatygo_lock upgrade || return 0
+    gatygo_lock upgrade || {
+        [ $? = 2 ] || return 0
+        gatygo_upgrade_begin "$GATYGO_VERSION" ""
+        _gatygo_upgrade_no_memory
+        return 1
+    }
     # started from a shell that may go away (ssh): a hangup must not cut the upgrade off
     trap '' HUP
     _gatygo_uwork=$(mktemp -d "$GATYGO_UPGRADE_TMP/gatygo-upgrade.XXXXXX" 2>/dev/null) || {
         gatygo_upgrade_begin "$GATYGO_VERSION" ""
-        gatygo_upgrade_fail no_memory 1 $(($(_gatygo_upgrade_kb "$(gatygo_upgrade_free_kb "$GATYGO_UPGRADE_TMP")") / 1024))
+        _gatygo_upgrade_no_memory
         gatygo_unlock upgrade
         return 1
     }

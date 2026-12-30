@@ -106,6 +106,16 @@ touch -t 202601010000 "$GATYGO_RUN/update.lock"
 assert_exit 1 "an old lock without a pid was left behind: not held" gatygo_updating
 assert_exit 0 "and is taken over" gatygo_update_lock
 gatygo_update_unlock
+# the pid cannot be written: not taken, and not taken for held; no directory stays behind
+full_tmp "$tmp/full"
+assert_eq "2 none" "$(PATH="$tmp/full:$PATH"; gatygo_update_lock 2>/dev/null; echo "$? $(ls -d "$GATYGO_RUN/update.lock" 2>/dev/null || echo none)")" "no room for the pid"
+mkdir -p "$GATYGO_RUN/update.lock"; echo 999999 > "$GATYGO_RUN/update.lock/pid"
+assert_eq "2 none" "$(PATH="$tmp/full:$PATH"; gatygo_update_lock 2>/dev/null; echo "$? $(ls -d "$GATYGO_RUN/update.lock" 2>/dev/null || echo none)")" "nor when a dead one's is taken over"
+gatygo_update_lock
+assert_eq "1 $$" "$(PATH="$tmp/full:$PATH"; gatygo_update_lock 2>/dev/null; echo "$? $(cat "$GATYGO_RUN/update.lock/pid")")" "another's lock is held all the same, and stays"
+gatygo_update_unlock
+assert_exit 0 "there is room again: taken" gatygo_update_lock
+gatygo_update_unlock
 
 # --- next update: cron slots in local time (tests run in UTC)
 export TZ=UTC

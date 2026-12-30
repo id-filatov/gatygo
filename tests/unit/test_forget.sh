@@ -89,6 +89,12 @@ assert_eq "https://panel.example.com/sub/SECRETTOKEN" "$(uci get gatygo.main.sub
 assert_eq "$_upd" "$(cat "$GATYGO_RUN/update.lock/pid")" "the update keeps its lock"
 kill "$_upd" 2>/dev/null; wait "$_upd" 2>/dev/null
 
+# --- /tmp is full to the last byte: no lock, nothing is touched, and it is not told as busy
+_populate; full_tmp "$tmp/full"; rm -rf "$GATYGO_RUN/update.lock"
+assert_eq "the router ran out of memory (is /tmp full?) 5" "$(_m=$(PATH="$tmp/full:$PATH" sh "$CLI" forget 2>&1 >/dev/null); echo "$_m $?")" "a full /tmp: says so"
+assert_eq " x" "$(cat "$GATYGO_INIT_LOG") $(cat "$GATYGO_STATE/subscription.json")" "the service and the subscription are left alone"
+assert_exit 1 "no lock stays" test -e "$GATYGO_RUN/update.lock"
+
 # --- geo files gatygo did not download (no record of their source) are not its to delete
 _populate; rm -f "$GATYGO_STATE/geo-source.env"
 sh "$CLI" forget 2>/dev/null

@@ -58,11 +58,14 @@ assert_eq "1" "$(grep -c '^connect https://panel.example.com/sub/a b&c$' "$GATYG
 assert_eq "true" "$(call connect '{"url":"vless://u@h.example:443?type=tcp#My 🇩🇪"}' | jq .started)" "connect takes a server's key"
 assert_eq "true" "$(call connect '{"url":"ss://YTpi@h.example:1"}' | jq .started)" "an ss key too"
 assert_eq "link required" "$(call connect '{"url":"ftp://x"}' | jq -r .error)" "connect wants an http(s) link"
+assert_eq '{"result":"error","code":"no_memory"}' "$(GATYGO_CLI_SELECT_RC=5 call select '{"profile":"📍 Bravo"}')" "select with a full /tmp: the status has nothing of it"
+
 # --- forget: waits for the CLI (seconds), its exit code becomes the result
 assert_eq '{"result":"ok"}' "$(call forget)" "forget done"
 assert_eq '{"result":"busy"}' "$(GATYGO_CLI_FORGET_RC=2 call forget)" "an update is running"
 assert_eq '{"result":"error","message":"the VPN could not be stopped"}' "$(GATYGO_CLI_FORGET_RC=1 call forget | jq -c .)" "any other failure carries the CLI's words"
-assert_eq "3" "$(grep -c '^forget$' "$GATYGO_CLI_LOG")" "every call reached the CLI"
+assert_eq "no_memory" "$(GATYGO_CLI_FORGET_RC=5 call forget | jq -r .code)" "a full /tmp"
+assert_eq "4" "$(grep -c '^forget$' "$GATYGO_CLI_LOG")" "every call reached the CLI"
 # the page may call it, and revert its own pending gatygo changes first
 ACL=/src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json
 assert_exit 0 "ACL: forget is a write method" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("forget")' "$ACL"
@@ -75,6 +78,7 @@ assert_eq "1" "$(grep -c '^restore - bg$' "$GATYGO_CLI_LOG")" "applied in the ba
 assert_eq '{"result":"busy"}' "$(GATYGO_CLI_RESTORE_RC=2 call restore '{"data":"x"}')" "an update is running"
 assert_eq '{"result":"not_backup"}' "$(GATYGO_CLI_RESTORE_RC=3 call restore '{"data":"x"}')" "another file"
 assert_eq '{"result":"error","message":"the settings could not be written"}' "$(GATYGO_CLI_RESTORE_RC=1 call restore '{"data":"x"}' | jq -c .)" "any other failure carries the CLI's words"
+assert_eq "no_memory" "$(GATYGO_CLI_RESTORE_RC=5 call restore '{"data":"x"}' | jq -r .code)" "a full /tmp"
 assert_exit 0 "ACL: both are write methods" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("backup") and index("restore")' "$ACL"
 assert_exit 1 "ACL: neither is a read method" jq -e '.["luci-app-gatygo"].read.ubus.gatygo | index("backup") or index("restore")' "$ACL"
 # --- the user's rules: statuses and the site check, both read-only

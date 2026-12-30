@@ -453,6 +453,8 @@ return view.extend({
 		return this.run('select', callSelect(profile).then(function(r) {
 			if (r && r.result == 'busy')
 				ui.addNotification(null, E('p', _('The country cannot be changed now: the router is updating the subscription or applying settings. Try again in a minute.')), 'warning');
+			else if (r && r.code == 'no_memory')
+				ui.addNotification(null, E('p', _('The router ran out of memory. Reboot the router and try again.')), 'error');
 		}));
 	},
 
@@ -614,7 +616,7 @@ return view.extend({
 		case 'settings_failed':
 			// updates only by hand: no download follows Save & Apply to report what went wrong
 			p.title = _('The changes were not applied');
-			p.text = running ? _('xray does not start with the new settings, so the VPN works with the previous ones. Undo the last change and press Save & Apply.')
+			p.text = (lu.text == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : running ? _('xray does not start with the new settings, so the VPN works with the previous ones. Undo the last change and press Save & Apply.')
 				: _('xray does not start with the new settings. Undo the last change and press Save & Apply.');
 			break;
 		case 'profile_missing':

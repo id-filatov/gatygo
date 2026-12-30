@@ -1026,6 +1026,15 @@ _nr=$(
 )
 assert_eq "1 write_failed null  $_s0" "$_nr $(_last CODE) $(_refused) $(_calls) $(_st)" "no room in /tmp for the rows: write_failed, all stays"
 assert_eq "no_memory|0" "$(_last TEXT)|$(_last MESSAGE | grep -c 'flash full')" "the memory is to blame, not the flash"
+_to sub; _calls >/dev/null; _s0=$(_st)
+# full to the last byte: no lock can be taken. Told as it is, not as an update that runs, and nothing goes on without it
+full_tmp "$tmp/full"; _full() { PATH="$tmp/full:$PATH" sh "$CLI" "$@" 2>>"$tmp/stderr.log"; echo "$? $(ls -d "$GATYGO_RUN"/*.lock 2>/dev/null)"; }
+rm -f "$GATYGO_STATE/last-update.env"; assert_eq "1  write_failed no_memory" "$(_full update) $(_last CODE) $(_last TEXT)" "update"
+_p0=$(uci -q get gatygo.main.profile); assert_eq "5  $_p0 $_s0" "$(_full select "📍 Bravo") $(uci -q get gatygo.main.profile) $(_st)" "select: not busy, nothing is saved"
+_t0=$(date +%s); assert_eq "1  $_s0" "$(_full apply wait) $(_st)" "apply"; assert_exit 0 "which does not wait a minute for it" test $(($(date +%s) - _t0)) -lt 10
+uci set gatygo.main.update_interval=off; assert_eq "1  settings_failed no_memory" "$(_full apply) $(_last CODE) $(_last TEXT)" "with updates only by hand it is the result"
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 write_failed" "$? $(_last CODE)" "there is room again: the last update's result is back"; uci delete gatygo.main.update_interval
+uci set gatygo.main.profile="$_p0"; rm -f "$GATYGO_RUN/last-select.env"
 # the refusal ends while status runs
 _to sub-maxdev; _calls >/dev/null; printf '#!/bin/sh\nrm -f "%s/refused.json"\necho "Xray 1.0 (x)"\n' "$GATYGO_STATE" > "$tmp/xray-late"; chmod +x "$tmp/xray-late"
 assert_eq "device_limit 1.0" "$(GATYGO_XRAY="$tmp/xray-late" sh "$CLI" status | jq -r '"\(.refused.code) \(.xray_version)"')" "status answers all the same"

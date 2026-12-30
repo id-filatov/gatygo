@@ -36,11 +36,12 @@ case $1 in
 					exit 0
 				}
 				"$GATYGO" select "$_p" >/dev/null 2>&1
-				# 2: an update or a delete holds the lock, nothing was switched
-				[ $? -eq 2 ] && {
-					echo '{"result":"busy"}'
-					exit 0
-				}
+				case $? in
+					# an update or a delete holds the lock, nothing was switched
+					2) echo '{"result":"busy"}'; exit 0 ;;
+					# /tmp is full, the status may have nothing of it
+					5) echo '{"result":"error","code":"no_memory"}'; exit 0 ;;
+				esac
 				"$GATYGO" status | jq -c '{result: .last_select.result, code: .last_select.code, profile: .profile_used, message: .last_select.message}'
 				;;
 			check)
@@ -74,6 +75,7 @@ case $1 in
 				case $? in
 					0) echo '{"result":"ok"}' ;;
 					2) echo '{"result":"busy"}' ;;
+					5) echo '{"result":"error","code":"no_memory"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;
@@ -86,6 +88,7 @@ case $1 in
 					0) echo '{"result":"ok"}' ;;
 					2) echo '{"result":"busy"}' ;;
 					3) echo '{"result":"not_backup"}' ;;
+					5) echo '{"result":"error","code":"no_memory"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;

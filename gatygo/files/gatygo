@@ -34,6 +34,7 @@
 #   gatygo version
 GATYGO_LIB=${GATYGO_LIB:-/usr/lib/gatygo}
 . "$GATYGO_LIB/config.sh"
+_no_memory='the router ran out of memory (is /tmp full?)'
 
 usage() {
 	echo "usage: gatygo start|stop|restart|connect <url|key>|forget|backup|restore <file|-> [bg]|update [settings]|relay-check|resolver-check|select <profile>|apply [wait]|check [fresh]|ping [kept]|route <domain|address>|rules|routing [lists <source>|find <source> <domain|address>]|devices|apps [allow|reject|forget <id>]|app-api|status|nodes|log [N]|updating|cron-sync|watch|upgrade due|check|start|running|run|dismiss|newurl dismiss|version" >&2
@@ -68,6 +69,7 @@ cmd_forget() {
 	0) return 0 ;;
 	2) echo "an update is running; try again when it finishes" >&2; return 2 ;;
 	3) echo "the settings could not be written" >&2; return 1 ;;
+	5) echo "$_no_memory" >&2; return 5 ;;
 	4) echo "refusing to erase: the state paths are not absolute" >&2; return 1 ;;
 	*) echo "the VPN could not be stopped" >&2; return 1 ;;
 	esac
@@ -90,8 +92,7 @@ cmd_restore() {
 	_backup_env
 	_file=$1
 	if [ "$1" = - ]; then
-		_file=$(mktemp) || return 1
-		cat > "$_file"
+		_file=$(mktemp) && cat 2>/dev/null > "$_file" || { rm -f "$_file"; echo "$_no_memory" >&2; return 5; }
 	fi
 	gatygo_restore "$_file"
 	_rc=$?
@@ -101,6 +102,7 @@ cmd_restore() {
 	2) echo "an update is running; try again when it finishes" >&2; return 2 ;;
 	3) echo "not a gatygo backup" >&2; return 3 ;;
 	4) echo "the VPN could not be stopped" >&2; return 1 ;;
+	5) echo "$_no_memory" >&2; return 5 ;;
 	*) echo "the settings could not be written" >&2; return 1 ;;
 	esac
 	_apply() {
@@ -301,6 +303,10 @@ cmd_update() {
 	done
 	[ "$_i" = 0 ] || ! _unneeded "${1:-}" || return 0
 	gatygo_update_lock || {
+		if [ $? = 2 ]; then
+			gatygo_result error write_failed "the subscription cannot be updated: the router ran out of memory (is /tmp full?)" "" 0 no_memory
+			return 1
+		fi
 		# the upgrade of gatygo holds it while the packages install: it runs the update after
 		if gatygo_locked upgrade; then
 			touch "$GATYGO_RUN/update-wanted"
@@ -370,7 +376,7 @@ cmd_resolver_check() {
 }
 
 # Switch the profile. Waits its turn behind an update or `gatygo forget` (the update lock, exit 2):
-# either could otherwise see its files change under it. Without a link (deleted, or a page from
+# either could otherwise see its files change under it. Exit 5: /tmp is full. Without a link (deleted, or a page from
 # before the delete) nothing is written, not even a result.
 cmd_select() {
 	[ -n "$1" ] || usage
@@ -383,6 +389,7 @@ cmd_select() {
 		return 1
 	}
 	gatygo_update_lock || {
+		if [ $? = 2 ]; then echo "$_no_memory" >&2; return 5; fi
 		echo "an update is running; try again when it finishes" >&2
 		return 2
 	}
@@ -443,8 +450,20 @@ cmd_apply() {
 		gatygo_log info "apply: the gatygo upgrade rebuilds the config"
 	}
 	_upgrade_rebuilds && return 0
+	_lu=$GATYGO_STATE/last-update.env
+	# with updates only by hand no download follows to tell the page: the failure is its
+	# result until the next good apply, which puts the last update's result back
+	_apply_failed() {
+		if ! gatygo_auto_update && [ "${GATYGO_UPGRADE_RUN:-}" != 1 ]; then
+			[ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ] || { [ -f "$_lu" ] && cp -p "$_lu" "$_lu.before"; }
+			gatygo_result error settings_failed "$1" "" 0 "${2:-}"
+		else
+			gatygo_log error "$1"
+		fi
+	}
 	_i=0
 	until gatygo_update_lock; do
+		if [ $? = 2 ]; then _apply_failed "settings could not be applied: $_no_memory" no_memory; return 1; fi
 		[ "$1" = wait ] && [ "$_i" -lt 60 ] || return 2
 		_i=$((_i + 1))
 		sleep 1
@@ -470,17 +489,8 @@ cmd_apply() {
 		gatygo_log info "apply: once the geo files are here"
 		return 0
 	fi
-	_lu=$GATYGO_STATE/last-update.env
 	if [ "$_rc" = 1 ] || [ ! -s "$_sub" ]; then
-		_msg="settings could not be applied to the cached subscription; keeping the current config"
-		# with updates only by hand no download follows to tell the page: the failure is its
-		# result until the next good apply, which puts the last update's result back
-		if ! gatygo_auto_update && [ "${GATYGO_UPGRADE_RUN:-}" != 1 ]; then
-			[ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ] || { [ -f "$_lu" ] && cp -p "$_lu" "$_lu.before"; }
-			gatygo_result error settings_failed "$_msg"
-		else
-			gatygo_log error "$_msg"
-		fi
+		_apply_failed "settings could not be applied to the cached subscription; keeping the current config"
 		return 1
 	fi
 	if [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ]; then
@@ -689,7 +699,8 @@ upgrade)
 	start)
 		# one caller at a time: the look at the lock, the launch, the wait for the runner's lock
 		gatygo_lock upgrade-start || {
-			echo '{"started":false}'
+			# (the page has no progress file to read it from: that one is in /tmp too)
+			if [ $? = 2 ]; then echo '{"started":false,"code":"no_memory"}'; else echo '{"started":false}'; fi
 			exit 0
 		}
 		if gatygo_locked upgrade; then

@@ -34,6 +34,10 @@ msgstr ""
 msgid "The settings could not be restored."
 msgstr ""
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The router ran out of memory. Reboot the router and try again."
+msgstr ""
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The router did not answer: %s"
 msgstr ""
@@ -956,10 +960,6 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The VPN does not work without it. The flash memory is probably full: about 35 MB are needed. Remove packages you do not need and press “%s”."
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The router ran out of memory. Reboot the router and try again."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js

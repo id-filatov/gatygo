@@ -117,6 +117,9 @@ gatygo 20261105.1200
 luci-app-gatygo 20261027.1753
 1' "$_r" "all good"
 
+full_tmp "$tmp/full"
+assert_eq '1 "fail" "no_memory" ["1","976"]' "$(_fresh; PATH="$tmp/full:$PATH"; _pre)" "no room for the update lock: not busy"
+
 # --- the checks, one refusal each
 _r=$(_fresh; sleep 30 & _s=$!; mkdir -p "$GATYGO_RUN/update.lock"; echo "$_s" > "$GATYGO_RUN/update.lock/pid"
     _pre; kill "$_s")
@@ -427,6 +430,9 @@ _r=$(_setup; sh "$CLI" upgrade start; sleep 1; echo "$(_j .code) $(ls -d "$GATYG
 assert_eq '{"started":true}
 "no_answer" 0' "$_r" "cli: start launches the runner; nothing locked afterwards"
 uci set gatygo.main.release_api=http://127.0.0.1:8793/releases
+_r=$(_setup; PATH="$tmp/full:$PATH" sh "$CLI" upgrade start; ls -d "$GATYGO_RUN"/*.lock 2>/dev/null; ls "$GATYGO_RUN" | grep -c upgrade.json)
+assert_eq '{"started":false,"code":"no_memory"}
+0' "$_r" "cli: start with a full /tmp says so, nothing is launched"
 # the page asks these every few seconds: no settings to read for them
 mkdir -p "$tmp/uci-count"
 printf '#!/bin/sh\necho x >> "%s/uci-count/calls"\nexec /src/tests/stubs/uci "$@"\n' "$tmp" > "$tmp/uci-count/uci"; chmod +x "$tmp/uci-count/uci"

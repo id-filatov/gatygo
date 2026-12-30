@@ -21,6 +21,15 @@ gatygo_log() {
     return 0
 }
 
+# gatygo_room DIR — exit 0 when DIR, in /tmp (RAM), takes 16 KB more. To be asked before what a failed step
+# wrote there is removed: a step that ran out of room has left none.
+gatygo_room() {
+    dd if=/dev/zero of="$1/.room" bs=4096 count=4 2>/dev/null
+    _gatygo_room=$?
+    rm -f "$1/.room"
+    return "$_gatygo_room"
+}
+
 # gatygo_http_url VALUE — print VALUE and exit 0 when it is an http:// or https:// address (the
 # scheme in any case) with something after it and no blank or control character; else exit 1.
 # Links from the network reach the page only through this: no javascript:, data: or app schemes.

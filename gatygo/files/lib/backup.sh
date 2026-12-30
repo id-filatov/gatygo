@@ -142,12 +142,15 @@ _gatygo_backup_write() {
 # gatygo_restore FILE — replace the settings with FILE's. A backup with another link: the
 # subscription there is goes first, with all it brought (lib/forget.sh). Exit 0 done, 1 the
 # settings could not be written, 2 an update or an upgrade runs (nothing touched), 3 FILE is no
-# backup (nothing touched), 4 the VPN could not be stopped (nothing touched). Sets
+# backup (nothing touched), 4 the VPN could not be stopped (nothing touched), 5 /tmp is full. Sets
 # _gatygo_restored: what applies it, `start` (another link), `reload` (as Save & Apply) or `none`
 # (no link to run on).
 gatygo_restore() {
-    _gatygo_bw=$(mktemp -d) || return 1
-    if ! _gatygo_backup_plan "$1" > "$_gatygo_bw/all"; then rm -rf "$_gatygo_bw"; return 3; fi
+    _gatygo_bw=$(mktemp -d) || return 5
+    _gatygo_backup_plan "$1" > "$_gatygo_bw/all"
+    _gatygo_brc=$?
+    gatygo_room "$_gatygo_bw" || { rm -rf "$_gatygo_bw"; return 5; }
+    [ "$_gatygo_brc" = 0 ] || { rm -rf "$_gatygo_bw"; return 3; }
     # the network interfaces are this router's: names it does not have would leave the home without VPN
     for _gatygo_bi in $(sed -n 's/^set gatygo\.main\.lan_ifaces=//p' "$_gatygo_bw/all"); do
         [ -e "$GATYGO_SYSROOT/sys/class/net/$_gatygo_bi" ] || {
@@ -165,12 +168,14 @@ gatygo_restore() {
             0) ;;
             2) rm -rf "$_gatygo_bw"; return 2 ;;
             3) rm -rf "$_gatygo_bw"; return 1 ;;
+            5) rm -rf "$_gatygo_bw"; return 5 ;;
             *) rm -rf "$_gatygo_bw"; return 4 ;;
         esac
         _gatygo_restored=start
     fi
     [ -n "$_gatygo_blink" ] || _gatygo_restored=none
-    if gatygo_locked upgrade || ! gatygo_update_lock; then rm -rf "$_gatygo_bw"; return 2; fi
+    if gatygo_locked upgrade; then rm -rf "$_gatygo_bw"; return 2; fi
+    gatygo_update_lock || { _gatygo_brc=$?; rm -rf "$_gatygo_bw"; [ "$_gatygo_brc" = 2 ] && return 5; return 2; }
     _gatygo_apps_locked _gatygo_backup_write "$_gatygo_bw/all"
     _gatygo_brc=$?
     gatygo_update_unlock

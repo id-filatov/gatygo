@@ -100,6 +100,20 @@ for _l in update upgrade; do
     kill "$_p"; wait "$_p" 2>/dev/null
 done
 
+full_tmp "$tmp/full"
+for _f in b nolink; do
+    _populate; _was=$(cat "$UCI_STUB_FILE")
+    PATH="$tmp/full:$PATH" sh "$CLI" restore "$tmp/$_f.json" 2>/dev/null
+    assert_eq "5 $_was " "$? $(cat "$UCI_STUB_FILE") $(_log)" "a full /tmp: not busy, nothing is touched ($_f)"
+done
+mkdir "$tmp/mk"; ln -s /dev/full "$tmp/in"; printf '#!/bin/sh\necho "%s"\n' "$tmp/in" > "$tmp/mk/mktemp"; chmod +x "$tmp/mk/mktemp"
+_populate; _was=$(cat "$UCI_STUB_FILE")
+PATH="$tmp/mk:$PATH" sh "$CLI" restore - < "$tmp/b.json" 2>/dev/null
+assert_eq "5 $_was " "$? $(cat "$UCI_STUB_FILE") $(_log)" "no room for the file: not told as another file"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/mk/dd"; chmod +x "$tmp/mk/dd"; rm -f "$tmp/mk/mktemp"
+PATH="$tmp/mk:$PATH" sh "$CLI" restore "$tmp/b.json" 2>/dev/null
+assert_eq "5 $_was " "$? $(cat "$UCI_STUB_FILE") $(_log)" "nor for what is made of it"
+
 # --- a file edited by hand: a value its option does not take is left out, the rest comes back
 _populate
 jq '.main.tproxy_port = "99999" | .main.loglevel = "x; reboot" | .main.mark = "0xzz" | .main.direct_dns = "1.1.1.1\nset gatygo.main.enabled=0" | .main.evil = "1"

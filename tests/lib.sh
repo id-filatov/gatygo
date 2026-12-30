@@ -30,6 +30,14 @@ assert_exit() {
     fi
 }
 
+# full_tmp DIR — a mkdir in DIR, for the front of PATH, whose *.lock directories take no pid: /tmp is full to
+# the last byte (a directory still fits, a byte does not; not /dev/full: a cat of it never ends)
+full_tmp() {
+    mkdir -p "$1"
+    printf '#!/bin/sh\n%s "$@" || exit\nfor _d; do :; done\ncase $_d in *.lock) ln -s /dev/null/x "$_d/pid" ;; esac\n' "$(command -v mkdir)" > "$1/mkdir"
+    chmod +x "$1/mkdir"
+}
+
 # report — print totals; exit status 1 if anything failed
 report() {
     printf '%s: %d passed, %d failed\n' "$(basename "$0")" "$_t_pass" "$_t_fail"
