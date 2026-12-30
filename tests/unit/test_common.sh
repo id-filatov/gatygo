@@ -52,6 +52,16 @@ _new; _own -n gatygo uci set gatygo.main.profile=A; assert_eq "0 $_was" "$? $(_d
 _new; _own "gatygo gatygo_apps" _two 'A  "b" $c'; assert_eq "0 gatygo.main.mark=7 gatygo.main.profile=A  \"b\" \$c ${_was}gatygo_apps.a=device gatygo_apps.b=device  " "$? $(_disk) $(ls "$tmp/delta")" "both are written, with what waited for them, once"
 _new; full_flash "$tmp/flash" 4; _own "gatygo gatygo_apps" _two A; assert_eq "6 $_was" "$? $(_disk)" "room for one of two: neither"
 assert_eq "" "$(ls -A "$GATYGO_STATE" "$GATYGO_RUN" | grep uci)" "nothing is left behind"
+# /tmp fills up while the changes are collected: uci loses the rest without a word
+_new; mkdir "$tmp/flash"; printf '#!/bin/sh\ncase "$*" in *"of=%s/"*) [ ! -e "%s" ] || exit 1 ;; esac\nexec %s "$@"\n' "$GATYGO_RUN" "$tmp/filled" "$(command -v dd)" > "$tmp/flash/dd"; chmod +x "$tmp/flash/dd"
+_half() { uci set gatygo.main.profile=A; : > "$tmp/filled"; echo all > "$UCI_STUB_FILE.lost"; uci set gatygo.main.enabled=1; }
+_own gatygo _half; assert_eq "5 $_was" "$? $(_disk)" "a part of the changes is not written"; rm -f "$UCI_STUB_FILE.lost"
+# a full /tmp: they are collected on the flash, each writer's apart; what a dead one left goes
+_new; mkdir "$tmp/flash" "$GATYGO_STATE/.uci.1" "$GATYGO_STATE/.uci.99999999"; printf '#!/bin/sh\ncase "$*" in *"of=/tmp/.room"*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v dd)" > "$tmp/flash/dd"; chmod +x "$tmp/flash/dd"
+_slow() { uci set gatygo.main.profile=A; sleep 2; uci set gatygo.main.enabled=1; }
+_own gatygo _slow & sleep 1; _own gatygo uci set gatygo.main.hwid=B; _x=$?; (PATH="$tmp/flash:$PATH"; echo 'set gatygo.main.ipv6_block=0' | gatygo_uci_write gatygo); _x="$_x$?"; wait $!
+assert_eq "000 A 1 B 0" "$_x$? $(for _o in profile enabled hwid ipv6_block; do uci get gatygo.main.$_o; done | tr '\n' ' ' | sed 's/ $//')" "three writers at once: nothing is lost"
+assert_eq ".uci.1" "$(ls -A "$GATYGO_STATE" | grep uci)" "a running process keeps its directory, a dead one's is gone"
 rm -rf "$tmp"; unset UCI_STUB_DELTA GATYGO_UCI_DELTA
 
 # no config of gatygo's is committed past that check

@@ -42,7 +42,7 @@ full_tmp() {
 # $GATYGO_STATE, and for anything elsewhere
 full_flash() {
     mkdir -p "$1"
-    printf '#!/bin/sh\ncase " $* " in *" of=$GATYGO_STATE/"*) _n=${*##*count=}; [ "${_n%%%% *}" -le %s ] || exit 1 ;; esac\nexec %s "$@"\n' "${2:-0}" "$(command -v dd)" > "$1/dd"
+    printf '#!/bin/sh\ncase " $* " in *" of=%s/"*) _n=${*##*count=}; [ "${_n%%%% *}" -le %s ] || exit 1 ;; esac\nexec %s "$@"\n' "$GATYGO_STATE" "${2:-0}" "$(command -v dd)" > "$1/dd"
     chmod +x "$1/dd"
 }
 

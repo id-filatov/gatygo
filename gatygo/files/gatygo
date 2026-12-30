@@ -407,6 +407,7 @@ cmd_select() {
 		return 1
 	fi
 	gatygo_uci_own gatygo uci set gatygo.main.profile="$1" || {
+		[ $? != 5 ] || return 5
 		gatygo_select_result error write_failed "the settings could not be written" "$1"
 		return 1
 	}

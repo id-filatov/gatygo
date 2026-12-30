@@ -121,6 +121,14 @@ for _f in b otherlink nolink; do
     PATH="$tmp/ff:$PATH" sh "$CLI" restore "$tmp/$_f.json" 2>/dev/null
     assert_eq "6 $_was  subscription.json xray.json seen.d0a1b2c" "$? $(cat "$UCI_STUB_FILE") $(_log) $(ls "$GATYGO_STATE" | tr '\n' ' ')$(ls "$GATYGO_RUN/apps")" "a full flash: nothing is touched ($_f)"
 done
+# the changes do not go through, or /tmp fills up on the way: known before anything is deleted
+mkdir "$tmp/ub"; printf '#!/bin/sh\ncase " $* " in *" add gatygo device "*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v uci)" > "$tmp/ub/uci"; chmod +x "$tmp/ub/uci"
+GATYGO_STATE=$GATYGO_RUN full_flash "$tmp/fr"
+for _x in 1:ub 5:fr; do for _f in b otherlink; do
+    _populate; _was=$(cat "$UCI_STUB_FILE")
+    PATH="$tmp/${_x#*:}:$PATH" sh "$CLI" restore "$tmp/$_f.json" 2>/dev/null
+    assert_eq "${_x%:*} $_was  subscription.json xray.json " "$? $(cat "$UCI_STUB_FILE") $(_log) $(ls "$GATYGO_STATE" | tr '\n' ' ')" "nothing is touched ($_x, $_f)"
+done; done
 # a backup larger than the settings of now: the room is counted for it
 _populate; _was=$(cat "$UCI_STUB_FILE"); full_flash "$tmp/ff" 5
 jq '.rules = [range(20) | {domain: ("a" * 220 + "\(.).example"), to: "direct"}]' "$tmp/b.json" > "$tmp/large.json"

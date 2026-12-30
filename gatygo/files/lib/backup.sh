@@ -163,7 +163,8 @@ gatygo_restore() {
     if [ "$_gatygo_blink" != "$GATYGO_SUB_URL" ]; then
         # (asked before anything is erased)
         gatygo_uci_own -n "gatygo gatygo_apps" _gatygo_backup_write "$_gatygo_bw/all"
-        [ "$?" != 6 ] || { rm -rf "$_gatygo_bw"; return 6; }
+        _gatygo_brc=$?
+        case $_gatygo_brc in 0) ;; 5 | 6) rm -rf "$_gatygo_bw"; return "$_gatygo_brc" ;; *) rm -rf "$_gatygo_bw"; return 1 ;; esac
         gatygo_forget
         case $? in
             0) ;;
@@ -181,7 +182,7 @@ gatygo_restore() {
     _gatygo_brc=$?
     gatygo_update_unlock
     rm -rf "$_gatygo_bw"
-    case $_gatygo_brc in 0) ;; 6) return 6 ;; *) return 1 ;; esac
+    case $_gatygo_brc in 0) ;; 5 | 6) return "$_gatygo_brc" ;; *) return 1 ;; esac
     rm -f "$GATYGO_RUN"/apps/seen.* "$GATYGO_RUN"/apps/apps.* "$GATYGO_RUN"/apps/name.*
     gatygo_log info "settings restored from a backup"
 }

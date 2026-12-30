@@ -41,24 +41,34 @@ _gatygo_uci_fits() {
     gatygo_room "$GATYGO_STATE" "$_gatygo_ub"
 }
 
+# _gatygo_uci_dir DIR — a directory in DIR for the changes of this process alone, its path in _gatygo_ut; what dead
+# ones left there goes. ($$ is not it: a subshell in the background has that of a shell that may be gone.)
+_gatygo_uci_dir() {
+    for _gatygo_ut in "$1"/.uci.*; do [ -d "/proc/${_gatygo_ut##*.}" ] || rm -rf "$_gatygo_ut"; done
+    _gatygo_ut=$1/.uci.$(exec sh -c 'echo $PPID')
+    rm -rf "$_gatygo_ut"
+    mkdir -p "$GATYGO_STATE" "$_gatygo_ut"
+}
+
 # gatygo_uci_own [-n] CONFIGS CMD [ARG...] — CMD's changes (made by `uci`) written to CONFIGS, gatygo's own: all of
 # them or, with an exit code of their own, none. They wait apart from the others in /tmp/.uci, so none of them is
 # left there for the next commit of somebody else; those of others go in with a commit, as with a plain one.
-# Exit 6: the flash has no room; else CMD's code or uci's. -n: written nowhere, only to know. CMD runs in a subshell.
+# Exit 6: the flash has no room; 5: /tmp had none for the changes; else CMD's code or uci's. -n: written nowhere, only to know. CMD runs in a subshell.
 gatygo_uci_own() (
     _gatygo_un=''
     [ "$1" != -n ] || { _gatygo_un=1; shift; }
     _gatygo_ucs=$1; shift
-    _gatygo_ut=$GATYGO_RUN/.uci.$$
-    gatygo_room /tmp || _gatygo_ut=$GATYGO_STATE/.uci
-    rm -rf "$_gatygo_ut"
-    mkdir -p "$GATYGO_STATE" "$_gatygo_ut" || exit 6
+    if gatygo_room /tmp; then _gatygo_uci_dir "$GATYGO_RUN"; else _gatygo_uci_dir "$GATYGO_STATE"; fi || exit 6
     uci() { command uci -t "$_gatygo_ut" "$@"; }
     "$@"
     _gatygo_uc=$?
     if [ "$_gatygo_uc" = 0 ] && ! _gatygo_uci_fits $_gatygo_ucs; then
         gatygo_log error "the settings could not be written: is the router's flash full?"
         _gatygo_uc=6
+    elif [ "$_gatygo_uc" = 0 ] && ! gatygo_room "$_gatygo_ut" 1; then
+        # it filled up meanwhile, and uci loses changes without a word
+        gatygo_log error "the settings could not be written: the router ran out of memory (is /tmp full?)"
+        _gatygo_uc=5
     fi
     if [ "$_gatygo_uc$_gatygo_un" = 0 ]; then
         for _gatygo_uo in $_gatygo_ucs; do
@@ -79,10 +89,7 @@ gatygo_uci_own() (
 gatygo_uci_write() {
     mkdir -p "$GATYGO_STATE"
     _gatygo_ut=''
-    if ! gatygo_room /tmp; then
-        _gatygo_ut=$GATYGO_STATE/.uci
-        rm -rf "$_gatygo_ut"; mkdir -p "$_gatygo_ut"
-    fi
+    gatygo_room /tmp || _gatygo_uci_dir "$GATYGO_STATE"
     while read -r _gatygo_uo _gatygo_ua; do
         [ -z "$_gatygo_uo" ] || uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} "$_gatygo_uo" "$_gatygo_ua" </dev/null
     done

@@ -102,6 +102,10 @@ _ff() (full_flash "$tmp/ff"; PATH="$tmp/ff:$PATH"; "$@" 2>/dev/null); _u0=$(cat 
 echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
 assert_eq "ok [\"Zed\"]" "$(_ff _rep $TV '["Zed"]' | jq -r .state) $(gatygo_apps_json | jq -c '.devices[0].apps')" "a report with a full flash"
 assert_eq '{"error":"failed"}' "$(_ff gatygo_apps_forget "$S")" "Forget says it failed"
+echo '{"id":"00000000000000ab","name":"New","platform":"windows","ip":"'$TV'","mac":"'$TVMAC'","shared":false,"time":'"$(date +%s)"',"state":"pending"}' > "$GATYGO_RUN/apps/req.00000000000000ab"
+_a0=$(gatygo_apps_json | jq -c .devices)
+assert_eq '{"error":"failed"} '"$_a0" "$(_ff gatygo_apps_allow 00000000000000ab) $(gatygo_apps_json | jq -c .devices)" "Allow for the same device: it failed, the page sees the one of before as it was"
+rm "$GATYGO_RUN/apps/req.00000000000000ab"
 assert_eq "$_u0" "$(cat "$UCI_STUB_FILE")" "the devices stay as they were"
 _rep $TV '["qBittorrent"]' >/dev/null; date +%s > "$_wrote"
 # the answer carries the router's version, as hello's

@@ -133,7 +133,7 @@ _gatygo_apps_put() {
         else
             [ -z "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" ] && [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" = "$4" ] || continue
         fi
-        uci -q delete "gatygo_apps.$_gatygo_id"; rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id" "$GATYGO_RUN/apps/name.$_gatygo_id"
+        uci -q delete "gatygo_apps.$_gatygo_id"
     done
     uci set "gatygo_apps.$1=device"
     uci set "gatygo_apps.$1.key=$(printf '%s' "$3" | sha256sum | cut -d' ' -f1)"
@@ -154,7 +154,12 @@ _gatygo_apps_allow() {
     _gatygo_key=$(_gatygo_apps_rand 32)
     _gatygo_mac=$(printf '%s' "$_gatygo_r" | jq -r .mac) _gatygo_ip=$(printf '%s' "$_gatygo_r" | jq -r 'if .shared then .ip else "" end')
     [ -f "$GATYGO_SYSROOT/etc/config/gatygo_apps" ] || : > "$GATYGO_SYSROOT/etc/config/gatygo_apps"
+    _gatygo_was=$(_gatygo_apps_ids)
     _gatygo_apps_save _gatygo_apps_put "d$(_gatygo_apps_rand 12)" "$_gatygo_r" "$_gatygo_key" "$_gatygo_mac" "$_gatygo_ip" || return 1
+    for _gatygo_id in $_gatygo_was; do
+        [ -n "$(uci -q get "gatygo_apps.$_gatygo_id" 2>/dev/null)" ] \
+            || rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id" "$GATYGO_RUN/apps/name.$_gatygo_id"
+    done
     # the app gets ten minutes from now to pick its key up, however late the owner allowed
     printf '%s' "$_gatygo_r" | jq -c --arg key "$_gatygo_key" --argjson now "$(date +%s)" '.state = "approved" | .key = $key | .time = $now' \
         > "$_gatygo_f.t" && mv "$_gatygo_f.t" "$_gatygo_f"

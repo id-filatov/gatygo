@@ -106,7 +106,7 @@ for _x in "192.0.2.53 /corp.example/192.0.2.54:1:server=192.0.2.53 server=/corp.
     _own "$_u" "$_nr"; _apply; _full
     gatygo_dns_restore; assert_eq "0 $_u|$_nr|$_c" "$? $(_dm)" "a full /tmp: the user's DNS is back all the same (${_u:-default})"
     assert_exit 1 "and the copy is gone" test -e "$BK"
-    assert_exit 1 "nothing of uci's is left on the flash" test -e "$GATYGO_STATE/.uci"
+    assert_exit 1 "nothing of uci's is left on the flash" eval 'ls -d "$GATYGO_STATE"/.uci*'
 done
 # others' changes that wait for a commit: they go in with the first one and are gone, with room in /tmp or without;
 # none of them holds a Stop up

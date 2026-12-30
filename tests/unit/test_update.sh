@@ -417,7 +417,8 @@ assert_eq "ok null" "$(_last RESULT) $(sh "$CLI" status | jq -c .last_select)" "
 _p0=$(uci get gatygo.main.profile); full_flash "$tmp/ff"
 PATH="$tmp/ff:$PATH" sh "$CLI" select "📍 Charlie" >/dev/null 2>>"$tmp/stderr.log"
 assert_eq "1 $_p0 error write_failed 📍 Charlie" "$? $(uci get gatygo.main.profile) $(sh "$CLI" status | jq -r '.last_select | "\(.result) \(.code) \(.profile)"')" "a switch with a full flash"
-rm -f "$GATYGO_RUN/last-select.env"
+rm -f "$GATYGO_RUN/last-select.env"; GATYGO_STATE=$GATYGO_RUN full_flash "$tmp/ff"
+PATH="$tmp/ff:$PATH" sh "$CLI" select "📍 Charlie" >/dev/null 2>>"$tmp/stderr.log"; assert_eq "5 $_p0" "$? $(uci get gatygo.main.profile)" "/tmp fills up on the way: told as that"
 
 # --- gatygo apply: the settings and the user's rules on the cached subscription, no download
 mkdir -p "$GATYGO_RUN/update.lock"; sleep 30 & _upd=$!; echo "$_upd" > "$GATYGO_RUN/update.lock/pid"
