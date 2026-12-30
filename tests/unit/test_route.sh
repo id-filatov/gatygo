@@ -133,7 +133,7 @@ _down
 U2='[{"ip":"203.0.113.0/25","to":"proxy"},{"ip":"203.0.113.128/25","to":"proxy"},{"ip":"203.0.113.0/24","to":"direct"},{"ip":"0.0.0.0/0","to":"direct"}]'
 _conf "$tmp/p0.json" "$tmp/c2.json" "$U2" "$NOLOCAL"; _up "$tmp/c2.json"
 # 0.0.0.0/0 direct is checked at 1.0.0.0 (not 0.0.0.0, a local one), outside the narrower rules
-assert_eq "nochange nochange nochange works" "$(_st "$tmp/c2.json" "$U2")" "a subnet covered by narrower rules changes nothing; 0.0.0.0/0 checked outside the local ones"
+assert_eq "works works nochange works" "$(_st "$tmp/c2.json" "$U2")" "a subnet covered by narrower rules changes nothing; 0.0.0.0/0 checked outside the local ones"
 _down
 
 # --- one connection with a domain and an address (routeOnly: xray sees both): the domain rule decides
@@ -202,6 +202,51 @@ assert_eq "own_block" "$(gatygo_route_to "$tmp/cod.json" tproxy portal.example.o
 assert_eq "works blocked_by 192.0.2.0/24" "$(gatygo_rules_status "$tmp/cod.json" "$UOD" | jq -r '[.[0].status, .[1].status, .[1].by] | join(" ")')" \
     "IPOnDemand: the status says what xray does, by the name's address"
 _down
+: > "$NSLOOKUP_STUB_FILE"
+
+# --- a rule inside a wider rule of the user's own: judged by where its connections would go without it
+#     alone. In every case the provider's catch-all goes to the tunnel, unless said otherwise.
+# _nested RULES EXPECTED MESSAGE [IN] [FILTER]
+_nested() {
+    _conf "${4:-$tmp/p0.json}" "$tmp/nest.json" "$1" "${5:-$NOLOCAL}"; _up "$tmp/nest.json"
+    assert_eq "$2" "$(_st "$tmp/nest.json" "$1")" "$3"
+    _down
+}
+_nested '[{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.0/25","to":"proxy"},{"domain":"rare.example","to":"direct"},{"domain":"sub.rare.example","to":"proxy"}]' \
+    "works works works works" "carved out of a wider own rule of another direction: works"
+_nested '[{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.7","to":"direct"},{"domain":"rare.example","to":"direct"},{"domain":"sub.rare.example","to":"direct"}]' \
+    "works nochange works nochange" "inside a wider own rule of the same direction: changes nothing"
+_nested '[{"ip":"203.0.112.0/23","to":"proxy"},{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.0/25","to":"proxy"},{"ip":"203.0.113.7","to":"proxy"},{"domain":"rare.example","to":"direct"},{"domain":"a.rare.example","to":"proxy"},{"domain":"b.a.rare.example","to":"proxy"},{"domain":"c.a.rare.example","to":"direct"}]' \
+    "nochange works works nochange works works nochange works" "several nested: the next one in xray's order counts"
+_nested '[{"domain":"example.com","to":"direct"},{"domain":"video.example.com","to":"proxy"},{"ip":"9.9.9.0/24","to":"proxy"},{"ip":"9.9.9.9","to":"direct"}]' \
+    "works nochange nochange nochange" "the provider's own rule sends it there first: changes nothing, the wider rule or not"
+_nested '[{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.0/25","to":"proxy"},{"domain":"rare.example","to":"proxy"}]' \
+    "works works nochange" "no TLS sniffing: the address rules as ever, a domain rule never works" "" "$NOLOCAL | .inbounds[0].sniffing.destOverride = [\"http\"]"
+# blocks: ahead of all, and only a block inside a block changes nothing
+_nested '[{"domain":"rare.example","to":"block"},{"domain":"sub.rare.example","to":"block"},{"ip":"203.0.113.0/24","to":"block"},{"ip":"203.0.113.7","to":"block"},{"domain":"example.com","to":"direct"},{"domain":"ads.example.com","to":"block"},{"domain":"new.example.com","to":"block"}]' \
+    "works nochange works nochange works nochange works" "a block inside an own block, inside an own direct rule, over the provider's block"
+jq '.routing.rules[-1] = {type: "field", network: "tcp,udp", outboundTag: "block"}' "$tmp/p0.json" > "$tmp/cb-in.json"
+_nested '[{"ip":"203.0.113.0/24","to":"proxy"},{"ip":"203.0.113.0/25","to":"block"},{"ip":"198.51.100.0/24","to":"block"}]' \
+    "works works nochange" "everything else blocked: a block carved out of an own tunnel rule works" "$tmp/cb-in.json"
+# a domain rule over an address rule: the next one only where xray sees the address
+UDA='[{"domain":"rare.example","to":"proxy"},{"ip":"203.0.113.0/24","to":"direct"}]'
+UDS='[{"domain":"rare.example","to":"direct"},{"ip":"203.0.113.0/24","to":"direct"}]'
+echo "rare.example 203.0.113.10" > "$NSLOOKUP_STUB_FILE"
+jq ".dns.hosts += {\"rare.example\": \"203.0.113.10\"} | $NOLOCAL" "$tmp/p0.json" > "$tmp/host.json"
+_nested "$UDA" "works works" "routeOnly: a domain rule out of an address rule" "" "$NOLOCAL | .inbounds[0].sniffing.routeOnly = true"
+_nested "$UDS" "nochange works" "routeOnly: the address rule does the same" "" "$NOLOCAL | .inbounds[0].sniffing.routeOnly = true"
+_nested "$UDA" "nochange works" "the domain alone, a catch-all under IPIfNonMatch: no address rule would take it" "$tmp/host.json"
+_nested "$UDS" "works works" "the same, one direction: the domain rule is what does it" "$tmp/host.json"
+jq '.routing.domainStrategy = "IPOnDemand"' "$tmp/host.json" > "$tmp/hod.json"
+_nested "$UDA" "works works" "IPOnDemand: xray finds the address itself" "$tmp/hod.json"
+jq 'del(.routing.rules[-1])' "$tmp/host.json" > "$tmp/hnc.json"
+_nested "$UDA" "works works" "IPIfNonMatch without a catch-all: the address rule on the second pass" "$tmp/hnc.json"
+jq '.routing.domainStrategy = "AsIs"' "$tmp/hnc.json" > "$tmp/has.json"
+_nested "$UDA" "nochange works" "AsIs: the address is never seen" "$tmp/has.json"
+echo "far.example 9.9.9.9" > "$NSLOOKUP_STUB_FILE"
+jq '.dns.hosts += {"far.example": "9.9.9.9"}' "$tmp/hnc.json" > "$tmp/hfar.json"
+_nested '[{"domain":"far.example","to":"direct"},{"ip":"9.9.9.0/24","to":"proxy"}]' "nochange nochange" \
+    "IPIfNonMatch without a catch-all: the provider's address rule on the second pass comes before both" "$tmp/hfar.json"
 : > "$NSLOOKUP_STUB_FILE"
 
 # --- the commands

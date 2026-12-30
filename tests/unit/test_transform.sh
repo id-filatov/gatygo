@@ -120,11 +120,14 @@ _t() { gatygo_transform "$1" "$2" 12345 5353 255 warning 10808 s3cret "${3:-$UR}
 _mine() { jq -c '[.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))]' "$1"; }
 _mine_f() { jq -c "[.routing.rules[] | select((.ruleTag // \"\") | startswith(\"gatygo-rule-\")) | $2]" "$1"; }
 jq '.[13]' "$FIX" > "$tmp/r-13.json"
+# ahead of the tunnel and direct rules: the rule for the statuses (lib/route.sh)
+OWN='{"type":"field","inboundTag":["gatygo-own"],"outboundTag":"gatygo-api"}'
+OWN2='{"type":"field","inboundTag":["gatygo-own"],"outboundTag":"gatygo-api","ip":["0.0.0.0/0","::/0"]}'
 
 _t "$tmp/in-0.json" "$tmp/u0.json"; assert_eq "0" "$?" "transform with user rules succeeds"
 assert_exit 0 "xray run -test accepts it" xray run -test -c "$tmp/u0.json"
 assert_exit 0 "user rules before the catch-all" jq -e --slurpfile o "$tmp/in-0.json" \
-    '.routing.rules == [.routing.rules[0], .routing.rules[1]] + $o[0].routing.rules[:-1]
+    '.routing.rules == [.routing.rules[0], .routing.rules[1]] + $o[0].routing.rules[:-1] + ['"$OWN"']
         + [.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))] + [$o[0].routing.rules[-1]]' "$tmp/u0.json"
 assert_eq '["domain:sub.rare.example","domain:example.org","domain:rare.example"]' "$(_mine_f "$tmp/u0.json" '.domain[0]')" "more specific first, then the order of the settings"
 assert_eq '[{"balancerTag":"balancer"},{"balancerTag":"balancer"},{"outboundTag":"direct"}]' \
@@ -158,7 +161,7 @@ assert_eq '["proxy","proxy"]' "$(_mine_f "$tmp/nf.json" '.outboundTag')" "no dir
 jq 'del(.routing.rules[-1])' "$tmp/in-0.json" > "$tmp/nc-in.json"
 _t "$tmp/nc-in.json" "$tmp/nc.json"
 assert_exit 0 "no catch-all: user rules at the end" jq -e --slurpfile o "$tmp/nc-in.json" \
-    '.routing.rules[2:] == $o[0].routing.rules + [.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))]' "$tmp/nc.json"
+    '.routing.rules[2:] == $o[0].routing.rules + ['"$OWN2"'] + [.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))]' "$tmp/nc.json"
 assert_eq '[["0.0.0.0/0","::/0"],["0.0.0.0/0","::/0"],["0.0.0.0/0","::/0"]]' "$(_mine_f "$tmp/nc.json" '.ip')" \
     "no catch-all with IPIfNonMatch: they wait for the second pass, after the provider's address rules"
 assert_exit 0 "xray run -test accepts it (address condition)" xray run -test -c "$tmp/nc.json"
@@ -183,8 +186,10 @@ assert_eq '[{"outboundTag":"direct"},{"outboundTag":"direct"},{"balancerTag":"ba
 assert_exit 0 "address rule shape" jq -e '[.routing.rules[] | select(.ruleTag == "gatygo-rule-2")][0]
     == {"type":"field","ruleTag":"gatygo-rule-2","inboundTag":["tproxy","check"],"ip":["198.51.100.7"],"outboundTag":"direct"}' "$tmp/ui.json"
 assert_exit 0 "user rules still before the catch-all" jq -e --slurpfile o "$tmp/in-0.json" \
-    '.routing.rules == [.routing.rules[0], .routing.rules[1]] + $o[0].routing.rules[:-1]
+    '.routing.rules == [.routing.rules[0], .routing.rules[1]] + $o[0].routing.rules[:-1] + ['"$OWN"']
         + [.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))] + [$o[0].routing.rules[-1]]' "$tmp/ui.json"
+_t "$tmp/in-0.json" "$tmp/one.json" '[{"ip":"203.0.113.0/24","to":"direct"},{"domain":"rare.example","to":"direct"}]'
+assert_eq "false" "$(jq '[.routing.rules[].inboundTag[]?] | any(. == "gatygo-own")' "$tmp/one.json")" "all the rules to one direction: no rule for the statuses"
 U3='[{"ip":"203.0.113.0/24","to":"proxy"},{"ip":"198.51.100.0/24","to":"direct"},{"ip":"192.0.2.0/24","to":"proxy"}]'
 _t "$tmp/in-0.json" "$tmp/u3.json" "$U3"
 assert_eq '["203.0.113.0/24","198.51.100.0/24","192.0.2.0/24"]' "$(_mine_f "$tmp/u3.json" '.ip[0]')" "an equal mask keeps the order of the settings"
@@ -193,7 +198,7 @@ _t "$tmp/nc-in.json" "$tmp/nci.json" "$URI"
 assert_eq '[["0.0.0.0/0","::/0"],["198.51.100.7"],["203.0.113.0/24"],["0.0.0.0/0"],["2001:db8::/32"]]' "$(_mine_f "$tmp/nci.json" '.ip')" \
     "no catch-all with IPIfNonMatch: the domain rule takes any address, the address rules their own"
 assert_exit 0 "no catch-all: domain and address rules at the end" jq -e --slurpfile o "$tmp/nc-in.json" \
-    '.routing.rules[2:] == $o[0].routing.rules + [.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))]' "$tmp/nci.json"
+    '.routing.rules[2:] == $o[0].routing.rules + ['"$OWN2"'] + [.routing.rules[] | select((.ruleTag // "") | startswith("gatygo-rule-"))]' "$tmp/nci.json"
 assert_exit 0 "xray run -test accepts it (no catch-all, address rules)" xray run -test -c "$tmp/nci.json"
 
 # --- block rules: right after our own, to a blackhole of our own, last among the outbounds
@@ -209,7 +214,7 @@ assert_eq '["gatygo-block","gatygo-block","gatygo-block"]' "$(jq -c '[.routing.r
 assert_eq '["tproxy","check"]' "$(jq -c '.routing.rules[2].inboundTag' "$tmp/ub.json")" "the LAN and the services check only"
 assert_eq '["gatygo-rule-1","gatygo-rule-2","gatygo-rule-3","gatygo-rule-4"]' "$(_mine_f "$tmp/ub.json" '.ruleTag')" "one numbering, blocks first"
 assert_exit 0 "the provider's rules follow, then the other user rule, then the catch-all" jq -e --slurpfile o "$tmp/in-0.json" \
-    '.routing.rules[5:] == $o[0].routing.rules[:-1] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")] + [$o[0].routing.rules[-1]]' "$tmp/ub.json"
+    '.routing.rules[5:] == $o[0].routing.rules[:-1] + ['"$OWN"'] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")] + [$o[0].routing.rules[-1]]' "$tmp/ub.json"
 _t "$tmp/in-0.json" "$tmp/nb.json" "$UR"
 assert_eq "0" "$(jq '[.outbounds[] | select(.tag | startswith("gatygo-block"))] | length' "$tmp/nb.json")" "no block rule: no blackhole of ours"
 _t "$tmp/nc-in.json" "$tmp/ncb.json" "$UB"
@@ -217,12 +222,12 @@ assert_eq 'null' "$(jq -c '.routing.rules[2].ip' "$tmp/ncb.json")" "no catch-all
 assert_exit 0 "xray run -test accepts it (no catch-all)" xray run -test -c "$tmp/ncb.json"
 assert_exit 0 "no catch-all: blocks first, the provider's rules, the other user rule last" jq -e --slurpfile o "$tmp/nc-in.json" \
     '.routing.rules[2:5] == [.routing.rules[] | select(.outboundTag == "gatygo-block")]
-        and .routing.rules[5:] == $o[0].routing.rules + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")]' "$tmp/ncb.json"
+        and .routing.rules[5:] == $o[0].routing.rules + ['"$OWN2"'] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")]' "$tmp/ncb.json"
 jq '.routing.domainStrategy = "AsIs"' "$tmp/in-0.json" > "$tmp/as-in.json"
 _t "$tmp/as-in.json" "$tmp/asb.json" "$UB"
 assert_exit 0 "AsIs: blocks first, the provider's rules, the other user rule, the catch-all" jq -e --slurpfile o "$tmp/as-in.json" \
     '.routing.rules[2:5] == [.routing.rules[] | select(.outboundTag == "gatygo-block")]
-        and .routing.rules[5:] == $o[0].routing.rules[:-1] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")] + [$o[0].routing.rules[-1]]' "$tmp/asb.json"
+        and .routing.rules[5:] == $o[0].routing.rules[:-1] + ['"$OWN"'] + [.routing.rules[] | select(.ruleTag == "gatygo-rule-4")] + [$o[0].routing.rules[-1]]' "$tmp/asb.json"
 jq '.outbounds += [{"tag":"gatygo-block","protocol":"freedom"}]' "$tmp/in-0.json" > "$tmp/tk-in.json"
 _t "$tmp/tk-in.json" "$tmp/tk.json" "$UB"
 assert_eq "gatygo-block-2 gatygo-block-2" "$(jq -r '"\(.outbounds[-1].tag) \(.routing.rules[2].outboundTag)"' "$tmp/tk.json")" "a tag the subscription has is not reused"

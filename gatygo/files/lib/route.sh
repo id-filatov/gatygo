@@ -4,8 +4,8 @@
 # app/router/command/command.proto, not in its documentation nor in `xray api`; it goes over
 # HTTP/2 without TLS with curl, the protobuf written and read here (no grpc tools on the router).
 # The user's rules only take traffic from the LAN's inbound (transform.jq): asked from an inbound
-# tag no rule names, xray answers with the routing alone: the provider's rules or the user's
-# categories.
+# tag no rule names (gatygo-probe), xray answers with the routing alone: the provider's rules or the
+# user's categories.
 # The requests are built by the shell itself (printf escapes, no process per byte) and one curl
 # sends all of them over one connection, with a fixed handful of jq: the cost of the statuses
 # hardly grows with the rules (an address rule adds a short awk or two: addr.sh).
@@ -160,23 +160,36 @@ _gatygo_route_send() {
 # first one: xray's default) and print what the LAN's connections carry for the rules to see:
 # domain; both (a domain and its address: routeOnly); address (the inbound does not sniff the
 # domain of an HTTPS connection, so no domain rule can take it). gatygo's own blackhole, the one
-# the user's rules lead to (transform.jq), is listed as "own", not "blackhole".
+# the user's rules lead to (transform.jq), is listed as "own", not "blackhole"; the tag of the API,
+# where gatygo-own is sent (transform.jq), as "mine". Then the user's rules, in xray's order:
+# "= domain|ip VALUE DIRECTION"; and "= names all|second" when xray looks up the address of a domain
+# itself for the address rules: for all (IPOnDemand), or on its second pass only.
 _gatygo_route_conf() {
-    jq -r '[.routing.rules[]? | select((.ruleTag // "") | startswith("gatygo-rule-")) | .outboundTag // empty] as $mine
+    jq -r '. as $cfg | [.routing.rules[]? | select((.ruleTag // "") | startswith("gatygo-rule-"))] as $own
+        | [$own[] | .outboundTag // empty] as $mine
         | ([.inbounds[]? | select(.tag == "tproxy") | .sniffing][0] // {}) as $s
         | ($s.enabled == true and (($s.destOverride // []) | any(. == "fakedns" or (. == "tls" and $s.metadataOnly != true)))) as $dom
         | (if $dom then (if $s.routeOnly == true then "both" else "domain" end) else "address" end),
           "- \(.outbounds[0].protocol // "")",
-          (.outbounds[]? | "\(.tag) \(if .protocol == "blackhole" and (.tag | IN($mine[])) then "own" else .protocol end)")' "$1" > "$2/conf" 2>/dev/null || return 1
+          (.outbounds[]? | "\(.tag) \(if .protocol == "blackhole" and (.tag | IN($mine[])) then "own" else .protocol end)"),
+          (.api.tag // empty | "\(.) mine"),
+          ($own[] | .outboundTag as $t | ([$cfg.outbounds[]? | select(.tag == $t) | .protocol][0]) as $p
+            | "= \(if .domain then "domain " + (.domain[0] | ltrimstr("domain:")) else "ip " + .ip[0] end) \(
+                if $p == "freedom" then "direct" elif $p == "blackhole" then "block" else "proxy" end)"),
+          (if $dom and $s.routeOnly != true then
+              if ((.routing.domainStrategy // "") | ascii_downcase) == "ipondemand" then "= names all"
+              elif any($own[]; .domain and .ip) then "= names second" else empty end
+            else empty end)' "$1" > "$2/conf" 2>/dev/null || return 1
     head -n 1 "$2/conf"
 }
 
-# _gatygo_route_dirs DIR — DIR/answers as directions in DIR/dirs: "<n> proxy|direct|block|own_block|!"
-# (freedom = direct, blackhole = block, gatygo's own blackhole = own_block, anything else the tunnel)
+# _gatygo_route_dirs DIR — DIR/answers as directions in DIR/dirs: "<n> proxy|direct|block|own_block|mine|!"
+# (freedom = direct, blackhole = block, gatygo's own blackhole = own_block, the API's tag = mine: the
+# answer to gatygo-own; anything else the tunnel)
 _gatygo_route_dirs() {
     awk 'FILENAME == ARGV[1] { if (FNR > 1) p[$1] = $2; next }
         { x = ($2 == "!") ? "" : p[$2]
-          print $1, (x == "") ? "!" : (x == "freedom") ? "direct" : (x == "blackhole") ? "block" : (x == "own") ? "own_block" : "proxy" }' \
+          print $1, (x == "") ? "!" : (x == "freedom") ? "direct" : (x == "blackhole") ? "block" : (x == "own") ? "own_block" : (x == "mine") ? "mine" : "proxy" }' \
         "$1/conf" "$1/answers" > "$1/dirs"
 }
 
@@ -309,9 +322,14 @@ _gatygo_route_by() {
 
 # gatygo_rules_status XRAY_JSON RULES_JSON — print [{domain or ip, to, status, by}] for the rules, in
 # their order. U: where the connection goes now, from the LAN's inbound; P: where it would go
-# without the user's rules. status: provider_<U> when U is not the rule's direction (a rule of
-# the routing came first: the provider's, or a category of the user's), nochange when P already was,
-# works otherwise; null when xray did not answer.
+# without this rule alone, the user's others in place. P is where the routing alone sends it, asked
+# from an inbound no rule names, unless another rule of the user's would take it: the next one in
+# xray's order that fits (a wider one, or an address rule under a domain where xray sees both). A
+# block does, being ahead of the routing; another rule only when no rule of the routing comes before
+# the user's: then the answer to gatygo-own, asked in place of the other tag, is "mine" (transform.jq;
+# a config without that rule, from an older gatygo: P is the routing's). status: provider_<U> when U
+# is not the rule's direction (a rule of the routing came first: the provider's, or a category of the
+# user's), nochange when P already was, works otherwise; null when xray did not answer.
 # A block rule's U is gatygo's own blackhole (own_block): nochange when the routing blocks it too,
 # works otherwise. Any other rule U takes there is under a block of the user's: blocked_by, and by
 # names that block (_gatygo_route_by; found none: no status). by is null for every other status.
@@ -339,6 +357,7 @@ gatygo_rules_status() {
     done < "$_gatygo_w/rules"
     _gatygo_k=0
     : > "$_gatygo_w/pre"; : > "$_gatygo_w/asked"
+    _gatygo_names=$(sed -n 's/^= names //p' "$_gatygo_w/conf")
     while read -r _gatygo_to _gatygo_kd _gatygo_d; do
         _gatygo_k=$((_gatygo_k + 1))
         _gatygo_ips=''
@@ -356,27 +375,57 @@ gatygo_rules_status() {
                     _gatygo_ips=$(gatygo_addr_probe "$_gatygo_d" $(gatygo_route_narrower "$_gatygo_d" $_gatygo_nw)) || _gatygo_pre=nochange ;;
             esac
             echo "$_gatygo_k $_gatygo_pre" >> "$_gatygo_w/pre"
-            # shellcheck disable=SC2086
-            echo $_gatygo_ips >> "$_gatygo_w/asked"
-            [ "$_gatygo_pre" = - ] || continue
-            _gatygo_dm=-
-        else
-            _gatygo_dm=$_gatygo_d
-            [ "$_gatygo_mode" = domain ] || _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
-            [ "$_gatygo_mode" != address ] || _gatygo_dm=-
-            # shellcheck disable=SC2086
-            echo $_gatygo_ips >> "$_gatygo_w/asked"
+        # (names: not for the request, xray looks the name up itself, for the address rules)
+        elif [ "$_gatygo_mode" != domain ] || { [ -n "$_gatygo_names" ] && [ -n "$_gatygo_v4" ]; }; then
+            _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
         fi
         # shellcheck disable=SC2086
-        _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_k - 1)).req" tproxy "$_gatygo_dm" $_gatygo_ips
-        # shellcheck disable=SC2086
-        _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_k)).req" gatygo-probe "$_gatygo_dm" $_gatygo_ips
+        echo $_gatygo_ips >> "$_gatygo_w/asked"
     done < "$_gatygo_w/rules"
+    # what to ask: "<n> <the direction of the next rule of the user, - for none> <domain or -> [address...]"
+    awk -v mode="$_gatygo_mode" -v names="$_gatygo_names" "$_GATYGO_ADDR_AWK"'
+        # after(kind, value, ips) — the direction of the next rule of the user in xray that would take
+        # the connections of the rule KIND VALUE, asked with the addresses IPS; "" when none would. The
+        # second pass comes after the domain rules of the routing: a block by address is not ahead there.
+        function after(k, v, ips,   i, j, n, a, c) {
+            n = split(ips, a, " ")
+            for (i = 1; i <= own; i++) {
+                if (ok[i] == k && ov[i] == v) continue
+                if (ok[i] == "domain") {
+                    if (k == "domain" && length(v) > length(ov[i]) && substr(v, length(v) - length(ov[i])) == "." ov[i]) return ot[i]
+                } else if (k == "ip" || mode == "both" || names == "all" || (names == "second" && ot[i] != "block"))
+                    for (j = 1; j <= n; j++) { c = v4num(a[j]); if (c >= lo[i] && c <= hi[i]) return ot[i] }
+            }
+            return ""
+        }
+        FILENAME == ARGV[1] {
+            if ($1 != "=" || $2 == "names") next
+            ok[++own] = $2; ov[own] = $3; ot[own] = $4; lo[own] = 1; hi[own] = 0
+            if ($2 == "ip" && !index($3, ":")) { v4net($3); lo[own] = r[1]; hi[own] = r[2] }
+            next
+        }
+        FILENAME == ARGV[2] { pre[$1] = $2; next }
+        FILENAME == ARGV[3] { asked[FNR] = $0; next }
+        pre[FNR] == "" || pre[FNR] == "-" {
+            w = ($2 == "ip" || mode != "address") ? after($2, $3, asked[FNR]) : ""
+            print FNR, (w == "") ? "-" : w, ($2 == "ip" || mode == "address") ? "-" : $3, ($2 == "domain" && mode == "domain") ? "" : asked[FNR]
+        }' "$_gatygo_w/conf" "$_gatygo_w/pre" "$_gatygo_w/asked" "$_gatygo_w/rules" > "$_gatygo_w/ask"
+    while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips; do
+        _gatygo_in=gatygo-probe
+        [ "$_gatygo_nx" = - ] || _gatygo_in=gatygo-own
+        # shellcheck disable=SC2086
+        _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_i - 1)).req" tproxy "$_gatygo_dm" $_gatygo_ips
+        # shellcheck disable=SC2086
+        _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_i)).req" "$_gatygo_in" "$_gatygo_dm" $_gatygo_ips
+    done < "$_gatygo_w/ask"
     _gatygo_route_send "$_gatygo_w" $((2 * _gatygo_k))
     _gatygo_route_dirs "$_gatygo_w"
     awk -v mode="$_gatygo_mode" 'FILENAME == ARGV[1] { d[$1] = $2; next }
         FILENAME == ARGV[2] { pre[$1] = $2; next }
+        FILENAME == ARGV[3] { w[$1] = $2; next }
         { u = d[2 * FNR - 1]; p = d[2 * FNR]; s = "null"
+          # a next rule that does the same: whether the routing comes first or not
+          if (w[FNR] == $1 || p == "mine") p = w[FNR]
           uok = (u != "" && u != "!"); pok = (p != "" && p != "!")
           if (pre[FNR] != "" && pre[FNR] != "-") s = pre[FNR]
           else if (!uok) s = "null"
@@ -392,7 +441,7 @@ gatygo_rules_status() {
           }
           else if (u != $1) s = "provider_" u
           else if (pok) s = (p == $1) ? "nochange" : "works"
-          print $1, $2, $3, s }' "$_gatygo_w/dirs" "$_gatygo_w/pre" "$_gatygo_w/rules" > "$_gatygo_w/st"
+          print $1, $2, $3, s }' "$_gatygo_w/dirs" "$_gatygo_w/pre" "$_gatygo_w/ask" "$_gatygo_w/rules" > "$_gatygo_w/st"
     _gatygo_k=0
     while read -r _gatygo_to _gatygo_kd _gatygo_d _gatygo_rs; do
         _gatygo_k=$((_gatygo_k + 1))

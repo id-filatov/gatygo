@@ -3,7 +3,7 @@
 # Only the entry points and service blocks change. outbounds, routing.rules,
 # routing.balancers, routing.domainStrategy, dns and burstObservatory pass through
 # unchanged (outbounds only gain streamSettings.sockopt.mark); the user's own rules go in
-# among routing.rules (block_rules, user_rules), and with block rules a blackhole of gatygo's own
+# among routing.rules (block_rules, own_mark, user_rules), and with block rules a blackhole of gatygo's own
 # goes last among the outbounds.
 #
 # Arguments:
@@ -41,14 +41,18 @@ def block_rules($tag):
         end
         + { outboundTag: $tag });
 
+# Without a catch-all under IPIfNonMatch, a domain rule at the end would match on xray's first,
+# domain-only pass, ahead of the provider's address rules that only match on the second one: an
+# address condition that takes any address keeps it out of the first pass.
+def second_pass($cfg):
+  (has_catch_all($cfg.routing.rules // []) | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch";
+
 # The user's tunnel and direct rules as xray rules, in_rule_order. The routing, the provider's or
 # the user's categories, takes priority: these go after its explicit rules and before its
 # catch-all, and only take traffic from the LAN and the services check (a TestRoute from another
 # inbound tag sees the routing alone: lib/route.sh). "direct" goes to the first freedom outbound
-# with a tag; a rule with nowhere to go is left out. Without a catch-all under IPIfNonMatch, a
-# domain rule at the end would match on xray's first, domain-only pass, ahead of the provider's
-# address rules that only match on the second one: an address condition that takes any address keeps
-# it out of the first pass.
+# with a tag; a rule with nowhere to go is left out. A domain rule waits
+# for the second pass where it has to (second_pass).
 # With made 1 "proxy" is where the first tunnel rule of the profile goes: its catch-all may be direct.
 def user_rules($cfg):
   ($cfg.routing.rules // []) as $rules
@@ -56,7 +60,7 @@ def user_rules($cfg):
   | tunnel_target($cfg; if $made == 1 then first($rules[] | select(leads_to_tunnel($cfg))) // null
       elif $catch then $rules[-1] else null end) as $proxy
   | ([($cfg.outbounds // [])[] | select(.protocol == "freedom" and has_tag) | {outboundTag: .tag}] | first) as $direct
-  | (($catch | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch") as $second
+  | second_pass($cfg) as $second
   | [$user_rules[] | select(.to != "block")] | in_rule_order
   | map((if .to == "proxy" then $proxy else $direct end) as $target
       | select($target != null)
@@ -65,6 +69,16 @@ def user_rules($cfg):
           + (if $second then { ip: ["0.0.0.0/0", "::/0"] } else {} end)
         end
         + $target);
+
+# Asked from the inbound tag gatygo-own (no traffic has it), xray gives our API's tag when no rule of
+# the routing comes before the user's: the statuses need to know it (lib/route.sh). Ahead of the user's
+# tunnel and direct rules, met on the same pass; only when the rules go to different directions,
+# else nothing depends on it.
+def own_mark($cfg; $api):
+  if ($user_rules | unique_by(.to) | length) > 1
+  then [{ type: "field", inboundTag: ["gatygo-own"], outboundTag: $api }
+        + (if second_pass($cfg) then { ip: ["0.0.0.0/0", "::/0"] } else {} end)]
+  else [] end;
 
 . as $in
 | del(.remarks, .meta)
@@ -101,8 +115,8 @@ def user_rules($cfg):
     { type: "field", inboundTag: ["api"], outboundTag: $api }
   ] + $tagged[:$nb] + ((.routing.rules // []) as $rules | $tagged[$nb:] as $mine
       | if ($mine | length) == 0 then $rules
-        elif has_catch_all($rules) then $rules[:-1] + $mine + [$rules[-1]]
-        else $rules + $mine
+        elif has_catch_all($rules) then $rules[:-1] + own_mark($in; $api) + $mine + [$rules[-1]]
+        else $rules + own_mark($in; $api) + $mine
         end)
 # error "" = console; procd relays it to the system log (bounded ring buffer, `logread -e xray`)
 | .log = (.log // {}) + { loglevel: $loglevel, access: "none", error: "" }
