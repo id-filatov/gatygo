@@ -38,7 +38,10 @@ gatygo_forget() {
     fi
     # everything the subscription brought; the directories stay (/etc/gatygo is in the keep list).
     # The state goes before the run dir: see gatygo_check_store.
-    rm -rf "$GATYGO_STATE"/* "$GATYGO_STATE"/.[!.]*
+    # The user's DNS settings stay while they are not on the flash (it was full, lib/dns.sh).
+    for _gatygo_f in "$GATYGO_STATE"/* "$GATYGO_STATE"/.[!.]*; do
+        [ "$_gatygo_f" = "$GATYGO_STATE/dnsmasq.backup" ] || rm -rf "$_gatygo_f"
+    done
     for _gatygo_f in $_gatygo_geo; do rm -f "$GATYGO_ASSETS/$_gatygo_f"; done
     rm -f "$GATYGO_ASSETS/geosite.dat.new" "$GATYGO_ASSETS/geoip.dat.new"
     gatygo_routing_lists_drop

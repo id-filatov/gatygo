@@ -3,4 +3,4 @@
 echo "$1" >> "${GATYGO_INIT_LOG:?}"
 # the library the upgrade's processes see
 [ -n "${GATYGO_INIT_ENV_LOG:-}" ] && echo "lib=${GATYGO_LIB:-none}" >> "$GATYGO_INIT_ENV_LOG"
-case $1 in running) exit "${GATYGO_INIT_RUNNING_RC:-0}" ;; stop) exit "${GATYGO_INIT_STOP_RC:-0}" ;; start | reload | enable | disable) exit 0 ;; *) exit 1 ;; esac
+case $1 in running) exit "${GATYGO_INIT_RUNNING_RC:-0}" ;; stop) [ "${GATYGO_INIT_STOP_RC:-0}" = 0 ] || exit "$GATYGO_INIT_STOP_RC"; [ -n "${GATYGO_INIT_DNS_LEFT:-}" ] || rm -f "${GATYGO_STATE:?}/dnsmasq.backup"; exit 0 ;; start | reload | enable | disable) exit 0 ;; *) exit 1 ;; esac

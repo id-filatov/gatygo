@@ -126,6 +126,10 @@ printf "GATYGO_GEOSITE_URL='https://example.com/geosite.dat'\nGATYGO_GEOIP_URL='
 assert_exit 0 "forget with a geoip.dat from elsewhere" sh "$CLI" forget
 assert_eq "geoip.dat other.dat" "$(ls "$GATYGO_ASSETS" | tr '\n' ' ' | sed 's/ $//')" "it stays; what an interrupted change of the files left goes"
 
+# --- the router's DNS is back, but the flash was too full to keep it: what is left to do is not forgotten
+_populate; GATYGO_INIT_DNS_LEFT=1 sh "$CLI" forget 2>/dev/null
+assert_eq "dnsmasq.backup" "$(ls -A "$GATYGO_STATE")" "the backup of the DNS settings stays, alone"
+
 # --- the VPN could not be stopped: nothing is erased under a running xray
 _populate
 assert_exit 1 "a failed stop fails" env UBUS_STUB_RUNNING=1 GATYGO_INIT_STOP_RC=1 sh "$CLI" forget

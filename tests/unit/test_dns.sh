@@ -112,22 +112,29 @@ for _x in _free _full; do
     assert_eq "000 /a.example/192.0.2.7 network" "$_r $(uci -q get 'dhcp.@dnsmasq[0].address') $(ls "$UCI_STUB_DELTA")" "others' changes, three times Start and Stop ($_x)"
     assert_eq "192.0.2.53 192.0.2.8|0" "$(_dm | cut -d'|' -f1,2)" "one of the DNS itself too"
 done
-# a full flash: a commit would leave an empty file, there is none
+# a full flash: a commit would leave an empty file, there is none. The changes wait in RAM, where dnsmasq's init
+# script sees them: there is DNS, and they are written once there is room
 _own 192.0.2.53 1; _apply; _b=$(cat "$BK"); _f=$(cat "$UCI_STUB_FILE"); _noflash; : > "$SYSLOG_STUB_FILE"
-gatygo_dns_restore; assert_eq "1 $_b" "$? $(cat "$BK")" "a full flash: a failure, and the copy stays"
-sleep 2; assert_eq "$_f" "$(cat "$UCI_STUB_FILE")" "the settings are not touched, nor by the tries after it"
-assert_eq "1" "$(grep -c "DNS settings could not be put back" "$SYSLOG_STUB_FILE")" "the log says so, once"
-_apply; assert_eq "1 $_b $_f" "$? $(cat "$BK") $(cat "$UCI_STUB_FILE")" "neither does a Start"
-_free; sleep 3
-assert_eq "192.0.2.53|1|server=192.0.2.53 " "$(_dm)" "written once there is room"
+gatygo_dns_restore; assert_eq "0 192.0.2.53|1|server=192.0.2.53 $_b" "$? $(_dm)$(cat "$BK")" "a full flash: the DNS is back, the copy stays"
+sleep 3; assert_eq "$_f $_b" "$(cat "$UCI_STUB_FILE") $(cat "$BK")" "the settings on the flash are not touched, nor by the tries after it"
+assert_eq "1" "$(grep -c "DNS settings could not be" "$SYSLOG_STUB_FILE")" "the log says so, once"
+_apply; assert_eq "127.0.0.1#5353 1 $_b $_f" "$(_dm | cut -d' ' -f1) $(_dm | cut -d'|' -f2) $(cat "$BK") $(cat "$UCI_STUB_FILE")" "a Start: at xray, in RAM too"
+gatygo_dns_restore; _free; sleep 3
+assert_eq "192.0.2.53|1|server=192.0.2.53 " "$(_dm)" "a Stop, and then there is room"
+assert_eq "192.0.2.53 1 " "$(UCI_STUB_DELTA='' uci get 'dhcp.@dnsmasq[0].server') $(UCI_STUB_DELTA='' uci get 'dhcp.@dnsmasq[0].noresolv') $(ls "$UCI_STUB_DELTA")" "written"
 assert_exit 1 "then the copy goes" test -e "$BK"
-_own 192.0.2.53 1; _noflash; _apply; assert_eq "1 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "a first Start with a full flash: dnsmasq is left alone"
+# the same and the power went: what waited in RAM is lost, the copy is not
+_own 192.0.2.53 1; _apply; _noflash; gatygo_dns_restore; rm -rf "$UCI_STUB_DELTA"; _free; gatygo_dns_restore; assert_eq "0 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "a boot after it"
+# both full
+_own 192.0.2.53 1; _apply; _b=$(cat "$BK"); _f=$(cat "$UCI_STUB_FILE"); _full; : > "$tmp/noflash"; echo all > "$UCI_STUB_FILE.lost"
+gatygo_dns_restore; assert_eq "1 $_b $_f" "$? $(cat "$BK") $(cat "$UCI_STUB_FILE")" "both full: a failure, and nothing is lost"
+_free; sleep 3; assert_eq "192.0.2.53|1|server=192.0.2.53 " "$(_dm)" "put back once there is room"
 # the settings are back, dnsmasq's own config had no room; the user sets others meanwhile
 _own 192.0.2.53 1; _apply; _full; : > "$GATYGO_RUN/none"
 gatygo_dns_restore; assert_eq "1 192.0.2.53|1|" "$? $(_dm)" "dnsmasq got no config: a failure too"
 rm -f "$UCI_STUB_FILE.lost"; _by_hand 192.0.2.99 1; _free; sleep 3
 assert_eq "192.0.2.99|1|server=192.0.2.99 " "$(_dm)" "it gets one once there is room, with what the user has set meanwhile"
-_own 192.0.2.53 1; _apply; _noflash; gatygo_dns_restore; rm -f "$UCI_STUB_FILE.lost"; _by_hand 127.0.0.1#5053 1; _free; sleep 3
+_own 192.0.2.53 1; _apply; _full; : > "$tmp/noflash"; gatygo_dns_restore; _free; _by_hand 127.0.0.1#5053 1; sleep 3
 assert_eq "127.0.0.1#5053|1|server=127.0.0.1#5053 " "$(_dm)" "so it is when not even the settings were back"
 _own '' ''; _apply; _by_hand '' 1; gatygo_dns_restore; assert_eq "0 ||$_auto " "$? $(_dm)" "xray's address taken out alone, noresolv left: that is no DNS of the user's"
 # another port for xray's DNS is saved: dnsmasq is still at the one it was given

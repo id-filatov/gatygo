@@ -34,20 +34,21 @@ gatygo_room() {
 # gatygo_uci_write CONFIG — make and commit the changes on stdin, one "<command of uci> <argument>" a line.
 # With a full /tmp, where the changes wait for the commit, uci loses them and reports success: they
 # wait on the flash then. A commit takes in what others left waiting, once, wherever ours wait.
-# With a full flash uci would leave the config cut or empty: exit 1, nothing is touched. The caller
+# With a full flash uci would leave the config cut or empty: exit 1, nothing is committed, and the
+# changes go on waiting in /tmp, where uci and the init scripts see them until a reboot. The caller
 # reads back what must last.
 gatygo_uci_write() {
     mkdir -p "$GATYGO_STATE"
-    gatygo_room "$GATYGO_STATE" $(($(cat "/etc/config/$1" 2>/dev/null | wc -c) / 4096 + 4)) || return 1
     _gatygo_ut=''
     if ! gatygo_room /tmp; then
         _gatygo_ut=$GATYGO_STATE/.uci
         rm -rf "$_gatygo_ut"; mkdir -p "$_gatygo_ut"
     fi
     while read -r _gatygo_uo _gatygo_ua; do
-        uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} "$_gatygo_uo" "$_gatygo_ua" </dev/null
+        [ -z "$_gatygo_uo" ] || uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} "$_gatygo_uo" "$_gatygo_ua" </dev/null
     done
-    uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} commit "$1"
+    gatygo_room "$GATYGO_STATE" $(($(cat "/etc/config/$1" 2>/dev/null | wc -c) / 4096 + 4)) \
+        && uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} commit "$1"
     _gatygo_uc=$?
     if [ -n "$_gatygo_ut" ]; then
         # (such a commit takes in the ones in /tmp too, and leaves them there)

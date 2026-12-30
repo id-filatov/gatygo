@@ -126,24 +126,25 @@ _gatygo_dns_user() {
 }
 
 # gatygo_dns_apply XRAY_JSON — point dnsmasq at xray and add direct entries for the relay names; again
-# for new ones. Exit 1: no room on the flash, dnsmasq is left as it is.
+# for new ones. Exit 1: the backup could not be written, dnsmasq is left as it is.
 gatygo_dns_apply() {
     _gatygo_dns_user
     _gatygo_bkt="SERVER=$(gatygo_shquote "$_gatygo_srv")
 NORESOLV=$(gatygo_shquote "$_gatygo_nr")
 XRAY=$(gatygo_shquote "127.0.0.1#$GATYGO_DNS_PORT")"
+    if [ "$(cat "$_gatygo_bk" 2>/dev/null)" != "$_gatygo_bkt" ] && ! { printf '%s\n' "$_gatygo_bkt" > "$_gatygo_bk.tmp" \
+        && chmod 600 "$_gatygo_bk.tmp" && mv "$_gatygo_bk.tmp" "$_gatygo_bk"; }; then
+        rm -f "$_gatygo_bk.tmp"
+        gatygo_log error "the router's DNS settings could not be saved, they are left as they are: is the router's flash full?"
+        return 1
+    fi
     _gatygo_direct=$(gatygo_direct_dns)
-    if { [ "$(cat "$_gatygo_bk" 2>/dev/null)" = "$_gatygo_bkt" ] || { printf '%s\n' "$_gatygo_bkt" > "$_gatygo_bk.tmp" \
-        && chmod 600 "$_gatygo_bk.tmp" && mv "$_gatygo_bk.tmp" "$_gatygo_bk"; }; } && {
+    {
         echo 'delete dhcp.@dnsmasq[0].server'
         echo "add_list dhcp.@dnsmasq[0].server=127.0.0.1#$GATYGO_DNS_PORT"
         gatygo_relay_hosts "$1" | while read -r _gatygo_h; do echo "add_list dhcp.@dnsmasq[0].server=/$_gatygo_h/$_gatygo_direct"; done
         echo 'set dhcp.@dnsmasq[0].noresolv=1'
-    } | gatygo_uci_write dhcp; then :; else
-        rm -f "$_gatygo_bk.tmp"
-        gatygo_log error "dnsmasq could not be pointed at the VPN's DNS, its settings are left as they are: is the router's flash full?"
-        return 1
-    fi
+    } | gatygo_uci_write dhcp || gatygo_log warn "dnsmasq's settings could not be written, they hold until a reboot: is the router's flash full?"
     _gatygo_dnsmasq_reload
     # room for the way back
     mkdir -p "$GATYGO_RUN"
@@ -151,32 +152,36 @@ XRAY=$(gatygo_shquote "127.0.0.1#$GATYGO_DNS_PORT")"
     return 0
 }
 
-# gatygo_dns_restore — undo gatygo_dns_apply; no-op without its backup, which goes last. Exit 1: the
-# settings, or dnsmasq's own config, could not be written; tried again every minute, and by the next
-# Stop or boot. What the user has set by hand stays.
+# gatygo_dns_restore — undo gatygo_dns_apply; no-op without its backup, which goes once all is written.
+# Until then it is tried again every minute, and by the next Stop or boot. Exit 1: dnsmasq has not got
+# the user's DNS (a full /tmp); with a full flash it has, from RAM. What the user has set by hand stays.
 gatygo_dns_restore() {
     [ -f "$GATYGO_STATE/dnsmasq.backup" ] || return 0
-    if ! _gatygo_dns_user; then
-        {
-            echo 'delete dhcp.@dnsmasq[0].server'
-            for _gatygo_s in $_gatygo_srv; do echo "add_list dhcp.@dnsmasq[0].server=$_gatygo_s"; done
-            if [ -n "$_gatygo_nr" ]; then echo "set dhcp.@dnsmasq[0].noresolv=$_gatygo_nr"; else echo 'delete dhcp.@dnsmasq[0].noresolv'; fi
-        } | gatygo_uci_write dhcp
-        if [ "$(_gatygo_dns_now server)|$(_gatygo_dns_now noresolv)" != "$_gatygo_srv|$_gatygo_nr" ]; then _gatygo_dns_retry; return 1; fi
-    fi
-    if ! _gatygo_dnsmasq_reload; then _gatygo_dns_retry; return 1; fi
-    rm -f "$_gatygo_bk"
+    _gatygo_rc=0
+    if _gatygo_dns_user; then echo; else
+        echo 'delete dhcp.@dnsmasq[0].server'
+        for _gatygo_s in $_gatygo_srv; do echo "add_list dhcp.@dnsmasq[0].server=$_gatygo_s"; done
+        if [ -n "$_gatygo_nr" ]; then echo "set dhcp.@dnsmasq[0].noresolv=$_gatygo_nr"; else echo 'delete dhcp.@dnsmasq[0].noresolv'; fi
+    fi | gatygo_uci_write dhcp
+    _gatygo_dw=$?
+    _gatygo_dns_user || [ "$(_gatygo_dns_now server)|$(_gatygo_dns_now noresolv)" = "$_gatygo_srv|$_gatygo_nr" ] || _gatygo_rc=1
+    _gatygo_dnsmasq_reload || _gatygo_rc=1
+    if [ "$_gatygo_dw$_gatygo_rc" = 00 ]; then rm -f "$_gatygo_bk"; else _gatygo_dns_retry; fi
+    return "$_gatygo_rc"
 }
 
 # _gatygo_dns_retry — the restore every minute in the background, away from the locks of the caller, until
-# it works or xray runs again; then the crash of xray that asked for it has let the home network
+# all is written or xray runs again; then the crash of xray that asked for it has let the home network
 # out. One at a time: the lock goes with its process
 _gatygo_dns_retry() {
     mkdir -p "$GATYGO_RUN"
     (
         flock -n 8 || exit 0
-        gatygo_log error "the router's own DNS settings could not be put back: is /tmp (RAM) or the flash full? Tried again every minute"
-        until sleep "${GATYGO_DNS_RETRY:-60}" 8>&-; gatygo_dns_unless_running; do :; done
+        gatygo_log error "the router's own DNS settings could not be written: is /tmp (RAM) or the flash full? Tried again every minute"
+        while sleep "${GATYGO_DNS_RETRY:-60}" 8>&-; ! gatygo_xray_running; do
+            gatygo_dns_unless_running
+            [ -f "$GATYGO_STATE/dnsmasq.backup" ] || break
+        done
         gatygo_log info "the router's own DNS settings: nothing is left to put back"
         [ "$GATYGO_ON_CRASH" != direct ] || [ ! -s "$GATYGO_RUN/crash.env" ] || sed -i "s/^DIRECT=.*/DIRECT='1'/" "$GATYGO_RUN/crash.env"
     ) 8>"$GATYGO_RUN/dns-retry" 9>&- 1000>&- </dev/null >/dev/null 2>&1 &
