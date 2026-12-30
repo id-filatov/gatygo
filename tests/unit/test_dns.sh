@@ -141,8 +141,31 @@ assert_eq "192.0.2.99|1|server=192.0.2.99 " "$(_dm)" "it gets one once there is 
 _own 192.0.2.53 1; _apply; _full; : > "$tmp/noflash"; GATYGO_DNS_RETRY=4 gatygo_dns_restore; _free; _by_hand 127.0.0.1#5053 1; _done
 assert_eq "127.0.0.1#5053|1|server=127.0.0.1#5053 " "$(_dm)" "so it is when not even the settings were back"
 _own '' ''; _apply; _by_hand '' 1; gatygo_dns_restore; assert_eq "0 ||$_auto " "$? $(_dm)" "xray's address taken out alone, noresolv left: that is no DNS of the user's"
+# the same with the direct entries of the relays left in the list: a Stop at once, and with an update before it
+_rest() { uci get 'dhcp.@dnsmasq[0].server' | cut -d' ' -f2-; }
+for _x in "192.0.2.53 /corp.example/192.0.2.54:0" ":" "/corp.example/192.0.2.54:1"; do
+    for _y in : _apply; do
+        _own "${_x%:*}" "${_x##*:}"; _apply; _by_hand "$(_rest)" 1; $_y; gatygo_dns_restore
+        assert_eq "0 ${_x%:*}|${_x##*:}" "$? $(_dm | cut -d'|' -f1,2)" "the relays' entries left alone: the user's DNS is back ($_x, $_y)"
+        assert_exit 1 "and the copy is gone" test -e "$BK"
+    done
+done
+# what is a DNS of the user's, set by hand while the VPN is on: it stays, with a Start before the Stop too
+for _x in "192.0.2.99 /relay.example/192.0.2.1:1" "/relay.example/192.0.2.1 192.0.2.99:1" "/#/192.0.2.99:1" "/relay.example/192.0.2.1:0" "/relay.example/192.0.2.1:" ":0" ":"; do
+    for _y in : _apply; do
+        _own 192.0.2.53 1; _apply; _by_hand "${_x%:*}" "${_x##*:}"; $_y; gatygo_dns_restore
+        assert_eq "0 ${_x%:*}|${_x##*:}" "$? $(_dm | cut -d'|' -f1,2)" "set by hand: stays ($_x, $_y)"
+    done
+done
 # another port for xray's DNS is saved: dnsmasq is still at the one it was given
 _own 192.0.2.53 1; _apply; GATYGO_DNS_PORT=5454; gatygo_dns_restore; assert_eq "0 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "a Stop after the port was changed"
+# the new port's copy is written and the settings are not: the power went, or the flash was full until a reboot
+_own 192.0.2.53 1; GATYGO_DNS_PORT=5353; _apply; GATYGO_DNS_PORT=5454; _noflash; _apply; rm -rf "$UCI_STUB_DELTA"; _free
+assert_eq "127.0.0.1#5353" "$(_dm | cut -d' ' -f1)" "dnsmasq is at the port before"
+_b=$(cat "$BK"); _apply; assert_eq "127.0.0.1#5454 $_b" "$(_dm | cut -d' ' -f1) $(cat "$BK")" "a Start after it: at the new one, the copy is the same"
+gatygo_dns_restore; assert_eq "0 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "and a Stop brings the user's DNS"
+_own 192.0.2.53 1; GATYGO_DNS_PORT=5353; _apply; GATYGO_DNS_PORT=5454; _noflash; _apply; rm -rf "$UCI_STUB_DELTA"; _free
+gatygo_dns_restore; assert_eq "0 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "a Stop right after it too"
 GATYGO_DNS_PORT=5353
 # the background tries were killed: the next failure has them again, and there is one at a time
 _own 192.0.2.53 1; _apply; _noflash; GATYGO_DNS_RETRY=30 gatygo_dns_restore; GATYGO_DNS_RETRY=30 gatygo_dns_restore; sleep 1
@@ -168,6 +191,10 @@ _own "$_left" 1; printf "SERVER='192.0.2.53'\nNORESOLV=''\n" > "$BK"; _apply; ga
 _own 192.0.2.53 1; ln -s /dev/full "$BK.tmp"
 _apply; assert_eq "1 192.0.2.53|1" "$? $(_dm | cut -d'|' -f1,2)" "no copy, no change"
 rm -f "$BK.tmp"
+# the copy is on the flash for good before dnsmasq is touched; only when it has changed
+printf '#!/bin/sh\necho "$(grep ^SERVER= "%s") $(uci get "dhcp.@dnsmasq[0].server")" >> "%s"\n' "$BK" "$tmp/synced" > "$tmp/ns/sync"; chmod +x "$tmp/ns/sync"; rm "$tmp/ns/netstat"
+_own 192.0.2.53 1; (PATH="$tmp/ns:$PATH"; _apply; _apply); assert_eq "SERVER='192.0.2.53' 192.0.2.53" "$(cat "$tmp/synced")" "the copy is synced first, once"
+_free; gatygo_dns_restore
 
 rm -rf "$tmp"
 report

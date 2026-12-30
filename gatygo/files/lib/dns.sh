@@ -100,23 +100,27 @@ _gatygo_dnsmasq_reload() {
 }
 
 # gatygo_dns_apply keeps the user's settings in $GATYGO_STATE/dnsmasq.backup (SERVER, NORESOLV) with the
-# address of xray it puts in their place (XRAY); the file is there for as long as something is to be
-# put back.
+# address of xray it puts in their place (XRAY; after a change of the port the former one too: until the
+# settings are written dnsmasq is still there); the file is there for as long as something is to be put
+# back.
 
 # _gatygo_dns_user — the user's own settings, in _gatygo_srv and _gatygo_nr. Exit 0: they are the ones
 # dnsmasq has now (never changed, put back already, or set by hand meanwhile). Exit 1: dnsmasq is at
-# xray (or what is left of that: no server, and none of the internet provider's), they are in the
-# backup. Up to v20261226.1710 a Stop with a full /tmp left dnsmasq at xray without a backup, and the
-# next start took xray's address for the user's: OpenWrt's default then, unless a resolver of the
-# user's listens there (on TCP: mDNS has the same port, on UDP alone).
+# xray (or what is left of that: no server but for some domains, and none of the internet provider's),
+# they are in the backup. Up to v20261226.1710 a Stop with a full /tmp left dnsmasq at xray without a
+# backup, and the next start took xray's address for the user's: OpenWrt's default then, unless a
+# resolver of the user's listens there (on TCP: mDNS has the same port, on UDP alone).
 _gatygo_dns_user() {
     _gatygo_bk=$GATYGO_STATE/dnsmasq.backup _gatygo_xo=$(_gatygo_env_get "$GATYGO_STATE/dnsmasq.backup" XRAY)
     _gatygo_xa=${_gatygo_xo:-127.0.0.1#$GATYGO_DNS_PORT}
     _gatygo_srv=$(_gatygo_dns_now server) _gatygo_nr=$(_gatygo_dns_now noresolv)
-    case " $_gatygo_srv " in
-        *" $_gatygo_xa "*)
+    _gatygo_at=''
+    for _gatygo_s in $_gatygo_xa; do case " $_gatygo_srv " in *" $_gatygo_s "*) _gatygo_at=1 ;; esac; done
+    case "$_gatygo_at $_gatygo_srv " in
+        1*)
             [ -f "$_gatygo_bk" ] || ! netstat -lntp 2>/dev/null | grep ":$GATYGO_DNS_PORT " | grep -qv /xray || return 0 ;;
-        *) [ -f "$_gatygo_bk" ] && [ "$_gatygo_srv$_gatygo_nr" = 1 ] || return 0 ;;
+        *' '[!/\ ]* | *' /#/'*) return 0 ;;
+        *) [ -f "$_gatygo_bk" ] && [ "$_gatygo_nr" = 1 ] || return 0 ;;
     esac
     _gatygo_srv=$(_gatygo_env_get "$_gatygo_bk" SERVER | tr -s ' ')
     _gatygo_nr=$(_gatygo_env_get "$_gatygo_bk" NORESOLV)
@@ -129,11 +133,13 @@ _gatygo_dns_user() {
 # for new ones. Exit 1: the backup could not be written, dnsmasq is left as it is.
 gatygo_dns_apply() {
     _gatygo_dns_user
+    _gatygo_xa=127.0.0.1#$GATYGO_DNS_PORT
+    case " $_gatygo_xo " in *" $_gatygo_xa "*) ;; *) _gatygo_xo="${_gatygo_xo:+$_gatygo_xo }$_gatygo_xa" ;; esac
     _gatygo_bkt="SERVER=$(gatygo_shquote "$_gatygo_srv")
 NORESOLV=$(gatygo_shquote "$_gatygo_nr")
-XRAY=$(gatygo_shquote "127.0.0.1#$GATYGO_DNS_PORT")"
+XRAY=$(gatygo_shquote "$_gatygo_xo")"
     if [ "$(cat "$_gatygo_bk" 2>/dev/null)" != "$_gatygo_bkt" ] && ! { printf '%s\n' "$_gatygo_bkt" > "$_gatygo_bk.tmp" \
-        && chmod 600 "$_gatygo_bk.tmp" && mv "$_gatygo_bk.tmp" "$_gatygo_bk"; }; then
+        && chmod 600 "$_gatygo_bk.tmp" && mv "$_gatygo_bk.tmp" "$_gatygo_bk" && sync; }; then
         rm -f "$_gatygo_bk.tmp"
         gatygo_log error "the router's DNS settings could not be saved, they are left as they are: is the router's flash full?"
         return 1
