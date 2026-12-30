@@ -542,6 +542,9 @@ cmd_status() {
 	[ -n "$GATYGO_SUB_URL" ] && _configured=true
 	[ "$GATYGO_ENABLED" = 1 ] && _enabled=true
 	[ "$GATYGO_SEND_HWID" = 1 ] && _send_hwid=true
+	# off, and the router's own DNS settings are still to be put back (lib/dns.sh)
+	_dns_left=false
+	[ "$_running" = true ] || [ ! -f "$GATYGO_STATE/dnsmasq.backup" ] || _dns_left=true
 	_pid=$(gatygo_xray_pid)
 	[ -n "$_pid" ] && _uptime=$(gatygo_proc_uptime "$_pid")
 	_crashed='' _crash=null
@@ -602,7 +605,7 @@ cmd_status() {
 			--arg result "${RESULT:-}" --arg code "${CODE:-}" --arg time "${TIME:-}" --arg message "${MESSAGE:-}" --arg text "${TEXT:-}" \
 			--argjson last_select "$_select" --arg interval "$_interval" --argjson auto_update "$_auto" --arg next "$_next" \
 			--argjson upgrade "$_upgrade" --arg moved "$_moved" --argjson geowait "$_geowait" \
-			--argjson block "$_block" \
+			--argjson block "$_block" --argjson dns_left "$_dns_left" \
 			--arg announce "${GATYGO_ANNOUNCE:-}" --arg site "${GATYGO_SITE_URL:-}" --arg support "${GATYGO_SUPPORT_URL:-}" \
 			--arg info_text "${GATYGO_INFO_TEXT:-}" --arg info_color "${GATYGO_INFO_COLOR:-}" \
 			--arg info_btext "${GATYGO_INFO_BUTTON_TEXT:-}" --arg info_blink "${GATYGO_INFO_BUTTON_LINK:-}" \
@@ -612,7 +615,7 @@ cmd_status() {
 			--arg geosite "$(date -r "$GATYGO_ASSETS/geosite.dat" +%s 2>/dev/null)" \
 			--arg geoip "$(date -r "$GATYGO_ASSETS/geoip.dat" +%s 2>/dev/null)" \
 			'def nonempty: if . == "" then null else . end;
-			 {running: $running, pid: $pid, version: $version,
+			 {running: $running, pid: $pid, version: $version, dns_left: $dns_left,
 			  crashed: (if $crashed == "" then null else ($crashed | tonumber) end), crash: $crash,
 			  configured: $configured, enabled: $enabled, send_hwid: $send_hwid, updating: $updating,
 			  uptime: (if $uptime == "" then null else ($uptime | tonumber) end), xray_version: $xray_version,

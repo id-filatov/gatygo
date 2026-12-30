@@ -362,6 +362,7 @@ return view.extend({
 		return callStatus().then(L.bind(function(st) {
 			this.status = st;
 			if (this.toUpgrade()) return;
+			if (this.dnsNote && !st.dns_left) { this.dnsNote.remove(); this.dnsNote = null; }
 			this.syncCheck();
 			this.syncPing();
 			this.repaint();
@@ -482,13 +483,13 @@ return view.extend({
 	},
 
 	handleInit: function(action, ev) {
-		return this.run('init', callInitAction('gatygo', action).then(function(ok) {
-			// the VPN is off, the router's own DNS settings could not be put back (lib/dns.sh)
+		return this.run('init', callInitAction('gatygo', action).then(L.bind(function(ok) {
+			// the VPN is off, the router's own DNS settings could not be put back (lib/dns.sh): said until they are
 			if (action == 'stop' && !ok)
-				ui.addNotification(null, E('p', _('The router ran out of memory. Reboot the router and try again.')), 'error');
+				this.dnsNote = ui.addNotification(null, E('p', _('The router ran out of memory. Reboot the router and try again.')), 'error');
 			// procd needs a moment before the instance shows up or disappears
 			return new Promise(function(resolve) { window.setTimeout(resolve, 3000); });
-		}));
+		}, this)));
 	},
 
 	// First run: the daemon stores the link, enables the service and starts it; the first start

@@ -200,5 +200,10 @@ PATH="$tmp/ff:$PATH" sh "$CLI" connect "https://panel.example.com/sub/other" 2>/
 sh "$CLI" connect "https://panel.example.com/sub/other" bg; assert_eq "0 https://panel.example.com/sub/other" "$? $(uci get gatygo.main.sub_url)" "in the background: the link is stored by then"
 sleep 1; assert_eq "enable start" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "and the rest follows"
 
+# --- off, and dnsmasq's settings are still to be put back: the page keeps saying so until they are
+touch "$GATYGO_STATE/dnsmasq.backup"
+assert_eq "true false" "$(UBUS_STUB_RUNNING=0 sh "$CLI" status | jq .dns_left) $(UBUS_STUB_RUNNING=1 sh "$CLI" status | jq .dns_left)" "status: the DNS of the router is left to put back"
+rm "$GATYGO_STATE/dnsmasq.backup"; assert_eq "false" "$(UBUS_STUB_RUNNING=0 sh "$CLI" status | jq .dns_left)" "it is back"
+
 rm -rf "$tmp"
 report
