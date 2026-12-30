@@ -359,10 +359,12 @@ return view.extend({
 	},
 
 	refresh: function() {
+		// (an answer asked for before the notice came knows nothing of it)
+		var note = this.dnsNote;
 		return callStatus().then(L.bind(function(st) {
 			this.status = st;
 			if (this.toUpgrade()) return;
-			if (this.dnsNote && !st.dns_left) { this.dnsNote.remove(); this.dnsNote = null; }
+			if (note && note == this.dnsNote && !st.dns_left) { this.dnsNote.remove(); this.dnsNote = null; }
 			this.syncCheck();
 			this.syncPing();
 			this.repaint();
