@@ -248,8 +248,8 @@ gatygo_apply_profile() {
             rm -rf "$_gatygo_t"; return 1 ;;
         3)
             rm -rf "$_gatygo_t"
-            echo memory > "$GATYGO_RUN/swap-result"
-            gatygo_log error "the geo files could not be replaced: the router ran out of memory (is /tmp full?)"
+            echo nogeo_memory > "$GATYGO_RUN/swap-result"
+            gatygo_log error "geo: the geo files could not be replaced: the router ran out of memory (is /tmp full?)"
             return 1 ;;
         *)
             echo failed > "$GATYGO_RUN/swap-result"
@@ -973,7 +973,9 @@ _gatygo_update() {
         _gatygo_apply=$?
     fi
     # no room for the geo files: they count as not downloaded
-    if [ "$_gatygo_apply" -eq 1 ] && [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = nogeo ]; then
+    _gatygo_why=$(cat "$GATYGO_RUN/swap-result" 2>/dev/null) _gatygo_nogeo=' (the geo files could not be downloaded)'
+    [ "$_gatygo_why" != nogeo_memory ] || _gatygo_nogeo=' (no memory for the geo files)'
+    if [ "$_gatygo_apply" -eq 1 ] && [ "${_gatygo_why%_memory}" = nogeo ]; then
         _gatygo_geo_ok=0 _gatygo_geo_dl=0 _gatygo_geo_fail=1
         rm -rf "$_gatygo_w/geo"; mkdir "$_gatygo_w/geo"
         _gatygo_prof=$(gatygo_apply_profile "$_gatygo_w/body" "$_gatygo_w/geo" "$_gatygo_w/headers.env")
@@ -983,7 +985,7 @@ _gatygo_update() {
     if [ "$_gatygo_apply" -eq 1 ] && [ "$_gatygo_why" != failed ] && [ "$_gatygo_why" != memory ]; then
         _gatygo_why=''
         if [ "$_gatygo_geo_fail" = 1 ]; then
-            _gatygo_why=' (the geo files could not be downloaded)'
+            _gatygo_why=$_gatygo_nogeo
         elif [ "$_gatygo_geo_fail" = 3 ]; then
             _gatygo_why=' (the geo files are being downloaded)'
         elif [ "$_gatygo_geo_fail" = 2 ] || { [ "$_gatygo_geo_dl" = 1 ] && [ -n "$_gatygo_mark" ] \

@@ -1051,9 +1051,15 @@ assert_eq "1 test_failed |null  $_s0|$_w0" "$(_ram 'gatygo_transform() { return 
 mkdir "$tmp/ram/geo"; cp "$GATYGO_ASSETS/"*.dat "$tmp/ram/geo/"; mv "$GATYGO_ASSETS/geosite.dat" "$tmp/ram/kept.dat"; echo old > "$GATYGO_ASSETS/geosite.dat"
 _kept() { ( cp() { case $1 in -dp) : > "$tmp/ram/x"; return 1 ;; esac; command cp "$@"; }; eval "$1"
     gatygo_apply_profile "$GATYGO_STATE/subscription.json" "$tmp/ram/geo" >/dev/null 2>"$tmp/ram/log"; echo "$? $(cat "$GATYGO_RUN/swap-result") $(grep -c 'flash full' "$tmp/ram/log") $(cat "$GATYGO_ASSETS/geosite.dat")" ); }
-rm -f "$tmp/ram/x"; assert_eq "1 memory 0 old" "$(_kept 'gatygo_room() { [ ! -e "$tmp/ram/x" ]; }')" "no room in RAM for the old geo files: the memory is to blame"
+rm -f "$tmp/ram/x"; assert_eq "1 nogeo_memory 0 old" "$(_kept 'gatygo_room() { [ ! -e "$tmp/ram/x" ]; }')" "no room in RAM for the old geo files: the memory is to blame"
 assert_eq "1 nogeo 1 old" "$(_kept :)" "with room there it is the flash"
-mv "$tmp/ram/kept.dat" "$GATYGO_ASSETS/geosite.dat"
+# the servers go in with the old ones; a config that needs the new ones is told with its cause
+_old() { cat "$tmp/ram/kept.dat" "$tmp/ram/kept.dat" > "$GATYGO_ASSETS/geosite.dat"; touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS"/*.dat; sha256sum < "$GATYGO_ASSETS/geosite.dat"; rm -f "$tmp/ram/x"; echo '{}' > "$GATYGO_STATE/xray.json"; }
+_noram='cp() { case $1 in -dp) : > "$tmp/ram/x"; return 1 ;; esac; command cp "$@"; }; gatygo_room() { [ ! -e "$tmp/ram/x" ] || { rm -f "$tmp/ram/x"; return 1; }; }'
+_h=$(_old); assert_eq "0 updated |$_h 1" "$( (eval "$_noram"; gatygo_update 2>>"$tmp/stderr.log"; echo "$? $(_last CODE) $(_last TEXT)") )|$(sha256sum < "$GATYGO_ASSETS/geosite.dat") $(grep -c '"outbounds"' "$GATYGO_STATE/xray.json")" "no RAM for the old geo files: the new servers go in with them"
+_h=$(_old); echo old > "$GATYGO_ASSETS/geosite.dat"; touch -d '2026-01-01 00:00:00' "$GATYGO_ASSETS/geosite.dat"
+assert_eq "1 test_failed 1 {}" "$( (eval "$_noram"; gatygo_update 2>>"$tmp/stderr.log"; echo "$? $(_last CODE) $(_last MESSAGE | grep -c 'no memory for the geo files')") ) $(cat "$GATYGO_STATE/xray.json")" "the old ones do not do: why there are no new ones"
+mv "$tmp/ram/kept.dat" "$GATYGO_ASSETS/geosite.dat"; _to sub; _calls >/dev/null; _s0=$(_st)
 # full to the last byte: no lock can be taken. Told as it is, not as an update that runs, and nothing goes on without it
 full_tmp "$tmp/full"; _full() { PATH="$tmp/full:$PATH" sh "$CLI" "$@" 2>>"$tmp/stderr.log"; echo "$? $(ls -d "$GATYGO_RUN"/*.lock 2>/dev/null)"; }
 rm -f "$GATYGO_STATE/last-update.env"; assert_eq "1  write_failed no_memory" "$(_full update) $(_last CODE) $(_last TEXT)" "update"
