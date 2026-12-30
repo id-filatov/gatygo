@@ -1047,6 +1047,13 @@ for _x in 'PATH=$tmp/ram:$PATH' 'gatygo_room() { return 1; }' 'gatygo_transform(
     assert_eq "1 write_failed no_memory|null  $_s0|$_w0" "$(_ram "$_x")" "no memory: $_x"
 done
 assert_eq "1 test_failed |null  $_s0|$_w0" "$(_ram 'gatygo_transform() { return 1; }')" "with room in /tmp it is the config"
+# the geo files in use are kept in RAM while the new ones go in: no room for them there is not a full flash
+mkdir "$tmp/ram/geo"; cp "$GATYGO_ASSETS/"*.dat "$tmp/ram/geo/"; mv "$GATYGO_ASSETS/geosite.dat" "$tmp/ram/kept.dat"; echo old > "$GATYGO_ASSETS/geosite.dat"
+_kept() { ( cp() { case $1 in -dp) : > "$tmp/ram/x"; return 1 ;; esac; command cp "$@"; }; eval "$1"
+    gatygo_apply_profile "$GATYGO_STATE/subscription.json" "$tmp/ram/geo" >/dev/null 2>"$tmp/ram/log"; echo "$? $(cat "$GATYGO_RUN/swap-result") $(grep -c 'flash full' "$tmp/ram/log") $(cat "$GATYGO_ASSETS/geosite.dat")" ); }
+rm -f "$tmp/ram/x"; assert_eq "1 memory 0 old" "$(_kept 'gatygo_room() { [ ! -e "$tmp/ram/x" ]; }')" "no room in RAM for the old geo files: the memory is to blame"
+assert_eq "1 nogeo 1 old" "$(_kept :)" "with room there it is the flash"
+mv "$tmp/ram/kept.dat" "$GATYGO_ASSETS/geosite.dat"
 # full to the last byte: no lock can be taken. Told as it is, not as an update that runs, and nothing goes on without it
 full_tmp "$tmp/full"; _full() { PATH="$tmp/full:$PATH" sh "$CLI" "$@" 2>>"$tmp/stderr.log"; echo "$? $(ls -d "$GATYGO_RUN"/*.lock 2>/dev/null)"; }
 rm -f "$GATYGO_STATE/last-update.env"; assert_eq "1  write_failed no_memory" "$(_full update) $(_last CODE) $(_last TEXT)" "update"

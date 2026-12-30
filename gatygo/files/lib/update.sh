@@ -90,8 +90,8 @@ _gatygo_install() {
 # gatygo_swap NEW_XRAY STAGE [OWN_JSON] — install the config and any staged dat that differs; prints
 # changed|unchanged. STAGE/.mark: the staged dats are not those an Xray JSON names (lib/geo.sh); one of
 # these replaces a link to one in RAM, and that one goes. OWN_JSON: the routing the config is made with,
-# the user's or the provider's record. exit 1: the config could not be written, 2: the dats could not;
-# nothing is installed.
+# the user's or the provider's record. exit 1: the config could not be written, 2: the dats could not,
+# 3: no room in RAM for the ones in use; nothing is installed.
 gatygo_swap() {
     if [ -n "${3:-}" ] || [ -s "$GATYGO_STATE/routing.json" ] || [ -f "$2/.mark" ]; then _gatygo_swap_own "$1" "$2" "${3:-}"; return; fi
     _gatygo_changed=0
@@ -102,12 +102,13 @@ gatygo_swap() {
     mkdir -p "$GATYGO_ASSETS"
     # one after the other, there may be no room for both beside the old ones: those are kept in RAM
     # until the new ones are in
-    _gatygo_so=$(mktemp -d) _gatygo_sn=''
+    _gatygo_so=$(mktemp -d) _gatygo_sn='' _gatygo_sr=2
     for _gatygo_n in geosite.dat geoip.dat; do
         [ -f "$2/$_gatygo_n" ] || continue
         _gatygo_as=$GATYGO_ASSETS/$_gatygo_n
         if [ -L "$_gatygo_as" ] || [ ! -f "$_gatygo_as" ] || [ "$(sha256sum < "$2/$_gatygo_n")" != "$(sha256sum < "$_gatygo_as")" ]; then
-            if { { [ ! -e "$_gatygo_as" ] && [ ! -L "$_gatygo_as" ]; } || cp -dp "$_gatygo_as" "$_gatygo_so/"; } \
+            if { { [ ! -e "$_gatygo_as" ] && [ ! -L "$_gatygo_as" ]; } || cp -dp "$_gatygo_as" "$_gatygo_so/" \
+                || { gatygo_room "$_gatygo_so" || _gatygo_sr=3; false; }; } \
                 && _gatygo_install "$2/$_gatygo_n" "$_gatygo_as" 644; then
                 _gatygo_changed=1 _gatygo_sn="$_gatygo_sn $_gatygo_n"
                 continue
@@ -122,7 +123,7 @@ gatygo_swap() {
                 fi
             done
             rm -rf "$_gatygo_so"; _gatygo_swap_undo
-            return 2
+            return "$_gatygo_sr"
         else
             touch "$_gatygo_as"
         fi
@@ -245,6 +246,11 @@ gatygo_apply_profile() {
             echo nogeo > "$GATYGO_RUN/swap-result"
             gatygo_log error "geo: the new geo files could not be written: is the router's flash full?"
             rm -rf "$_gatygo_t"; return 1 ;;
+        3)
+            rm -rf "$_gatygo_t"
+            echo memory > "$GATYGO_RUN/swap-result"
+            gatygo_log error "the geo files could not be replaced: the router ran out of memory (is /tmp full?)"
+            return 1 ;;
         *)
             echo failed > "$GATYGO_RUN/swap-result"
             gatygo_log error "the new config could not be written: is the router's flash full?"
