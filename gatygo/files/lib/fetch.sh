@@ -106,7 +106,7 @@ gatygo_way_save() {
     _gatygo_way_write
 }
 
-# gatygo_way_out [TIME] — note in the file since when the way is out, or that it is not any more
+# gatygo_way_out [NOTE] — note in the file that the way is out (_gatygo_outage_holds), or that it is not any more
 gatygo_way_out() {
     [ -f "$GATYGO_STATE/sub-way.env" ] || return 0
     _gatygo_wnew=$(grep -v '^GATYGO_WAY_OUT=' "$GATYGO_STATE/sub-way.env")

@@ -820,9 +820,10 @@ _table() { (
     printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.%s:443?security=none#L%s\n' 5 5 6 6 > links; echo "$_page" > page; cp json limit; cp page wants; cp page always
     printf 'HTTP/1.1 200 OK\r\n\r\n' > hdr; printf 'HTTP/1.1 200 OK\r\nx-hwid-max-devices-reached: true\r\n\r\n' > hdr.limit
     printf 'HTTP/1.1 200 OK\r\nx-hwid-not-supported: true\r\n\r\n' > hdr.wants; printf 'HTTP/1.1 200 OK\r\nsubscription-always-hwid-enable: 1\r\n\r\n' > hdr.always
-    # $_w gets $_a, the others $_o; at the spare address, if any, $_sa and $_so
+    # $_w gets $_a, the others $_o ($_og, if set: gatygo's own name); at the spare address, if any, $_sa and $_so
+    _og=''
     gatygo_fetch() {
-        _x=$_o _y=$_so; [ "$1 $2" != "$(gatygo_way_url "$_w" "${1%/json}") $(gatygo_way_ua "$_w")" ] || _x=$_a _y=$_sa
+        _x=$_o _y=$_so; [ "$_og:$2" != "$_og:$(gatygo_way_ua gatygo)" ] || _x=${_og:-$_o}; [ "$1 $2" != "$(gatygo_way_url "$_w" "${1%/json}") $(gatygo_way_ua "$_w")" ] || _x=$_a _y=$_sa
         case $1 in *//spare.*) _x=$_y ;; esac
         case $_x in drop) return 2 ;; [2-5]??) echo "$_x"; return 1 ;; esac
         cp "$_x" "$4"; if [ -f "hdr.$_x" ]; then cp "hdr.$_x" "$5"; else cp hdr "$5"; fi; echo 200
@@ -878,13 +879,13 @@ v2rayn limit RRR= RRR= RRR= JJJgatygo RRR=
 EOF
 _table _rows < "$tmp/table.want" > "$tmp/table.got"
 while read -r _l; do _k="${_l% * * * * *}"; assert_eq "$_l" "$(grep "^$_k " "$tmp/table.got")" "$_k; the others get message one links json limit"; done < "$tmp/table.want"
-# how long an outage is one: 3 days from the first update that had another answer to pass over. _t DAYS [ANSWER]:
-# an update so many days after the first
+# how long an outage is one: 3 days of updates that had another answer to pass over. _t DAYS [ANSWER] [HOURS]:
+# an update so long after the first
 _days() {
-    _t() { _now=$((1800000000 + $1 * 86400)); [ -z "${2:-}" ] || _a=$2; _gatygo_update; _look; }
+    _t() { _now=$((1800000000 + $1 * 86400 + ${3:-0} * 3600)); [ -z "${2:-}" ] || _a=$2; _gatygo_update; _look; }
     _note() { _gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT; }
     _begin() { _set "$1" "${4:-}"; _a=$2 _o=$3 _sa='' _so=''; }
-    _begin mixed-json 502 message; _t 0; _i0=$(_ino); _t 1; _t 2; [ "$(_ino)" = "$_i0" ] && printf ' once '; _t 3; _t 4; _kept
+    _begin mixed-json 502 message; _t 0; _t 1; _t 2; _t 3; _t 4; _kept
     for _x1 in one links; do _begin gatygo drop $_x1; _t 0; _t 2; _t 3; _kept; done
     _begin mixed-json 502 message; _t 0; _t 2 servers; _t 2 502; _t 4; _t 5; echo " answered between"
     _begin mixed-json 502 message; _t 0; _o=page; _t 2 page; echo " a web page to all then: $_code, noted $(_note)"
@@ -897,7 +898,23 @@ _days() {
     _begin mixed-json drop drop; _t 0; _o=message; _t 9; _t 11; _t 12; echo " nobody answered at first"
     _begin mixed-json 502 message; gatygo_way_out 2000000000; _t 0; _t 2; _t 3; echo " noted by a clock that was ahead"
     _begin mixed-json 502 message; GATYGO_SYSROOT=$tmp/tb/boot; mkdir -p boot/proc; echo "599.00 1.00" > boot/proc/uptime
-    _t 0; printf '%s' "$(_note)"; gatygo_way_out 1; _t 0; echo "600.00 1.00" > boot/proc/uptime; _t 0; echo " the clock right after a boot"
+    _t 0; printf '%s' "$(_note)"; gatygo_way_out 1; _t 0; echo "600.00 1.00" > boot/proc/uptime; _t 0; _t 3; echo " the clock right after a boot"
+    _begin mixed-json 502 message; _t 0; _t 5; _t 5 '' 1; _t 5 '' 2; _t 7; _t 8; echo " two outages 5 days apart, no update between"
+    _begin mixed-json 502 message; _t -400; _t 0; _t 0 '' 1; _t 0 '' 2; _t 2; _t 3; echo " noted by a clock that was behind"
+    _begin mixed-json 502 message; _t -400; _t -400 '' 1; _t -400 '' 2; _t 0; _t 0 '' 1; _t 1; _t 3; echo " that was behind for some updates"
+    _begin mixed-json 502 message; _t 0; _t 7; _t 14; echo " updates by hand, a week apart"
+    _begin mixed-json 502 message; _t 0; _t 1; _o=502; _t 2; _t 4; _t 4 drop; _o=message; _t 5; _t 6; _t 7; echo " nobody answered between"
+    _begin mixed-json 502 message; _t 0; _o=page; _t 1 page; _t 3 page; _o=message; _t 3 502 1; _t 5; _t 6; _t 7; echo " a web page to all between"
+    _begin mixed-json 502 message; gatygo_way_out $((1800000000 - 86400)); _t 0; _t 1; _t 2; echo " noted by the version before, a day ago"
+    _begin mixed-json 502 message; gatygo_way_out $((1800000000 - 864000)); _t 0; _t 2; _t 3; echo " noted by the version before, 10 days ago"
+    # a saved app's name whose requests are dropped, gatygo's own is not known there
+    _og=403
+    for _x1 in mixed v2rayn; do _begin $_x1 drop json; _t 0; _kept; done
+    _begin v2rayn drop links 1; _t 0; echo "$(_kept) an app's name dropped, links in use, links to another"
+    _begin v2rayn drop message; _t 0; _t 2; _t 3; echo "$(_kept) an app's name dropped, a message to the others"
+    _begin v2rayn drop drop; _og=drop; _t 0; _t 2; _t 4; _t 9; echo "$(_kept) the link is down for days"
+    _og=403 _o=message; _t 9 '' 1; _t 9 '' 2; _t 11; printf ' '; _t 12 servers; echo "$(_kept) and comes back bit by bit"
+    _og=''
     _begin mixed-json 502 message; _t 0; uci set gatygo.main.sub_url=http://new.example/s; _t 0 json; echo " a new link:$(_note)"
     uci set gatygo.main.sub_url=http://link.example/s
     echo "$(_begin mixed 502 links 1; _t 0; _kept) links in use, links from another name"
@@ -908,11 +925,11 @@ _days() {
 }
 _table _days > "$tmp/days.got"
 while read -r _l; do read -r _g <&3; assert_eq "$_l" "$_g" "an outage of the saved way: $_l"; done 3< "$tmp/days.got" <<'EOF'
-KKK once RR=
+KKKRR=
 KK1mixed
 KKLmixed
 KKKKR answered between
-KK a web page to all then: not_recognised, noted 1800000000
+KK a web page to all then: not_recognised, noted 0 0
 KK fetch_failed R=
 KK fetch_failed 1mixed
 KK fetch_failed Lgatygo
@@ -926,7 +943,21 @@ R a web page with a word on the device ID (always): provider_message
 L= links in place of the JSON
 KKKR nobody answered at first
 KKR noted by a clock that was ahead
-KKR the clock right after a boot
+KKKR the clock right after a boot
+KKKKKR two outages 5 days apart, no update between
+KKKKKR noted by a clock that was behind
+KKKKKKR that was behind for some updates
+KKR updates by hand, a week apart
+KKKKKKKR nobody answered between
+KKKKKKR a web page to all between
+KKR noted by the version before, a day ago
+KKR noted by the version before, 10 days ago
+Jmixed-json
+Jmixed
+Lmixed an app's name dropped, links in use, links to another
+KKR= an app's name dropped, a message to the others
+KKKK= the link is down for days
+KKK K= and comes back bit by bit
 KJ a new link:
 Lgatygo links in use, links from another name
 KKK= the link is out, a message at the spare, no /json there

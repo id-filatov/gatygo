@@ -294,7 +294,8 @@ _gatygo_reload() {
 #                                      a name it does not know): the next way; nor is its 200
 #                                      without Xray JSON an answer of the address (below)
 #   none (curl failed)                 the address is down: the next address; to mixed-json maybe only
-#                                      its /json is: the next way
+#                                      its /json is, to SAVED_WAY at the link maybe only that name is
+#                                      dropped: the next way
 #   not 200, to mixed-json             the server has no /json: the next way
 #   5xx, 408, 429, to SAVED_WAY        an outage, maybe of that way alone: the next way
 #   not 200, to another way            the address refused: the next address, unless it already
@@ -334,12 +335,13 @@ _gatygo_sub_download() {
     # (a page to SAVED_WAY, and no word from the others: not_recognised, which keeps the servers too)
     if [ "$_gatygo_outage:$_gatygo_sa:$_gatygo_lkind:$_gatygo_told$_gatygo_ownhwid" = 200:3::0 ] && [ ! -f "$3/nohwid.env" ]; then
         _gatygo_outage=''
+        _gatygo_outage_unsure
     fi
     if [ -n "$_gatygo_outage" ]; then
         case $_gatygo_sa:$_gatygo_jkind:$_gatygo_way_l$_gatygo_lkind:${_gatygo_told:+1}$_gatygo_ownhwid in
             2:* | 0:many:* | [13]:*:1many:*) ;;
             # (nobody else said a thing)
-            1:*:[01]:0) ;;
+            1:*:[01]:0) _gatygo_outage_unsure ;;
             *) if _gatygo_outage_holds; then
                 _gatygo_told='' _gatygo_told_by='' _gatygo_ownhwid=0 _gatygo_code=$_gatygo_outage
                 rm -f "$3/nohwid.env"
@@ -353,17 +355,45 @@ _gatygo_sub_download() {
     _gatygo_links_take "$3"
 }
 
-# _gatygo_outage_holds — exit 0 while an outage of the saved way is one: for 3 days from the first update
-# that had another answer to pass over; then the other answers count. sub-way.env has that time. The
-# router's clock may be unset after a boot: in its first 10 minutes nothing is noted and nothing ends. A
-# time in the future was noted by a wrong clock: the days are counted anew
+# _gatygo_outage_holds — exit 0 while an outage of the saved way is one: until updates that had another
+# answer to pass over have seen it for 3 days; then the other answers count. sub-way.env has the seconds seen
+# so far, 1 after a gap that was left out, and the time of the last such update; it goes when the saved way
+# answers. The seconds are those between two such updates in a row. The first gap of 3 days or more is left
+# out: two outages with nothing known between them, or a clock set right (so there are 3 such updates at
+# least). The router's clock may be unset after a boot: in its first 10 minutes nothing is noted and nothing ends
 _gatygo_outage_holds() {
-    [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] || return 0
+    [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] && _gatygo_clock_set || return 0
+    _gatygo_now=$(date +%s)
+    # shellcheck disable=SC2046
+    set -- $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
+    # (one number: the time of the first such update, as the version before noted it)
+    [ $# != 1 ] || set -- 0 0 "$1"
+    _gatygo_seen=${1:-0} _gatygo_left=${2:-0} _gatygo_gap=$((_gatygo_now - ${3:-$_gatygo_now}))
+    if [ "$_gatygo_gap" -ge 259200 ] && [ "$_gatygo_left" = 0 ]; then
+        _gatygo_left=1
+    elif [ "$_gatygo_gap" -gt 0 ]; then
+        _gatygo_seen=$((_gatygo_seen + _gatygo_gap))
+    fi
+    gatygo_way_out "$_gatygo_seen $_gatygo_left $_gatygo_now"
+    [ "$_gatygo_seen" -lt 259200 ]
+}
+
+# _gatygo_outage_unsure — an update in which nobody else had an answer either: the link may be down, the time
+# up to the next one that has does not count
+_gatygo_outage_unsure() {
+    [ -n "$(gatygo_way_saved "$GATYGO_SUB_URL")" ] && _gatygo_clock_set || return 0
+    # shellcheck disable=SC2046
+    set -- $(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
+    case $# in
+        1) gatygo_way_out "0 0" ;;
+        3) gatygo_way_out "$1 $2" ;;
+    esac
+}
+
+# _gatygo_clock_set — exit 0 when the router has been up for 10 minutes
+_gatygo_clock_set() {
     _gatygo_up=$(cut -d. -f1 "$GATYGO_SYSROOT/proc/uptime" 2>/dev/null)
-    [ "${_gatygo_up:-0}" -ge 600 ] || return 0
-    _gatygo_now=$(date +%s) _gatygo_since=$(_gatygo_env_get "$GATYGO_STATE/sub-way.env" GATYGO_WAY_OUT)
-    if [ -z "$_gatygo_since" ] || [ "$_gatygo_since" -gt "$_gatygo_now" ]; then gatygo_way_out "$_gatygo_now"; return 0; fi
-    [ $((_gatygo_now - _gatygo_since)) -lt 259200 ]
+    [ "${_gatygo_up:-0}" -ge 600 ]
 }
 
 # _gatygo_answers DIR — exit 0 when the 200 in DIR is the provider's answer, not some page: Xray JSON or
@@ -498,7 +528,7 @@ _gatygo_sub_ask() {
             # gatygo's name refused or dropped: the next way
             [ "$_gatygo_rc" -eq 0 ] || [ "$_gatygo_k" != gatygo ] || continue
             if [ "$_gatygo_rc" -eq 2 ]; then
-                [ "$_gatygo_k" != mixed-json ] || continue
+                case $_gatygo_k:$_gatygo_kind in mixed-json:* | "$1":link) continue ;; esac
                 break
             fi
             if [ "$_gatygo_rc" -ne 0 ]; then
