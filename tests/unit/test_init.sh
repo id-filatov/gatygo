@@ -281,6 +281,24 @@ assert_eq "0" "$(_holders)" "the boot-time refresh does not hold the init script
 # the refresh itself goes, not only its sleep (which would let it run the update right away)
 for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
 
+# --- half a minute later the refresh finds the VPN stopped, or the subscription deleted or another one: it
+#     does nothing then (the new one has a refresh or a download of its own)
+sleep() { [ "$1" != 30 ] || set -- 3; command sleep "$1"; }
+# _refresh DOES — the updates that a boot-time refresh ran, DOES done while it slept
+_refresh() {
+    _reset; rm -f "$GATYGO_RUN/boot-update-done"; uci set gatygo.main.sub_url=http://127.0.0.1:8790/sub
+    UBUS_STUB_RUNNING=1 service_started; eval "$1"; sleep 5; grep -c '^update$' "$tmp/cli.log"
+}
+_wipe='rm -rf "$GATYGO_RUN"; mkdir -p "$GATYGO_RUN"; uci delete gatygo.main.sub_url; touch "$GATYGO_RUN/stopped"'
+_again='uci set gatygo.main.sub_url=http://127.0.0.1:8790/sub; rm -f "$GATYGO_RUN/stopped"; UBUS_STUB_RUNNING=1 service_started'
+assert_eq "1" "$(_refresh :)" "nothing happened: the refresh"
+assert_eq "0" "$(_refresh 'touch "$GATYGO_RUN/stopped"')" "stopped: none"
+assert_eq "1" "$(_refresh 'touch "$GATYGO_RUN/stopped"; rm -f "$GATYGO_RUN/stopped"; UBUS_STUB_RUNNING=1 service_started')" "stopped and started again: one"
+assert_eq "0" "$(_refresh "$_wipe")" "the subscription deleted: none"
+assert_eq "1" "$(_refresh "$_wipe; sleep 1; $_again")" "deleted and connected again: that start's own alone"
+assert_eq "0" "$(_refresh 'uci set gatygo.main.sub_url=http://127.0.0.1:8790/other')" "another link connected: none"
+unset -f sleep; uci delete gatygo.main.sub_url
+
 # --- the relays' addresses are looked up in the background: a name server that does not answer costs
 #     seconds per name, and a Stop would wait for all of them
 _reset; touch "$GATYGO_RUN/boot-update-done"
@@ -451,6 +469,9 @@ sleep 3; _refuse; rm -rf "$GATYGO_RUN"; boot
 assert_eq "dns_restore fw_apply closed " "$(_calls) $(_cli)" "a boot during a refusal: closed at once"
 assert_exit 0 "the provider is asked once the network is up" _asleep
 for _s in $(pgrep -f "^sleep 30$"); do kill "$(cut -d' ' -f4 "/proc/$_s/stat")" "$_s" 2>/dev/null; done
+sleep() { [ "$1" != 30 ] || set -- 2; command sleep "$1"; }
+for _x in : 'stop'; do _refuse; rm -rf "$GATYGO_RUN"; boot; $_x; sleep 3; printf '%s ' "$(grep -c '^update$' "$tmp/cli.log")"; done > "$tmp/asked"; unset -f sleep
+assert_eq "1 0 " "$(cat "$tmp/asked")" "half a minute after the boot, or not at all after a Stop"
 uci set gatygo.main.update_interval=off; _refuse; rm -rf "$GATYGO_RUN"; boot; sleep 1
 assert_eq "dns_restore fw_apply closed  1" "$(_calls) $(_cli) $(pgrep -f "^sleep 30$" >/dev/null; echo $?)" "updates only by hand: a boot does not ask"
 _refuse; _start; sleep 1; assert_eq "update" "$(_cli)" "Start does"
