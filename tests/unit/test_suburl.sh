@@ -4,6 +4,7 @@ tmp=$(mktemp -d)
 export GATYGO_STATE="$tmp/state"
 mkdir -p "$GATYGO_STATE"; : > "$UCI_STUB_FILE"; : > "$SYSLOG_STUB_FILE"
 . "$GATYGO_LIB/config.sh"
+. "$GATYGO_LIB/fetch.sh"
 . "$GATYGO_LIB/suburl.sh"
 F="$GATYGO_STATE/sub-urls.env"
 _u() { _gatygo_env_get "$F" "GATYGO_URLS_$1"; }
@@ -124,6 +125,21 @@ uci set gatygo.main.sub_url="$M"
 _rec "$M" "$M"
 assert_eq "https://sub.example.net/s/8" "$(uci get gatygo.main.sub_url)" "the real new-url is used"
 uci set gatygo.main.sub_url="$M"
+
+# --- the way of asking that worked goes along with a move, not with a link changed by hand
+_way_of() { echo "$(gatygo_way_saved "$1") $(gatygo_way_links "$1" && echo links)"; }
+W="$GATYGO_STATE/sub-way.env"
+gatygo_way_save mixed-json "$M"; _hdr "$N" "" ""; _rec "$M" "$M"
+assert_eq "mixed-json | " "$(_way_of "$N")|$(_way_of "$M")" "new-url: the way is the new link's"
+gatygo_way_save happ "$N" 1; _hdr "" sub.example.org ""; _rec "$N" "$B"
+assert_eq "happ links" "$(_way_of https://sub.example.org/s/2)" "new-domain, told by a spare: the way, and that it brought links"
+uci set gatygo.main.sub_url="$M"; _hdr "$N" "" ""; _before=$(cat "$W"); _rec "$M" "$M"
+assert_eq "$_before" "$(cat "$W")" "no way saved for the link that moved: none for the new one"
+gatygo_way_save happ "$M"; uci set gatygo.main.sub_url="$M"; UCI_STUB_COMMIT_RC=1 gatygo_suburl_record "$M" "$M" "$tmp/h.env" 2>>"$tmp/stderr.log"
+assert_eq "happ " "$(_way_of "$M")" "the move could not be saved: the way stays the link's"
+uci set gatygo.main.sub_url=https://hand.example.org/s/9; _rec "$M" "$M"
+assert_eq " |happ " "$(_way_of https://hand.example.org/s/9)|$(_way_of "$M")" "a link changed by hand starts with no way"
+rm -f "$W"; uci set gatygo.main.sub_url="$M"
 
 # --- the link was changed by hand while the update ran: the old provider's move does not undo it
 H=https://hand.example.org/s/9

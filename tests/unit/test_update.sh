@@ -452,6 +452,7 @@ uci set gatygo.main.sub_url=$P/sub-move
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "an update with new-url succeeds"
 assert_eq "$P/sub-moved" "$(uci get gatygo.main.sub_url)" "new-url: the link is the new address"
 assert_eq "$P/sub-move" "$(_urls GATYGO_URLS_PREVIOUS)" "the old link is kept as the previous address"
+assert_eq "$(_way)" "$(gatygo_way_saved "$P/sub-moved")" "the way that worked is kept for the new one"
 _moved=$(_urls GATYGO_URLS_MOVED)
 case $_moved in '' | *[!0-9]*) _t_bad "the move is noted with its time: '$_moved'" ;; *) _t_ok ;; esac
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "the next update goes to the new address"

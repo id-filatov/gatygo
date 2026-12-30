@@ -12,7 +12,7 @@
 # provider's subscription.
 #
 # Addresses never go to the log or stderr: the subscription link is a secret.
-# Requires config.sh (sourced by the caller).
+# Requires config.sh, and for gatygo_suburl_record fetch.sh (sourced by the caller).
 
 . "${GATYGO_LIB:-/usr/lib/gatygo}/hwid.sh"
 
@@ -108,7 +108,8 @@ gatygo_suburl_spares() {
 # started with, USED the address the subscription came from. Keeps the answer's fallback-url,
 # drops the previous link once MAIN itself has answered, and follows a move (new-url first, then
 # new-domain) by writing the new link to the settings. No reload is triggered: the next update
-# uses the new link. Always exit 0; what is ignored and why goes to the log.
+# uses the new link, and the way of asking that worked for this one (sub-way.env). Always exit 0; what is
+# ignored and why goes to the log.
 # A link changed by hand while the update ran (Save & Apply waits for it) is left alone: the old
 # link's answer neither moves it nor writes the file.
 gatygo_suburl_record() {
@@ -135,6 +136,9 @@ gatygo_suburl_record() {
             # the address that answered is the safety net: the link itself, or the spare
             _gatygo_su_write "$_gatygo_su_to" "$_gatygo_su_keep" "$2" "$(date +%s)"
             gatygo_fetched_note "$_gatygo_su_to" "$(gatygo_hwid_send)"
+            _gatygo_su_way=$(gatygo_way_saved "$1") _gatygo_su_l=0
+            ! gatygo_way_links "$1" || _gatygo_su_l=1
+            [ -z "$_gatygo_su_way" ] || gatygo_way_save "$_gatygo_su_way" "$_gatygo_su_to" "$_gatygo_su_l"
             gatygo_log info "the provider moved the subscription to a new address"
             return 0
         fi
