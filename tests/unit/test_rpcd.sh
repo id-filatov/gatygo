@@ -57,6 +57,10 @@ assert_exit 0 "the backgrounded connect did run" test -e "$GATYGO_CLI_UPDATE_MAR
 assert_eq "1" "$(grep -c '^connect https://panel.example.com/sub/a b&c$' "$GATYGO_CLI_LOG")" "connect passed the link verbatim"
 assert_eq "true" "$(call connect '{"url":"vless://u@h.example:443?type=tcp#My 🇩🇪"}' | jq .started)" "connect takes a server's key"
 assert_eq "true" "$(call connect '{"url":"ss://YTpi@h.example:1"}' | jq .started)" "an ss key too"
+# /tmp is full: nothing could be set up, and no status could tell it
+mkdir "$tmp/full"; printf '#!/bin/sh\nexit 1\n' > "$tmp/full/dd"; chmod +x "$tmp/full/dd"; _n=$(grep -c '^connect ' "$GATYGO_CLI_LOG")
+assert_eq '{"started":false,"code":"no_memory"}' "$(PATH="$tmp/full:$PATH" call connect '{"url":"https://panel.example.com/sub/full"}')" "connect with a full /tmp says so"
+sleep 0.5; assert_eq "$_n" "$(grep -c '^connect ' "$GATYGO_CLI_LOG")" "and the CLI is not called"
 assert_eq "link required" "$(call connect '{"url":"ftp://x"}' | jq -r .error)" "connect wants an http(s) link"
 assert_eq '{"result":"error","code":"no_memory"}' "$(GATYGO_CLI_SELECT_RC=5 call select '{"profile":"📍 Bravo"}')" "select with a full /tmp: the status has nothing of it"
 

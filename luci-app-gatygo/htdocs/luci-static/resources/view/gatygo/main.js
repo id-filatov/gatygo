@@ -505,11 +505,15 @@ return view.extend({
 		}
 		this.urlError = null;
 		this.link = url;
-		return this.run('connect', callConnect(url).then(function(r) {
+		return this.run('connect', callConnect(url).then(L.bind(function(r) {
+			if (r.code == 'no_memory') {
+				this.urlError = _('The router ran out of memory. Reboot the router and try again.');
+				return;
+			}
 			if (r.error) throw new Error(r.error);
 			// the download shows up in the status a moment after the start
 			return new Promise(function(resolve) { window.setTimeout(resolve, 3000); });
-		}));
+		}, this)));
 	},
 
 	// What went wrong, in the user's words. The daemon's own message goes below as the detail.

@@ -62,6 +62,12 @@ case $1 in
 				_u=$(jq -r '.url // empty' 2>/dev/null)
 				case $_u in
 					http://?* | https://?* | vless://?* | vmess://?* | trojan://?* | ss://?* | hysteria2://?* | hy2://?*)
+						# /tmp is full: nothing can be set up, and no result of it kept for the status
+						. "${GATYGO_LIB:-/usr/lib/gatygo}/common.sh"
+						gatygo_room /tmp || {
+							echo '{"started":false,"code":"no_memory"}'
+							exit 0
+						}
 						# detach fully: the first start downloads the subscription
 						("$GATYGO" connect "$_u" </dev/null >/dev/null 2>&1 &)
 						echo '{"started":true}'
