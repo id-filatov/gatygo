@@ -21,22 +21,39 @@ gatygo_log() {
     return 0
 }
 
-# gatygo_room DIR — exit 0 when DIR, in /tmp (RAM), takes 16 KB more. To be asked before what a failed step
-# wrote there is removed: a step that ran out of room has left none.
+# gatygo_room DIR [BLOCKS] — exit 0 when DIR takes BLOCKS of 4 KB more (4 by default; what no file system
+# compresses). For /tmp (RAM), to be asked before what a failed step wrote there is removed: a step that
+# ran out of room has left none.
 gatygo_room() {
-    dd if=/dev/zero of="$1/.room" bs=4096 count=4 2>/dev/null
+    dd if=/dev/urandom of="$1/.room" bs=4096 count="${2:-4}" 2>/dev/null
     _gatygo_room=$?
     rm -f "$1/.room"
     return "$_gatygo_room"
 }
 
-# gatygo_uci ARG... — uci, its changes waiting on the flash until the commit: in a full /tmp, where they wait
-# otherwise, uci loses them and reports success, the commit too. What must last is read back after it.
-gatygo_uci() {
-    mkdir -p "$GATYGO_STATE/.uci"
-    uci -q -t "$GATYGO_STATE/.uci" "$@"
+# gatygo_uci_write CONFIG — make and commit the changes on stdin, one "<command of uci> <argument>" a line.
+# With a full /tmp, where the changes wait for the commit, uci loses them and reports success: they
+# wait on the flash then. A commit takes in what others left waiting, once, wherever ours wait.
+# With a full flash uci would leave the config cut or empty: exit 1, nothing is touched. The caller
+# reads back what must last.
+gatygo_uci_write() {
+    mkdir -p "$GATYGO_STATE"
+    gatygo_room "$GATYGO_STATE" $(($(cat "/etc/config/$1" 2>/dev/null | wc -c) / 4096 + 4)) || return 1
+    _gatygo_ut=''
+    if ! gatygo_room /tmp; then
+        _gatygo_ut=$GATYGO_STATE/.uci
+        rm -rf "$_gatygo_ut"; mkdir -p "$_gatygo_ut"
+    fi
+    while read -r _gatygo_uo _gatygo_ua; do
+        uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} "$_gatygo_uo" "$_gatygo_ua" </dev/null
+    done
+    uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} commit "$1"
     _gatygo_uc=$?
-    case $1 in commit | get) rm -rf "$GATYGO_STATE/.uci" ;; esac
+    if [ -n "$_gatygo_ut" ]; then
+        # (such a commit takes in the ones in /tmp too, and leaves them there)
+        [ "$_gatygo_uc" != 0 ] || rm -f "${GATYGO_UCI_DELTA:-/tmp/.uci}/$1"
+        rm -rf "$_gatygo_ut"
+    fi
     return "$_gatygo_uc"
 }
 

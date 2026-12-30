@@ -49,11 +49,8 @@ gatygo_forget() {
     done
     # the provider's part of the settings: its link and the country chosen among its own; autostart
     # as after an install, `gatygo connect` turns it on
-    gatygo_uci set gatygo.main=gatygo
-    gatygo_uci delete gatygo.main.sub_url
-    gatygo_uci delete gatygo.main.profile
-    gatygo_uci set gatygo.main.enabled=0
-    if ! gatygo_uci commit gatygo || [ -n "$(gatygo_uci get gatygo.main.sub_url)" ]; then
+    if ! printf '%s\n' 'set gatygo.main=gatygo' 'delete gatygo.main.sub_url' 'delete gatygo.main.profile' 'set gatygo.main.enabled=0' \
+        | gatygo_uci_write gatygo || [ -n "$(uci -q get gatygo.main.sub_url)" ]; then
         gatygo_update_unlock
         return 3
     fi

@@ -98,7 +98,7 @@ rm -f "$tmp/xray-runs" "$GATYGO_STATE/dnsmasq.backup"
 
 # --- the DNS settings cannot be put back (a full /tmp loses uci's changes): no claim of the regular
 #     internet until they are
-printf "SERVER='192.0.2.53'\nNORESOLV='1'\n" > "$GATYGO_STATE/dnsmasq.backup"; echo all > "$UCI_STUB_FILE.lost"; : > "$SYSLOG_STUB_FILE"; : > "$tmp/fw.log"
+printf "SERVER='192.0.2.53'\nNORESOLV='1'\n" > "$GATYGO_STATE/dnsmasq.backup"; uci set 'dhcp.@dnsmasq[0].server=127.0.0.1#5353'; echo all > "$UCI_STUB_FILE.lost"; : > "$SYSLOG_STUB_FILE"; : > "$tmp/fw.log"
 UBUS_STUB_CRASHED=1 GATYGO_DNS_RETRY=2 gatygo_on_crash 2>/dev/null
 assert_eq "137 0" "$(_gatygo_env_get "$GATYGO_RUN/crash.env" CODE) $(_gatygo_env_get "$GATYGO_RUN/crash.env" DIRECT)" "no DNS: not let out"
 assert_eq "0" "$(grep -c 'regular internet' "$SYSLOG_STUB_FILE")" "the log does not say so either"

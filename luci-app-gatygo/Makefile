@@ -44,10 +44,14 @@ define Package/luci-app-gatygo/install
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/gatygo.*.lmo $(1)/usr/lib/lua/luci/i18n/
 endef
 
+# With a full flash uci would leave /etc/config/luci cut or empty: it is left alone then
+FLASH_ROOM:=dd if=/dev/urandom of=/etc/config/.room bs=4096 count=4 2>/dev/null; r=$$?; rm -f /etc/config/.room; [ $$r = 0 ] || exit 0
+
 define Package/luci-app-gatygo/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
 	/etc/init.d/rpcd reload; rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null
+	$(FLASH_ROOM)
 	# offer the languages the pages speak (System > Language, and "auto" by the browser)
 	for l in $(GATYGO_LANGS); do
 		uci -q get luci.languages.$$l >/dev/null && continue
@@ -66,6 +70,7 @@ define Package/luci-app-gatygo/postrm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
 	/etc/init.d/rpcd reload; rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null
+	$(FLASH_ROOM)
 	# a language stays offered while another package still translates LuCI into it
 	for l in $(GATYGO_LANGS); do
 		ls /usr/lib/lua/luci/i18n/*.$$l.lmo >/dev/null 2>&1 && continue
