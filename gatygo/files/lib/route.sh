@@ -173,7 +173,7 @@ _gatygo_route_conf() {
           "- \(.outbounds[0].protocol // "")",
           (.outbounds[]? | "\(.tag) \(if .protocol == "blackhole" and (.tag | IN($mine[])) then "own" else .protocol end)"),
           (.api.tag // empty | "\(.) mine"),
-          ($own[] | .outboundTag as $t | ([$cfg.outbounds[]? | select(.tag == $t) | .protocol][0]) as $p
+          ($own[] | .outboundTag as $t | ([$cfg.outbounds[]? | select($t != null and .tag == $t) | .protocol][0]) as $p
             | "= \(if .domain then "domain " + (.domain[0] | ltrimstr("domain:")) else "ip " + .ip[0] end) \(
                 if $p == "freedom" then "direct" elif $p == "blackhole" then "block" else "proxy" end)"),
           (if $dom and $s.routeOnly != true then
@@ -297,8 +297,8 @@ gatygo_route_api() {
 
 # _gatygo_route_by KIND VALUE [ADDR...] — the user's block rule a blocked_by rule of KIND (domain or
 # ip) and VALUE is under, as the table shows it: the most specific block domain over a domain, else
-# the narrowest IPv4 block over the ADDR it was asked with (a domain asked without any: its own,
-# from the router's DNS, as xray resolves it). The blocks: _gatygo_bd, _gatygo_v4b. Exit 1: none.
+# the narrowest IPv4 block over the ADDR it was asked with. The blocks: _gatygo_bd, _gatygo_v4b.
+# Exit 1: none.
 _gatygo_route_by() {
     _gatygo_rk=$1 _gatygo_rv=$2
     shift 2
@@ -310,8 +310,6 @@ _gatygo_route_by() {
             esac
         done
         [ -n "$_gatygo_rbest" ] && { printf '%s\n' "$_gatygo_rbest"; return 0; }
-        # shellcheck disable=SC2046
-        [ $# -gt 0 ] || set -- $(gatygo_route_ips "$_gatygo_rv")
     fi
     for _gatygo_ra; do
         # shellcheck disable=SC2086
@@ -358,6 +356,7 @@ gatygo_rules_status() {
     _gatygo_k=0
     : > "$_gatygo_w/pre"; : > "$_gatygo_w/asked"
     _gatygo_names=$(sed -n 's/^= names //p' "$_gatygo_w/conf")
+    _gatygo_spent=0
     while read -r _gatygo_to _gatygo_kd _gatygo_d; do
         _gatygo_k=$((_gatygo_k + 1))
         _gatygo_ips=''
@@ -377,24 +376,30 @@ gatygo_rules_status() {
             echo "$_gatygo_k $_gatygo_pre" >> "$_gatygo_w/pre"
         # (names: not for the request, xray looks the name up itself, for the address rules)
         elif [ "$_gatygo_mode" != domain ] || { [ -n "$_gatygo_names" ] && [ -n "$_gatygo_v4" ]; }; then
-            _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
+            # a DNS that does not answer takes 2-5 s a name, and the page waits 20 s for them all: after
+            # 4 s of lookups the rest go without an address, as names it does not know
+            if [ "$_gatygo_spent" -lt 4 ]; then
+                _gatygo_t=$(cut -d. -f1 /proc/uptime)
+                _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
+                _gatygo_spent=$((_gatygo_spent + $(cut -d. -f1 /proc/uptime) - _gatygo_t))
+            fi
         fi
         # shellcheck disable=SC2086
         echo $_gatygo_ips >> "$_gatygo_w/asked"
     done < "$_gatygo_w/rules"
-    # what to ask: "<n> <the direction of the next rule of the user, - for none> <domain or -> [address...]"
+    # what to ask: "<n> <the direction of the next rule of the user (after), - for none> <domain or -> [address...]"
     awk -v mode="$_gatygo_mode" -v names="$_gatygo_names" "$_GATYGO_ADDR_AWK"'
-        # after(kind, value, ips) — the direction of the next rule of the user in xray that would take
-        # the connections of the rule KIND VALUE, asked with the addresses IPS; "" when none would. The
-        # second pass comes after the domain rules of the routing: a block by address is not ahead there.
-        function after(k, v, ips,   i, j, n, a, c) {
+        # after(to, kind, value, ips) — the direction of the next rule of the user in xray that would take
+        # the connections of the rule KIND VALUE to TO, asked with the addresses IPS; "" when none would. "late":
+        # a block by address over a domain block, met on the second pass, after the domain rules of the routing.
+        function after(to, k, v, ips,   i, j, n, a, c) {
             n = split(ips, a, " ")
             for (i = 1; i <= own; i++) {
                 if (ok[i] == k && ov[i] == v) continue
                 if (ok[i] == "domain") {
                     if (k == "domain" && length(v) > length(ov[i]) && substr(v, length(v) - length(ov[i])) == "." ov[i]) return ot[i]
-                } else if (k == "ip" || mode == "both" || names == "all" || (names == "second" && ot[i] != "block"))
-                    for (j = 1; j <= n; j++) { c = v4num(a[j]); if (c >= lo[i] && c <= hi[i]) return ot[i] }
+                } else if (k == "ip" || mode == "both" || names == "all" || (names == "second" && (ot[i] != "block" || to == "block")))
+                    for (j = 1; j <= n; j++) { c = v4num(a[j]); if (c >= lo[i] && c <= hi[i]) return (k == "domain" && names == "second" && ot[i] == "block") ? "late" : ot[i] }
             }
             return ""
         }
@@ -407,7 +412,7 @@ gatygo_rules_status() {
         FILENAME == ARGV[2] { pre[$1] = $2; next }
         FILENAME == ARGV[3] { asked[FNR] = $0; next }
         pre[FNR] == "" || pre[FNR] == "-" {
-            w = ($2 == "ip" || mode != "address") ? after($2, $3, asked[FNR]) : ""
+            w = ($2 == "ip" || mode != "address") ? after($1, $2, $3, asked[FNR]) : ""
             print FNR, (w == "") ? "-" : w, ($2 == "ip" || mode == "address") ? "-" : $3, ($2 == "domain" && mode == "domain") ? "" : asked[FNR]
         }' "$_gatygo_w/conf" "$_gatygo_w/pre" "$_gatygo_w/asked" "$_gatygo_w/rules" > "$_gatygo_w/ask"
     while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips; do
@@ -425,7 +430,7 @@ gatygo_rules_status() {
         FILENAME == ARGV[3] { w[$1] = $2; next }
         { u = d[2 * FNR - 1]; p = d[2 * FNR]; s = "null"
           # a next rule that does the same: whether the routing comes first or not
-          if (w[FNR] == $1 || p == "mine") p = w[FNR]
+          if (w[FNR] == $1 || p == "mine") p = (w[FNR] == "late") ? "block" : w[FNR]
           uok = (u != "" && u != "!"); pok = (p != "" && p != "!")
           if (pre[FNR] != "" && pre[FNR] != "-") s = pre[FNR]
           else if (!uok) s = "null"

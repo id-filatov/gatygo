@@ -222,6 +222,9 @@ _nested '[{"domain":"example.com","to":"direct"},{"domain":"video.example.com","
     "works nochange nochange nochange" "the provider's own rule sends it there first: changes nothing, the wider rule or not"
 _nested '[{"ip":"203.0.113.0/24","to":"direct"},{"ip":"203.0.113.0/25","to":"proxy"},{"domain":"rare.example","to":"proxy"}]' \
     "works works nochange" "no TLS sniffing: the address rules as ever, a domain rule never works" "" "$NOLOCAL | .inbounds[0].sniffing.destOverride = [\"http\"]"
+_nested '[{"ip":"203.0.113.0/24","to":"proxy"},{"ip":"203.0.113.0/25","to":"direct"}]' \
+    "nochange works" "the wider rule goes to a balancer: not taken for direct because of a freedom outbound without a tag" \
+    "" "$NOLOCAL | .outbounds += [{protocol: \"freedom\"}]"
 # blocks: ahead of all, and only a block inside a block changes nothing
 _nested '[{"domain":"rare.example","to":"block"},{"domain":"sub.rare.example","to":"block"},{"ip":"203.0.113.0/24","to":"block"},{"ip":"203.0.113.7","to":"block"},{"domain":"example.com","to":"direct"},{"domain":"ads.example.com","to":"block"},{"domain":"new.example.com","to":"block"}]' \
     "works nochange works nochange works nochange works" "a block inside an own block, inside an own direct rule, over the provider's block"
@@ -241,6 +244,11 @@ jq '.routing.domainStrategy = "IPOnDemand"' "$tmp/host.json" > "$tmp/hod.json"
 _nested "$UDA" "works works" "IPOnDemand: xray finds the address itself" "$tmp/hod.json"
 jq 'del(.routing.rules[-1])' "$tmp/host.json" > "$tmp/hnc.json"
 _nested "$UDA" "works works" "IPIfNonMatch without a catch-all: the address rule on the second pass" "$tmp/hnc.json"
+# (video.example.com: the provider's domain rule takes it on the first pass, ahead of the address block)
+jq '.dns.hosts += {"video.example.com": "203.0.113.11", "other.example": "198.51.100.9"}' "$tmp/hnc.json" > "$tmp/hblk.json"
+echo "video.example.com 203.0.113.11" >> "$NSLOOKUP_STUB_FILE"
+_nested '[{"domain":"rare.example","to":"block"},{"domain":"video.example.com","to":"block"},{"ip":"203.0.113.0/24","to":"block"},{"domain":"other.example","to":"direct"}]' \
+    "nochange works works works" "and a domain block in an address block: only where no rule of the provider comes first" "$tmp/hblk.json"
 jq '.routing.domainStrategy = "AsIs"' "$tmp/hnc.json" > "$tmp/has.json"
 _nested "$UDA" "nochange works" "AsIs: the address is never seen" "$tmp/has.json"
 echo "far.example 9.9.9.9" > "$NSLOOKUP_STUB_FILE"
@@ -248,6 +256,17 @@ jq '.dns.hosts += {"far.example": "9.9.9.9"}' "$tmp/hnc.json" > "$tmp/hfar.json"
 _nested '[{"domain":"far.example","to":"direct"},{"ip":"9.9.9.0/24","to":"proxy"}]' "nochange nochange" \
     "IPIfNonMatch without a catch-all: the provider's address rule on the second pass comes before both" "$tmp/hfar.json"
 : > "$NSLOOKUP_STUB_FILE"
+
+# --- the router's DNS does not answer: each lookup waits, the page does not wait for them all. After
+#     4 s of lookups the rest go without an address, as names it does not know.
+mkdir -p "$tmp/slow"
+printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexit 1\n' "$tmp" > "$tmp/slow/nslookup"; chmod +x "$tmp/slow/nslookup"
+jq '.routing.domainStrategy = "IPOnDemand" | .dns.hosts += {"a.example": "198.51.100.1", "b.example": "198.51.100.2", "c.example": "198.51.100.3"}' "$tmp/host.json" > "$tmp/slow.json"
+USL='[{"ip":"203.0.113.0/24","to":"block"},{"domain":"rare.example","to":"proxy"},{"domain":"a.example","to":"direct"},{"domain":"b.example","to":"proxy"},{"domain":"c.example","to":"direct"}]'
+_conf "$tmp/slow.json" "$tmp/csl.json" "$USL"; _up "$tmp/csl.json"
+assert_eq "works null works nochange works" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csl.json" "$USL")" "no DNS on the router: xray's answers still give the statuses, the block by address cannot be named"
+assert_eq "2" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "two lookups of 2.5 s, no more"
+_down
 
 # --- the commands
 assert_eq '{"error":"not a domain or an address"}' "$(sh "$CLI" route bad..domain)" "route: not a domain"
