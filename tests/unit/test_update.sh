@@ -916,6 +916,13 @@ _days() {
     _begin v2rayn drop drop; _og=drop; _t 0; _t 2; _t 4; _t 9; echo "$(_kept) the link is down for days"
     _og=403 _o=message; _t 9 '' 1; _t 9 '' 2; _t 11; printf ' '; _t 12 servers; echo "$(_kept) and comes back bit by bit"
     _og=''
+    # the saved app's name is dropped at the link, the others get something there; a spare address has the servers
+    for _x1 in mixed v2rayn; do for _x2 in message one links page; do for _x3 in json ''; do _x4=${_x3:+a json list at the}
+        _begin $_x1 drop $_x2; _sa=$_x3 _so=${_x3:+$_x2} _x4=${_x4:-no}; _t 0; _t 0 '' 36; _t 0 '' 73; _t 0 '' 74; echo "$(_kept) $_x1 dropped, $_x2 to the others, $_x4 spare"
+    done; done; done
+    # (a spare without a list: then the other names at the link, for a list of several servers)
+    _sp() { _begin v2rayn drop $1; _sa=$2 _so=$3; _t 0; _t 2; _t 3; echo "$(_kept) dropped, $1 to the others, at the spare $2 and $3"; }
+    _og=403; _sp json 404 404; _sp json drop drop; _sp json message message; _sp one message message; _sp message 502 message; _sp limit drop drop; _og=''; _sp links message message
     _begin mixed-json 502 message; _t 0; uci set gatygo.main.sub_url=http://new.example/s; _t 0 json; echo " a new link:$(_note)"
     uci set gatygo.main.sub_url=http://link.example/s
     echo "$(_begin mixed 502 links 1; _t 0; _kept) links in use, links from another name"
@@ -956,9 +963,32 @@ KKR noted by the version before, 10 days ago
 Jmixed-json
 Jmixed
 Lmixed an app's name dropped, links in use, links to another
-KKR= an app's name dropped, a message to the others
+KKK= an app's name dropped, a message to the others
 KKKK= the link is down for days
 KKK K= and comes back bit by bit
+JJJJ= mixed dropped, message to the others, a json list at the spare
+KKKK= mixed dropped, message to the others, no spare
+JJJJ= mixed dropped, one to the others, a json list at the spare
+KKKK= mixed dropped, one to the others, no spare
+JJJJ= mixed dropped, links to the others, a json list at the spare
+KKKK= mixed dropped, links to the others, no spare
+JJJJ= mixed dropped, page to the others, a json list at the spare
+KKKK= mixed dropped, page to the others, no spare
+JJJJ= v2rayn dropped, message to the others, a json list at the spare
+KKKK= v2rayn dropped, message to the others, no spare
+JJJJ= v2rayn dropped, one to the others, a json list at the spare
+KKKK= v2rayn dropped, one to the others, no spare
+JJJJ= v2rayn dropped, links to the others, a json list at the spare
+KKKK= v2rayn dropped, links to the others, no spare
+JJJJ= v2rayn dropped, page to the others, a json list at the spare
+KKKK= v2rayn dropped, page to the others, no spare
+JJJmixed dropped, json to the others, at the spare 404 and 404
+JJJmixed dropped, json to the others, at the spare drop and drop
+JJJmixed dropped, json to the others, at the spare message and message
+RRR= dropped, one to the others, at the spare message and message
+KKR= dropped, message to the others, at the spare 502 and message
+RRR= dropped, limit to the others, at the spare drop and drop
+LLLgatygo dropped, links to the others, at the spare message and message
 KJ a new link:
 Lgatygo links in use, links from another name
 KKK= the link is out, a message at the spare, no /json there

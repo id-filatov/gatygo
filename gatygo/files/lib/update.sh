@@ -294,8 +294,7 @@ _gatygo_reload() {
 #                                      a name it does not know): the next way; nor is its 200
 #                                      without Xray JSON an answer of the address (below)
 #   none (curl failed)                 the address is down: the next address; to mixed-json maybe only
-#                                      its /json is, to SAVED_WAY at the link maybe only that name is
-#                                      dropped: the next way
+#                                      its /json is: the next way
 #   not 200, to mixed-json             the server has no /json: the next way
 #   5xx, 408, 429, to SAVED_WAY        an outage, maybe of that way alone: the next way
 #   not 200, to another way            the address refused: the next address, unless it already
@@ -329,6 +328,12 @@ _gatygo_sub_download() {
     rm -rf "$3/links"
     _gatygo_sub_ask "$@"
     _gatygo_sa=$?
+    # (the link itself may be up)
+    if [ "$_gatygo_rest" = 1 ]; then
+        case $_gatygo_sa in [13]) _gatygo_sub_rest "$@"; _gatygo_rc=$?; [ "$_gatygo_rc" = 1 ] || return "$_gatygo_rc" ;; esac
+        # (nor do links to gatygo's own name, where Xray JSON is in use and no spare address has answered SAVED_WAY)
+        [ -z "$_gatygo_outage" ] || [ "$_gatygo_way_l" = 1 ] || [ "${_gatygo_lgot:-}" != gatygo ] || _gatygo_lkind=''
+    fi
     # the one place where an outage of SAVED_WAY is decided on: the servers in use stay, whatever the other
     # names got, but for the device limit, a Xray JSON list of several servers (one may be a message on a
     # real address), and links where links are in use
@@ -463,7 +468,7 @@ _gatygo_links_note() {
 # _gatygo_sub_ask SAVED_WAY HWID DIR [ADDRESS] — the requests of _gatygo_sub_download
 _gatygo_sub_ask() {
     _gatygo_code='' _gatygo_coded=0 _gatygo_pcode='' _gatygo_used='' _gatygo_at='' _gatygo_got='' _gatygo_refused=0 _gatygo_retry=1
-    _gatygo_told='' _gatygo_told_by='' _gatygo_one='' _gatygo_other=0 _gatygo_ownhwid=0 _gatygo_outage='' _gatygo_jkind=''
+    _gatygo_told='' _gatygo_told_by='' _gatygo_one='' _gatygo_other=0 _gatygo_ownhwid=0 _gatygo_outage='' _gatygo_jkind='' _gatygo_rest=0
     rm -f "$3/nohwid.env"
     if [ -n "${4:-}" ]; then
         _gatygo_addrs=$4
@@ -528,7 +533,8 @@ _gatygo_sub_ask() {
             # gatygo's name refused or dropped: the next way
             [ "$_gatygo_rc" -eq 0 ] || [ "$_gatygo_k" != gatygo ] || continue
             if [ "$_gatygo_rc" -eq 2 ]; then
-                case $_gatygo_k:$_gatygo_kind in mixed-json:* | "$1":link) continue ;; esac
+                [ "$_gatygo_k" != mixed-json ] || continue
+                [ "$_gatygo_k:$_gatygo_kind" != "$1:link" ] || _gatygo_rest=1
                 break
             fi
             if [ "$_gatygo_rc" -ne 0 ]; then
@@ -573,6 +579,46 @@ $_gatygo_addrs
 EOF
     [ "$_gatygo_coded" = 1 ] || _gatygo_code=$_gatygo_pcode
     return 1
+}
+
+# _gatygo_sub_rest SAVED_WAY HWID DIR — an app's name, SAVED_WAY, got no answer at the link, and no address had a
+# list: maybe that name alone is dropped there. The names after it are asked at the link, for a list of several
+# servers (links, where links are in use) or the device limit; whatever else they get says nothing, and is no
+# reason to give up the servers in use. exit 0 a list, 2 the limit, 1 neither: DIR is as it was
+_gatygo_sub_rest() {
+    _gatygo_re=$3/rest _gatygo_rg='' _gatygo_rl=0 _gatygo_ra=0
+    rm -rf "$_gatygo_re"; mkdir "$_gatygo_re"
+    for _gatygo_k in $(gatygo_way_list "$1"); do
+        if [ "$_gatygo_ra" = 0 ]; then [ "$_gatygo_k" != "$1" ] || _gatygo_ra=1; continue; fi
+        gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$GATYGO_SUB_URL")" "$(gatygo_way_ua "$_gatygo_k")" \
+            "$2" "$_gatygo_re/body" "$_gatygo_re/hdr" 0 info >/dev/null
+        _gatygo_rc=$?
+        if [ "$_gatygo_rc" != 0 ]; then [ "$_gatygo_k" != mixed-json ] || continue; break; fi
+        gatygo_parse_headers "$_gatygo_re/hdr" > "$_gatygo_re/headers.env"
+        if [ "$(_gatygo_env_get "$_gatygo_re/headers.env" GATYGO_HWID_MAX_DEVICES)" = 1 ]; then
+            _gatygo_rows_keep "$_gatygo_re"
+            mv "$_gatygo_re/told.env" "$_gatygo_re/rows.json" "$3/"
+            return 2
+        fi
+        if gatygo_sub_validate "$_gatygo_re/body" 2>/dev/null; then
+            [ "$(gatygo_sub_kind "$_gatygo_re/body" "$(gatygo_direct_dns)")" = many ] || continue
+            rm -rf "$_gatygo_re/got"; mkdir "$_gatygo_re/got"
+            mv "$_gatygo_re/body" "$_gatygo_re/hdr" "$_gatygo_re/headers.env" "$_gatygo_re/got/"
+            _gatygo_rg=$_gatygo_k _gatygo_rl=0
+            break
+        fi
+        # (links are kept: Xray JSON to a later name goes before them)
+        [ "$_gatygo_way_l" = 1 ] && [ -z "$_gatygo_rg" ] || continue
+        rm -rf "$_gatygo_re/try"; mkdir "$_gatygo_re/try"
+        gatygo_sub_links "$_gatygo_re/body" "$_gatygo_re/try" \
+            && [ "$(gatygo_sub_kind "$_gatygo_re/try/body" "$(gatygo_direct_dns)")" = many ] || continue
+        mv "$_gatygo_re/try" "$_gatygo_re/got"; cp "$_gatygo_re/hdr" "$_gatygo_re/headers.env" "$_gatygo_re/got/"
+        _gatygo_rg=$_gatygo_k _gatygo_rl=1
+    done
+    [ -n "$_gatygo_rg" ] || return 1
+    mv "$_gatygo_re/got/"* "$3/"
+    _gatygo_links=$_gatygo_rl _gatygo_got=$_gatygo_rg _gatygo_used=$GATYGO_SUB_URL _gatygo_at="link $GATYGO_SUB_URL" _gatygo_told=''
+    [ "$_gatygo_rl" = 0 ] || _gatygo_links_note "$3/links.json" "$3/headers.env"
 }
 
 # _gatygo_headers_keep FILE — FILE, the parsed headers of an answer, for the page and the next update,
