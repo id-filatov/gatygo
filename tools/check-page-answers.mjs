@@ -55,5 +55,16 @@ for (const [code, want] of [['no_room', full], ['failed', 'gatygo could not set 
 		check(want, why(r), `why: ${JSON.stringify(r)}`);
 }
 
+// advanced.js: Save & Apply asks for the room on the flash once the changes are in RAM; without it nothing is applied
+for (const [what, room, want] of [['room', async () => ({ room: true }), 'saved asked:s1 applied:true'], ['none', async () => ({ room: false }), 'saved asked:s1 note:' + full],
+	['no such method', async () => { throw new Error('-32000'); }, 'saved asked:s1 applied:true'], ['an odd answer', async () => ({}), 'saved asked:s1 applied:true']]) {
+	const log = [], ui = { changes: { apply: (checked) => log.push(`applied:${checked}`) }, addNotification: (t, node) => log.push(`note:${node}`) };
+	const view = { checkFields: () => true, handleSave: async () => { log.push('saved'); },
+		handleSaveApply: method('advanced.js', 'handleSaveApply', { L, _, ui, E: (tag, text) => String(text), noRoom: () => full,
+			rpc: { getSessionID: () => 's1' }, callRoom: (id) => { log.push(`asked:${id}`); return room(); } }) };
+	await view.handleSaveApply(null, '0');
+	check(want, log.join(' '), `Save & Apply: ${what}`);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -28,6 +28,7 @@ var callRouting = rpc.declare({ object: 'gatygo', method: 'routing', expect: { }
 var callRoutingLists = rpc.declare({ object: 'gatygo', method: 'routing_lists', params: [ 'source' ], expect: { } });
 var callRoutingFind = rpc.declare({ object: 'gatygo', method: 'routing_find', params: [ 'source', 'text' ], expect: { } });
 // pending gatygo changes of this session (Save without Apply) would put the old link back
+var callRoom = rpc.declare({ object: 'gatygo', method: 'room', params: [ 'session' ], expect: { } });
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
 // the account, where the gatygo apps are downloaded; '' leaves out its card and buttons, and the
@@ -1748,7 +1749,12 @@ return view.extend({
 		// categories ticked and not added yet are meant to be saved too
 		if (this.picking) { this.addPicked(); this.paintRouting(); }
 		if (!this.checkFields()) return Promise.resolve();
-		return this.handleSave(ev).then(function() { ui.changes.apply(mode == '0'); });
+		// rpcd would cut the config short on a full flash and report success. The changes are in RAM by now, and
+		// stay there and in the fields; an engine that cannot tell does not stop the save
+		return this.handleSave(ev).then(function() { return L.resolveDefault(callRoom(rpc.getSessionID()), null); }).then(function(r) {
+			if (r && r.room === false) ui.addNotification(null, E('p', noRoom()), 'error');
+			else ui.changes.apply(mode == '0');
+		});
 	},
 
 	// LuCI's footer (Save & Apply, Save, Reset) is not drawn: each section has its own bar

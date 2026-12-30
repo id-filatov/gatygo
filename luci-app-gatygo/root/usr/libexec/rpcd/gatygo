@@ -6,7 +6,7 @@ GATYGO=${GATYGO_BIN:-/usr/bin/gatygo}
 
 case $1 in
 	list)
-		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"forget":{},"backup":{},"restore":{"data":"data"},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"routing":{},"routing_lists":{"source":"source"},"routing_find":{"source":"source","text":"text"},"devices":{},"apps":{},"apps_allow":{"id":"id"},"apps_reject":{"id":"id"},"apps_forget":{"id":"id"},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
+		echo '{"status":{},"log":{"lines":32},"update":{},"select":{"profile":"profile"},"connect":{"url":"url"},"room":{"session":"session"},"forget":{},"backup":{},"restore":{"data":"data"},"check":{"fresh":true},"ping":{"fresh":true},"rules":{},"routing":{},"routing_lists":{"source":"source"},"routing_find":{"source":"source","text":"text"},"devices":{},"apps":{},"apps_allow":{"id":"id"},"apps_reject":{"id":"id"},"apps_forget":{"id":"id"},"route":{"domain":"domain"},"upgrade":{"action":"action"},"newurl_dismiss":{}}'
 		;;
 	call)
 		case $2 in
@@ -73,6 +73,15 @@ case $1 in
 						esac
 						;;
 					*) echo '{"error":"link required"}' ;;
+				esac
+				;;
+			# before Save & Apply, which rpcd writes itself: is there room on the flash for it
+			room)
+				"$GATYGO" room "$(jq -r '.session // empty' 2>/dev/null)" >/dev/null 2>&1
+				case $? in
+					0) echo '{"room":true}' ;;
+					6) echo '{"room":false}' ;;
+					*) echo '{}' ;;
 				esac
 				;;
 			forget)

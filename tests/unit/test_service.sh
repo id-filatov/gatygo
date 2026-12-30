@@ -200,6 +200,15 @@ PATH="$tmp/ff:$PATH" sh "$CLI" connect "https://panel.example.com/sub/other" 2>/
 sh "$CLI" connect "https://panel.example.com/sub/other" bg; assert_eq "0 https://panel.example.com/sub/other" "$? $(uci get gatygo.main.sub_url)" "in the background: the link is stored by then"
 sleep 1; assert_eq "enable start" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "and the rest follows"
 
+# --- Save & Apply: would the config fit with what the page's session has changed (rpcd keeps that apart)
+_sid=0123456789abcdef0123456789abcdef; export GATYGO_RPCD="$tmp/rpcd"; mkdir -p "$GATYGO_RPCD/uci-$_sid"
+full_flash "$tmp/ff" 5; _u0=$(cat "$UCI_STUB_FILE")
+_room() { PATH="$tmp/ff:$PATH" sh "$CLI" room "$@" >/dev/null 2>&1; echo $?; }
+echo 'set gatygo.main.profile=A' > "$GATYGO_RPCD/uci-$_sid/gatygo"; assert_eq "0" "$(_room $_sid)" "room for a small change"
+echo "set gatygo.main.profile=$(printf '%09000d' 0)" > "$GATYGO_RPCD/uci-$_sid/gatygo"; assert_eq "6 0" "$(_room $_sid) $(_room 00000000000000000000000000000000)" "none for a large one; a session without changes"
+assert_eq "$_u0 1" "$(cat "$UCI_STUB_FILE") $(ls "$GATYGO_RPCD/uci-$_sid" | wc -l | tr -d ' ')" "nothing is written, the changes wait on"
+for _x in '' ../x 'a b'; do assert_eq "1" "$(_room "$_x")" "not a session: '$_x'"; done
+
 # --- off, and dnsmasq's settings are still to be put back: the page keeps saying so until they are
 touch "$GATYGO_STATE/dnsmasq.backup"
 assert_eq "true false" "$(UBUS_STUB_RUNNING=0 sh "$CLI" status | jq .dns_left) $(UBUS_STUB_RUNNING=1 sh "$CLI" status | jq .dns_left)" "status: the DNS of the router is left to put back"

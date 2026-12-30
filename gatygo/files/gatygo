@@ -31,6 +31,7 @@
 #   gatygo upgrade running|run|dismiss  exit 0 while an upgrade runs | upgrade now | drop its outcome
 #   gatygo upgrade start             JSON: launch an upgrade in the background (the page's Update)
 #   gatygo newurl dismiss            hide the page's notice that the provider moved the subscription
+#   gatygo room <session>            exit 6 when the flash has no room for a LuCI session's changes (Save & Apply asks)
 #   gatygo version
 GATYGO_LIB=${GATYGO_LIB:-/usr/lib/gatygo}
 . "$GATYGO_LIB/config.sh"
@@ -62,6 +63,16 @@ cmd_connect() {
 		[ "$_kept" = 0 ] || cmd_update settings
 	}
 	if [ "${2:-}" = bg ]; then (_go </dev/null >/dev/null 2>&1 &); else _go; fi
+}
+
+# For the page's Save & Apply, which rpcd writes: has the flash room for gatygo's config with the changes of the
+# LuCI session SESSION (rpcd keeps them in a directory of uci's)? Exit 6: no.
+cmd_room() {
+	case $1 in '' | *[!0-9a-f]*) usage ;; esac
+	_gatygo_ut=${GATYGO_RPCD:-/var/run/rpcd}/uci-$1
+	[ -d "$_gatygo_ut" ] || _gatygo_ut=''
+	mkdir -p "$GATYGO_STATE"
+	_gatygo_uci_fits gatygo || return 6
 }
 
 # Drop the subscription (lib/forget.sh): the VPN stops, everything the subscription brought is
@@ -643,6 +654,7 @@ cmd_status() {
 case ${1:-} in
 start | stop | restart) exec /etc/init.d/gatygo "$1" ;;
 connect) cmd_connect "$2" "${3:-}" ;;
+room) cmd_room "${2:-}" ;;
 forget) cmd_forget ;;
 backup) _backup_env; gatygo_backup ;;
 restore) cmd_restore "${2:-}" "${3:-}" ;;

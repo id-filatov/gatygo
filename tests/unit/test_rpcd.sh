@@ -6,7 +6,7 @@ export GATYGO_BIN=/src/tests/stubs/gatygo-cli GATYGO_CLI_LOG="$tmp/calls" GATYGO
 : > "$GATYGO_CLI_LOG"
 call() { _m=$1; shift; printf '%s' "${1:-{\}}" | sh "$RPCD" call "$_m"; }
 
-assert_eq '["apps","apps_allow","apps_forget","apps_reject","backup","check","connect","devices","forget","log","newurl_dismiss","ping","restore","route","routing","routing_find","routing_lists","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names twenty-one methods"
+assert_eq '["apps","apps_allow","apps_forget","apps_reject","backup","check","connect","devices","forget","log","newurl_dismiss","ping","restore","room","route","routing","routing_find","routing_lists","rules","select","status","update","upgrade"]' "$(sh "$RPCD" list | jq -c 'keys')" "list names twenty-two methods"
 assert_eq '{}' "$(call newurl_dismiss)" "newurl_dismiss answers an empty object"
 assert_eq "1" "$(grep -c '^newurl dismiss$' "$GATYGO_CLI_LOG")" "and hides the notice through the CLI"
 assert_eq "true" "$(jq '.["luci-app-gatygo"].write.ubus.gatygo | index("newurl_dismiss") != null' /src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json)" "the page may call it"
@@ -77,6 +77,12 @@ assert_eq "5" "$(grep -c '^forget$' "$GATYGO_CLI_LOG")" "every call reached the 
 ACL=/src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json
 assert_exit 0 "ACL: forget is a write method" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("forget")' "$ACL"
 assert_exit 0 "ACL: uci revert, nothing more of uci over ubus" jq -e '.["luci-app-gatygo"].write.ubus.uci == ["revert"]' "$ACL"
+# --- Save & Apply asks first whether the flash has room; an answer that is none does not stop it
+for _x in '0:{"room":true}' '6:{"room":false}' '1:{}'; do
+    assert_eq "${_x#*:}" "$(GATYGO_CLI_ROOM_RC=${_x%%:*} call room '{"session":"0123456789abcdef"}')" "room, exit ${_x%%:*}"
+done
+assert_eq "3" "$(grep -c '^room 0123456789abcdef$' "$GATYGO_CLI_LOG")" "the session reaches the CLI"
+assert_exit 0 "ACL: for the one who may save" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("room")' "$ACL"
 # --- the settings as a file and back: the link is in it, so an account that may only read gets neither
 assert_eq "1" "$(call backup | jq -r .gatygo_backup)" "backup passes the CLI JSON through"
 assert_eq '{"result":"ok"}' "$(call restore '{"data":"{\"gatygo_backup\":1}"}')" "restore done"

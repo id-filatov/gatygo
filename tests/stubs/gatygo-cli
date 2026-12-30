@@ -21,6 +21,7 @@ case $1 in
         [ "${GATYGO_CLI_FORGET_RC:-0}" = 1 ] && echo "the VPN could not be stopped" >&2
         exit "${GATYGO_CLI_FORGET_RC:-0}"
         ;;
+    room) exit "${GATYGO_CLI_ROOM_RC:-0}" ;;
     backup) echo '{"gatygo_backup":1}' ;;
     restore)
         cat > "${GATYGO_CLI_UPDATE_MARK:?}.restore"
