@@ -267,6 +267,24 @@ _conf "$tmp/slow.json" "$tmp/csl.json" "$USL"; _up "$tmp/csl.json"
 assert_eq "works null works nochange works" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csl.json" "$USL")" "no DNS on the router: xray's answers still give the statuses, the block by address cannot be named"
 assert_eq "2" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "two lookups of 2.5 s, no more"
 _down
+# a slow one that answers is waited for: without the address the last status would be a wrong one
+printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexec %s "$@"\n' "$tmp" "$(command -v nslookup)" > "$tmp/slow/nslookup"
+USA='[{"domain":"a.example","to":"proxy"},{"domain":"b.example","to":"proxy"},{"domain":"c.example","to":"proxy"}]'
+printf 'a.example 9.9.9.9\nb.example 9.9.9.9\nc.example 9.9.9.9\n' > "$NSLOOKUP_STUB_FILE"
+_conf "$tmp/p0.json" "$tmp/csa.json" "$USA" '.inbounds[0].sniffing.routeOnly = true'; _up "$tmp/csa.json"
+assert_eq "provider_direct provider_direct provider_direct" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csa.json" "$USA")" "a slow DNS: every name is asked with its address"
+_down
+# IPIfNonMatch without a catch-all and no direct outbound with a tag: the direct rules are not in the
+# config, the address block still takes their sites on the second pass
+jq '.outbounds |= map(if .protocol == "freedom" then del(.tag) else . end)' "$tmp/hnc.json" > "$tmp/hnf.json"
+UNF='[{"ip":"203.0.113.0/24","to":"block"},{"domain":"other.example","to":"block"},{"domain":"rare.example","to":"direct"},{"domain":"sub.other.example","to":"direct"}]'
+echo "rare.example 203.0.113.10" > "$NSLOOKUP_STUB_FILE"; : > "$tmp/slow/n"
+_conf "$tmp/hnf.json" "$tmp/cnf.json" "$UNF"; _up "$tmp/cnf.json"
+assert_eq "works works blocked_by blocked_by 203.0.113.0/24 other.example" \
+    "$(PATH="$tmp/slow:$PATH" gatygo_rules_status "$tmp/cnf.json" "$UNF" | jq -r '[.[].status, .[2:][].by] | join(" ")')" "no direct outbound: the block by address is named"
+assert_eq "1" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "one lookup, none for the site under a blocked domain"
+_down
+: > "$NSLOOKUP_STUB_FILE"
 
 # --- the commands
 assert_eq '{"error":"not a domain or an address"}' "$(sh "$CLI" route bad..domain)" "route: not a domain"

@@ -297,8 +297,8 @@ gatygo_route_api() {
 
 # _gatygo_route_by KIND VALUE [ADDR...] — the user's block rule a blocked_by rule of KIND (domain or
 # ip) and VALUE is under, as the table shows it: the most specific block domain over a domain, else
-# the narrowest IPv4 block over the ADDR it was asked with. The blocks: _gatygo_bd, _gatygo_v4b.
-# Exit 1: none.
+# the narrowest IPv4 block over the ADDR it was asked with (a domain not looked up before, with
+# _gatygo_names empty: its own, from the router's DNS). The blocks: _gatygo_bd, _gatygo_v4b. Exit 1: none.
 _gatygo_route_by() {
     _gatygo_rk=$1 _gatygo_rv=$2
     shift 2
@@ -310,6 +310,8 @@ _gatygo_route_by() {
             esac
         done
         [ -n "$_gatygo_rbest" ] && { printf '%s\n' "$_gatygo_rbest"; return 0; }
+        # shellcheck disable=SC2046
+        [ "$_gatygo_mode$_gatygo_names" != domain ] || set -- $(gatygo_route_ips "$_gatygo_rv")
     fi
     for _gatygo_ra; do
         # shellcheck disable=SC2086
@@ -377,11 +379,11 @@ gatygo_rules_status() {
         # (names: not for the request, xray looks the name up itself, for the address rules)
         elif [ "$_gatygo_mode" != domain ] || { [ -n "$_gatygo_names" ] && [ -n "$_gatygo_v4" ]; }; then
             # a DNS that does not answer takes 2-5 s a name, and the page waits 20 s for them all: after
-            # 4 s of lookups the rest go without an address, as names it does not know
+            # 4 s of lookups that brought nothing the rest go without an address, as names it does not know
             if [ "$_gatygo_spent" -lt 4 ]; then
                 _gatygo_t=$(cut -d. -f1 /proc/uptime)
                 _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
-                _gatygo_spent=$((_gatygo_spent + $(cut -d. -f1 /proc/uptime) - _gatygo_t))
+                [ -n "$_gatygo_ips" ] || _gatygo_spent=$((_gatygo_spent + $(cut -d. -f1 /proc/uptime) - _gatygo_t))
             fi
         fi
         # shellcheck disable=SC2086
