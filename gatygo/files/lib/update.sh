@@ -355,7 +355,11 @@ _gatygo_sub_download() {
         esac
     fi
     # SAVED_WAY got a message, another name one server: that is the message too
-    case $1 in '' | gatygo) ;; *) [ "$_gatygo_sa:$_gatygo_jkind:$_gatygo_told_by" != "0:one:$1" ] || _gatygo_sa=3 ;; esac
+    case $1 in '' | gatygo) ;; *)
+        [ "$_gatygo_sa:$_gatygo_jkind:$_gatygo_told_by" != "0:one:$1" ] || _gatygo_sa=3
+        # (one server as a link: the same)
+        case $_gatygo_sa:$_gatygo_lkind:$_gatygo_told_by in [13]:one:"$1") return "$_gatygo_sa" ;; esac ;;
+    esac
     case $_gatygo_sa:$_gatygo_lkind in [13]:?*) ;; *) return "$_gatygo_sa" ;; esac
     _gatygo_links_take "$3"
 }

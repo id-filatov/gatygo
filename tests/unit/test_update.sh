@@ -818,7 +818,7 @@ _table() { (
     _srv() { jq -nc --arg r "$1" --arg a "$2" '{remarks: $r, outbounds: [{tag: "proxy", protocol: "vless", settings: {vnext: [{address: $a, port: 443, users: [{id: "11111111-1111-1111-1111-111111111111"}]}]}}]}'; }
     echo "[$(_srv A 192.0.2.1),$(_srv B 192.0.2.2)]" > servers; echo "[$(_srv C 192.0.2.3),$(_srv D 192.0.2.4)]" > json
     echo "[$(_srv 'App not supported' 192.0.2.9)]" > one; echo "[$(_row 'App not supported')]" > message
-    printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.%s:443?security=none#L%s\n' 5 5 6 6 > links; echo "$_page" > page; cp json limit; cp page wants; cp page always
+    printf 'vless://11111111-1111-1111-1111-111111111111@192.0.2.%s:443?security=none#L%s\n' 5 5 6 6 > links; head -n 1 links > onelink; echo "$_page" > page; cp json limit; cp page wants; cp page always
     printf 'HTTP/1.1 200 OK\r\n\r\n' > hdr; printf 'HTTP/1.1 200 OK\r\nx-hwid-max-devices-reached: true\r\n\r\n' > hdr.limit
     printf 'HTTP/1.1 200 OK\r\nx-hwid-not-supported: true\r\n\r\n' > hdr.wants; printf 'HTTP/1.1 200 OK\r\nsubscription-always-hwid-enable: 1\r\n\r\n' > hdr.always
     # $_w gets $_a, the others $_o ($_og, if set: gatygo's own name); at the spare address, if any, $_sa and $_so
@@ -923,6 +923,8 @@ _days() {
     # (a spare without a list: then the other names at the link, for a list of several servers)
     _sp() { _begin v2rayn drop $1; _sa=$2 _so=$3; _t 0; _t 2; _t 3; echo "$(_kept) dropped, $1 to the others, at the spare $2 and $3"; }
     _og=403; _sp json 404 404; _sp json drop drop; _sp json message message; _sp one message message; _sp message 502 message; _sp limit drop drop; _og=''; _sp links message message
+    # a message to the saved way itself, one made-up server to another name, as a link
+    for _x1 in gatygo mixed mixed-json v2rayn; do _begin $_x1 message onelink; _t 0; echo " $_x1 gets a message, the others one link"; done
     _begin mixed-json 502 message; _t 0; _t 5; _o=502; _t 5 '' 12; _o=message; _t 10; _t 15; _t 16; _t 18; echo " three updates, after the link was down too"
     _begin mixed-json 502 message; _t 0; uci set gatygo.main.sub_url=http://new.example/s; _t 0 json; echo " a new link:$(_note)"
     uci set gatygo.main.sub_url=http://link.example/s
@@ -990,6 +992,10 @@ RRR= dropped, one to the others, at the spare message and message
 KKR= dropped, message to the others, at the spare 502 and message
 RRR= dropped, limit to the others, at the spare drop and drop
 LLLgatygo dropped, links to the others, at the spare message and message
+L gatygo gets a message, the others one link
+R mixed gets a message, the others one link
+R mixed-json gets a message, the others one link
+R v2rayn gets a message, the others one link
 KKKKKKR three updates, after the link was down too
 KJ a new link:
 Lgatygo links in use, links from another name
