@@ -362,6 +362,13 @@ _reset; rm -f "$GATYGO_STATE/xray.json"
 start_service; assert_eq "1" "$?" "still no config after its own update: no start"
 assert_eq "update" "$(cat "$tmp/cli.log")" "it downloaded itself"
 assert_eq "" "$(cat "$tmp/procd.log")" "no xray without a config"
+# the updates come all the same: one of them brings what is missing and starts the VPN (cmd_update)
+: > "$tmp/calls"; : > "$tmp/cron"; service_started
+assert_eq "cron 12 " "$(cat "$tmp/cron") $(_calls)" "a start that gave up leaves the cron line, and nothing around the VPN"
+: > "$tmp/cron"; uci set gatygo.main.update_interval=off; service_started; uci delete gatygo.main.update_interval
+assert_eq "cron off" "$(cat "$tmp/cron")" "updates only by hand: no update"
+: > "$tmp/cron"; touch "$GATYGO_RUN/stopped"; service_started; rm -f "$GATYGO_RUN/stopped"
+assert_eq "" "$(cat "$tmp/cron")" "stopped: no line"
 cp "$tmp/nogeo.json" "$GATYGO_STATE/xray.json"
 
 # --- autostart (`enabled`) decides about the boot alone

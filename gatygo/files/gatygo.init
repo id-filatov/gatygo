@@ -191,7 +191,9 @@ service_started() {
 	_gatygo_i=0
 	while ! gatygo_xray_running; do
 		_gatygo_i=$((_gatygo_i + 1))
-		[ "$_gatygo_i" -lt 10 ] || return 0
+		# a start that gave up without a config, the core or the geo files: the update that brings them
+		# starts the VPN (cmd_update)
+		[ "$_gatygo_i" -lt 10 ] || { gatygo_cron_sync "$(gatygo_update_schedule)"; return 0; }
 		sleep 1
 	done
 	gatygo_fw_apply
