@@ -218,6 +218,10 @@ assert_exit 0 "the provider's rules follow, then the other user rule, then the c
 _t "$tmp/in-0.json" "$tmp/nb.json" "$UR"
 assert_eq "0" "$(jq '[.outbounds[] | select(.tag | startswith("gatygo-block"))] | length' "$tmp/nb.json")" "no block rule: no blackhole of ours"
 _t "$tmp/nc-in.json" "$tmp/ncb.json" "$UB"
+assert_eq '["tproxy","check"] ["tproxy","check","gatygo-late"] ["tproxy","check"]' "$(jq -r '[.routing.rules[2,4].inboundTag | tojson] | join(" ")' "$tmp/ncb.json") $(jq -c '.routing.rules[4].inboundTag' "$tmp/ub.json")" \
+    "no catch-all with IPIfNonMatch: an address block answers the statuses' question about the second pass"
+_t "$tmp/nc-in.json" "$tmp/nca.json" '[{"ip":"198.51.100.0/24","to":"block"}]'
+assert_eq '["tproxy","check"]' "$(jq -c '.routing.rules[2].inboundTag' "$tmp/nca.json")" "no domain block: nobody asks"
 assert_eq 'null' "$(jq -c '.routing.rules[2].ip' "$tmp/ncb.json")" "no catch-all with IPIfNonMatch: a domain block takes no address condition"
 assert_exit 0 "xray run -test accepts it (no catch-all)" xray run -test -c "$tmp/ncb.json"
 assert_exit 0 "no catch-all: blocks first, the provider's rules, the other user rule last" jq -e --slurpfile o "$tmp/nc-in.json" \

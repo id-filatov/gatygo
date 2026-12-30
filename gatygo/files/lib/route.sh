@@ -5,7 +5,7 @@
 # HTTP/2 without TLS with curl, the protobuf written and read here (no grpc tools on the router).
 # The user's rules only take traffic from the LAN's inbound (transform.jq): asked from an inbound
 # tag no rule names (gatygo-probe), xray answers with the routing alone: the provider's rules or the
-# user's categories.
+# user's categories (from gatygo-own and gatygo-late with the user's rules told apart: gatygo_rules_status).
 # The requests are built by the shell itself (printf escapes, no process per byte) and one curl
 # sends all of them over one connection, with a fixed handful of jq: the cost of the statuses
 # hardly grows with the rules (an address rule adds a short awk or two: addr.sh).
@@ -348,7 +348,9 @@ _gatygo_route_past() {
 # is not the rule's direction (a rule of the routing came first: the provider's, or a category of the
 # user's), nochange when P already was, works otherwise; null when xray did not answer.
 # A block rule's U is gatygo's own blackhole (own_block): nochange when the routing blocks it too,
-# works otherwise. Any other rule U takes there is under a block of the user's: blocked_by, and by
+# works otherwise. A block by address takes a site on xray's second pass (IPIfNonMatch), after the domain
+# rules of the routing and before its address rules: P of a domain block is asked from gatygo-late, which
+# xray answers with that block then (transform.jq). Any other rule U takes there is under a block of the user's: blocked_by, and by
 # names that block (_gatygo_route_by; found none: no status). by is null for every other status.
 # Without TLS sniffing a domain block never takes a connection: a domain rule U = own_block is under
 # an address block (a domain block there changes nothing).
@@ -420,7 +422,7 @@ gatygo_rules_status() {
     awk -v mode="$_gatygo_mode" -v names="$_gatygo_names" "$_GATYGO_ADDR_AWK"'
         # after(to, kind, value, ips) — the direction of the next rule of the user in xray that would take
         # the connections of the rule KIND VALUE to TO, asked with the addresses IPS; "" when none would. "late":
-        # a block by address over a domain block, met on the second pass, after the domain rules of the routing.
+        # a block by address over a domain block, met on the second pass (or not: xray tells).
         function after(to, k, v, ips,   i, j, n, a, c) {
             n = split(ips, a, " ")
             for (i = 1; i <= own; i++) {
@@ -442,11 +444,13 @@ gatygo_rules_status() {
         FILENAME == ARGV[3] { asked[FNR] = $0; next }
         pre[FNR] == "" || pre[FNR] == "-" {
             w = ($2 == "ip" || mode != "address") ? after($1, $2, $3, asked[FNR]) : ""
+            if (w == "" && $1 == "block" && $2 == "domain" && mode == "domain") w = "late"
             print FNR, (w == "") ? "-" : w, ($2 == "ip" || mode == "address") ? "-" : $3, ($2 == "domain" && mode == "domain") ? "" : asked[FNR]
         }' "$_gatygo_w/conf" "$_gatygo_w/pre" "$_gatygo_w/asked" "$_gatygo_w/rules" > "$_gatygo_w/ask"
     while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips && ! _gatygo_route_past 13; do
         _gatygo_in=gatygo-probe
         [ "$_gatygo_nx" = - ] || _gatygo_in=gatygo-own
+        [ "$_gatygo_nx" != late ] || _gatygo_in=gatygo-late
         # shellcheck disable=SC2086
         _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_i - 1)).req" tproxy "$_gatygo_dm" $_gatygo_ips
         # shellcheck disable=SC2086
@@ -460,7 +464,8 @@ gatygo_rules_status() {
         FILENAME == ARGV[3] { w[$1] = $2; next }
         { u = d[2 * FNR - 1]; p = d[2 * FNR]; s = "null"
           # a next rule that does the same: whether the routing comes first or not
-          if (w[FNR] == $1 || p == "mine") p = (w[FNR] == "late") ? "block" : w[FNR]
+          if (w[FNR] == $1 || p == "mine") p = w[FNR]
+          else if (p == "own_block") p = "block"
           uok = (u != "" && u != "!"); pok = (p != "" && p != "!")
           if (pre[FNR] != "" && pre[FNR] != "-") s = pre[FNR]
           else if (!uok) s = "null"

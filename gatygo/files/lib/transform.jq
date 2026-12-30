@@ -31,21 +31,24 @@ def with_mark:
 
 def own_block_tag($cfg): own_tag($cfg; "gatygo-block");
 
-# The user's block rules as xray rules, to the blackhole $tag: they go ahead of every rule but our
-# own service ones, the provider's address rules too, so no address condition; from the LAN and
-# the services check only, as the other user rules.
-def block_rules($tag):
-  [$user_rules[] | select(.to == "block")] | in_rule_order
-  | map(if has("ip") then { type: "field", inboundTag: ["tproxy", "check"], ip: [.ip] }
-        else { type: "field", inboundTag: ["tproxy", "check"], domain: ["domain:" + .domain] }
-        end
-        + { outboundTag: $tag });
-
 # Without a catch-all under IPIfNonMatch, a domain rule at the end would match on xray's first,
 # domain-only pass, ahead of the provider's address rules that only match on the second one: an
 # address condition that takes any address keeps it out of the first pass.
 def second_pass($cfg):
   (has_catch_all($cfg.routing.rules // []) | not) and (($cfg.routing.domainStrategy // "") | ascii_downcase) == "ipifnonmatch";
+
+# The user's block rules as xray rules, to the blackhole $tag: they go ahead of every rule but our
+# own service ones, the provider's address rules too, so no address condition; from the LAN and
+# the services check only, as the other user rules.
+# Where a block by address takes a site on the second pass only (second_pass), it answers the inbound tag
+# gatygo-late too (no traffic has it): the statuses of the domain blocks need to know it (lib/route.sh).
+def block_rules($tag; $cfg):
+  [$user_rules[] | select(.to == "block")] | in_rule_order
+  | (if second_pass($cfg) and any(.[]; .domain) then ["gatygo-late"] else [] end) as $late
+  | map(if has("ip") then { type: "field", inboundTag: (["tproxy", "check"] + $late), ip: [.ip] }
+        else { type: "field", inboundTag: ["tproxy", "check"], domain: ["domain:" + .domain] }
+        end
+        + { outboundTag: $tag });
 
 # The user's tunnel and direct rules as xray rules, in_rule_order. The routing, the provider's or
 # the user's categories, takes priority: these go after its explicit rules and before its
@@ -85,7 +88,7 @@ def own_mark($cfg; $api):
 | own_block_tag($in) as $own
 | own_tag($in; "gatygo-dns-out") as $dns
 | own_tag($in; "gatygo-api") as $api
-| block_rules($own) as $blocks
+| block_rules($own; $in) as $blocks
 # xray wants every rule tag unique; the tag names the rule in its log ("Hit route rule"). One
 # numbering for all the user's rules, the blocks first, as they go in.
 | ($blocks + user_rules($in) | to_entries | map(.value + { ruleTag: "gatygo-rule-\(.key + 1)" })) as $tagged

@@ -260,12 +260,18 @@ jq '.dns.hosts += {"video.example.com": "203.0.113.11", "other.example": "198.51
 echo "video.example.com 203.0.113.11" >> "$NSLOOKUP_STUB_FILE"
 _nested '[{"domain":"rare.example","to":"block"},{"domain":"video.example.com","to":"block"},{"ip":"203.0.113.0/24","to":"block"},{"domain":"other.example","to":"direct"}]' \
     "nochange works works works" "and a domain block in an address block: only where no rule of the provider comes first" "$tmp/hblk.json"
+_nested '[{"domain":"rare.example","to":"block"},{"domain":"video.example.com","to":"block"},{"ip":"203.0.113.0/24","to":"block"}]' \
+    "nochange works works" "the same with block rules only" "$tmp/hblk.json"
 jq '.routing.domainStrategy = "AsIs"' "$tmp/hnc.json" > "$tmp/has.json"
 _nested "$UDA" "nochange works" "AsIs: the address is never seen" "$tmp/has.json"
 echo "far.example 9.9.9.9" > "$NSLOOKUP_STUB_FILE"
-jq '.dns.hosts += {"far.example": "9.9.9.9"}' "$tmp/hnc.json" > "$tmp/hfar.json"
+jq '.dns.hosts += {"far.example": "9.9.9.9", "other.example": "1.2.3.4"}' "$tmp/hnc.json" > "$tmp/hfar.json"
 _nested '[{"domain":"far.example","to":"direct"},{"ip":"9.9.9.0/24","to":"proxy"}]' "nochange nochange" \
     "IPIfNonMatch without a catch-all: the provider's address rule on the second pass comes before both" "$tmp/hfar.json"
+for _x in '' ',{"domain":"other.example","to":"direct"}'; do
+    _nested '[{"domain":"far.example","to":"block"},{"ip":"9.9.9.0/24","to":"block"}'"$_x]" "nochange works${_x:+ works}" \
+        "a domain block in an address block: that one comes before the provider's address rule on the second pass${_x:+, with a direct rule beside}" "$tmp/hfar.json"
+done
 : > "$NSLOOKUP_STUB_FILE"
 
 # --- the router's DNS does not answer: each lookup waits, the page does not wait for them all. After
