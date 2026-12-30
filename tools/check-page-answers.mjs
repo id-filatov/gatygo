@@ -56,14 +56,27 @@ for (const [code, want] of [['no_room', full], ['failed', 'gatygo could not set 
 }
 
 // advanced.js: Save & Apply asks for the room on the flash once the changes are in RAM; without it nothing is applied
+const failed = (given) => method('advanced.js', 'failed', given);
 for (const [what, room, want] of [['room', async () => ({ room: true }), 'saved asked:s1 applied:true'], ['none', async () => ({ room: false }), 'saved asked:s1 note:' + full],
 	['no such method', async () => { throw new Error('-32000'); }, 'saved asked:s1 applied:true'], ['an odd answer', async () => ({}), 'saved asked:s1 applied:true']]) {
 	const log = [], ui = { changes: { apply: (checked) => log.push(`applied:${checked}`) }, addNotification: (t, node) => log.push(`note:${node}`) };
-	const view = { checkFields: () => true, handleSave: async () => { log.push('saved'); },
+	const view = { failed: failed({ ui, E: (tag, attrs, text) => String(text) }), checkFields: () => true, handleSave: async () => { log.push('saved'); },
 		handleSaveApply: method('advanced.js', 'handleSaveApply', { L, _, ui, E: (tag, text) => String(text), noRoom: () => full,
 			rpc: { getSessionID: () => 's1' }, callRoom: (id) => { log.push(`asked:${id}`); return room(); } }) };
 	await view.handleSaveApply(null, '0');
 	check(want, log.join(' '), `Save & Apply: ${what}`);
+}
+
+// advanced.js: one red notice of a refusal at a time, none after a success
+{
+	const shown = [], view = { failed: failed({ E: (tag, attrs, text) => String(text), ui: { addNotification: (t, text) => {
+		shown.push(text);
+		return { remove: () => shown.splice(shown.indexOf(text), 1) };
+	} } }) };
+	view.failed('one'); view.failed('two');
+	check('two', shown.join(), 'the second takes the place of the first');
+	view.failed(); view.failed();
+	check('', shown.join(), 'a success takes it off');
 }
 
 // main.js: the first download came and did not fit

@@ -1745,16 +1745,23 @@ return view.extend({
 		return false;
 	},
 
+	// The red notice that a change was not written, one at a time; without TEXT, after a success, it goes
+	failed: function(text) {
+		if (this.failNote) this.failNote.remove();
+		this.failNote = text ? ui.addNotification(null, E('p', {}, [ text ]), 'error') : null;
+	},
+
 	handleSaveApply: function(ev, mode) {
 		// categories ticked and not added yet are meant to be saved too
 		if (this.picking) { this.addPicked(); this.paintRouting(); }
 		if (!this.checkFields()) return Promise.resolve();
 		// rpcd would cut the config short on a full flash and report success. The changes are in RAM by now, and
 		// stay there and in the fields; an engine that cannot tell does not stop the save
-		return this.handleSave(ev).then(function() { return L.resolveDefault(callRoom(rpc.getSessionID()), null); }).then(function(r) {
-			if (r && r.room === false) ui.addNotification(null, E('p', noRoom()), 'error');
-			else ui.changes.apply(mode == '0');
-		});
+		return this.handleSave(ev).then(function() { return L.resolveDefault(callRoom(rpc.getSessionID()), null); }).then(L.bind(function(r) {
+			var full = (r && r.room === false);
+			this.failed(full ? noRoom() : null);
+			if (!full) ui.changes.apply(mode == '0');
+		}, this));
 	},
 
 	// LuCI's footer (Save & Apply, Save, Reset) is not drawn: each section has its own bar
@@ -1854,10 +1861,11 @@ return view.extend({
 				self.appsPressed = ev.currentTarget;
 				self.appsBox.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
 				return call(id).then(function(r) {
-					if (!r.ok && r.error != 'not_found')
-						ui.addNotification(null, E('p', {}, [ (r.error == 'no_room') ? noRoom() : _('The router could not save the change. Try again.') ]), 'error');
+					// (a Reject writes nothing to the flash)
+					if (r.ok ? call != callAppsReject : r.error != 'not_found')
+						self.failed(r.ok ? null : (r.error == 'no_room') ? noRoom() : _('The router could not save the change. Try again.'));
 				}, function(e) {
-					ui.addNotification(null, E('p', {}, [ _('The router did not answer: %s').format((e && e.message) || e) ]), 'error');
+					self.failed(_('The router did not answer: %s').format((e && e.message) || e));
 				}).then(function() {
 					self.appsBusy = false;
 					return self.refreshApps();
