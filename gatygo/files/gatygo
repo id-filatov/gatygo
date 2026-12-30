@@ -52,6 +52,7 @@ cmd_connect() {
 	_kept=0
 	[ ! -s "$GATYGO_STATE/xray.json" ] || _kept=1
 	if gatygo_sub_refused; then _kept=1; rm -f "$GATYGO_STATE/fetched.env"; fi
+	gatygo_room /tmp || { echo "$_no_memory" >&2; return 1; }
 	uci set gatygo.main.sub_url="$1" && uci set gatygo.main.enabled=1 && uci commit gatygo || return 1
 	"$_init" enable
 	GATYGO_REFUSED=$_kept "$_init" start

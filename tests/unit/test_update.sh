@@ -1062,6 +1062,8 @@ assert_eq "1 test_failed 1 {}" "$( (eval "$_noram"; gatygo_update 2>>"$tmp/stder
 mv "$tmp/ram/kept.dat" "$GATYGO_ASSETS/geosite.dat"; _to sub; _calls >/dev/null; _s0=$(_st)
 # full to the last byte: no lock can be taken. Told as it is, not as an update that runs, and nothing goes on without it
 full_tmp "$tmp/full"; _full() { PATH="$tmp/full:$PATH" sh "$CLI" "$@" 2>>"$tmp/stderr.log"; echo "$? $(ls -d "$GATYGO_RUN"/*.lock 2>/dev/null)"; }
+printf '#!/bin/sh\nexit 1\n' > "$tmp/full/dd"; chmod +x "$tmp/full/dd"; _k0=$(uci -q get gatygo.main.sub_url)
+: > "$GATYGO_INIT_LOG"; assert_eq "1  the router ran out of memory (is /tmp full?) $_k0 " "$(_full connect "$M/sub-connect") $(PATH="$tmp/full:$PATH" sh "$CLI" connect "$M/sub-connect" 2>&1 >/dev/null) $(uci -q get gatygo.main.sub_url) $(cat "$GATYGO_INIT_LOG")" "connect: nothing is saved, nothing started"; rm "$tmp/full/dd"
 rm -f "$GATYGO_STATE/last-update.env"; assert_eq "1  write_failed no_memory" "$(_full update) $(_last CODE) $(_last TEXT)" "update"
 _p0=$(uci -q get gatygo.main.profile); assert_eq "5  $_p0 $_s0" "$(_full select "📍 Bravo") $(uci -q get gatygo.main.profile) $(_st)" "select: not busy, nothing is saved"
 _t0=$(date +%s); assert_eq "1  $_s0" "$(_full apply wait) $(_st)" "apply"; assert_exit 0 "which does not wait a minute for it" test $(($(date +%s) - _t0)) -lt 10
