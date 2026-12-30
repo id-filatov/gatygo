@@ -159,7 +159,8 @@ start_service() {
 
 # _gatygo_refresh SECONDS — an update in the background, so many seconds from now. By then the VPN may be
 # stopped, or the subscription deleted or another one, whose start has a refresh or a download of its own:
-# none then. boot-update-done has the time of the last refresh asked for; it goes with the subscription.
+# none then, but a start after a Stop has one again. boot-update-done has the time of the last refresh asked for;
+# it goes with the subscription.
 _gatygo_refresh() {
 	_gatygo_asked=$(cut -d' ' -f1 /proc/uptime) _gatygo_link=$GATYGO_SUB_URL
 	echo "$_gatygo_asked" > "$GATYGO_RUN/boot-update-done"
@@ -167,8 +168,9 @@ _gatygo_refresh() {
 	(
 		sleep "$1"
 		gatygo_load_config
-		[ ! -f "$GATYGO_RUN/stopped" ] && [ "$GATYGO_SUB_URL" = "$_gatygo_link" ] \
+		[ "$GATYGO_SUB_URL" = "$_gatygo_link" ] \
 			&& [ "$(cat "$GATYGO_RUN/boot-update-done" 2>/dev/null)" = "$_gatygo_asked" ] || exit 0
+		if [ -f "$GATYGO_RUN/stopped" ]; then rm -f "$GATYGO_RUN/boot-update-done"; exit 0; fi
 		/usr/bin/gatygo update
 	) 1000>&- >/dev/null 2>&1 &
 }

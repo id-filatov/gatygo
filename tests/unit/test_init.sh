@@ -294,6 +294,7 @@ _again='uci set gatygo.main.sub_url=http://127.0.0.1:8790/sub; rm -f "$GATYGO_RU
 assert_eq "1" "$(_refresh :)" "nothing happened: the refresh"
 assert_eq "0" "$(_refresh 'touch "$GATYGO_RUN/stopped"')" "stopped: none"
 assert_eq "1" "$(_refresh 'touch "$GATYGO_RUN/stopped"; rm -f "$GATYGO_RUN/stopped"; UBUS_STUB_RUNNING=1 service_started')" "stopped and started again: one"
+assert_eq "1" "$(_refresh 'touch "$GATYGO_RUN/stopped"; sleep 4; rm -f "$GATYGO_RUN/stopped"; UBUS_STUB_RUNNING=1 service_started')" "stopped then, started later: that start has one"
 assert_eq "0" "$(_refresh "$_wipe")" "the subscription deleted: none"
 assert_eq "1" "$(_refresh "$_wipe; sleep 1; $_again")" "deleted and connected again: that start's own alone"
 assert_eq "0" "$(_refresh 'uci set gatygo.main.sub_url=http://127.0.0.1:8790/other')" "another link connected: none"
