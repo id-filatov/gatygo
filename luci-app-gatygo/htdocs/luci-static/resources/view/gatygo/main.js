@@ -588,7 +588,8 @@ return view.extend({
 			break;
 		case 'write_failed':
 			p.title = _('Couldn’t save the subscription update');
-			p.text = _('The router’s flash memory is probably full. Remove packages you do not need and press Try again.') +
+			p.text = ((lu.text == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.')
+				: _('The router’s flash memory is probably full. Remove packages you do not need and press Try again.')) +
 				(running ? ' ' + _('The VPN works with the previous settings.') : '');
 			p.action = retry;
 			break;

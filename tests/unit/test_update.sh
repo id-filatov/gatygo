@@ -980,12 +980,14 @@ _to sub; _calls >/dev/null; mkdir -p "$tmp/nocp"
 printf '#!/bin/sh\ncase "$*" in *refused.json*) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/nocp/cp"; chmod +x "$tmp/nocp/cp"
 uci set gatygo.main.sub_url=$M/sub-maxdev; PATH="$tmp/nocp:$PATH" sh "$CLI" update 2>>"$tmp/stderr.log"
 assert_eq "1 write_failed null  $_s0" "$? $(_last CODE) $(_refused) $(_calls) $(_st)" "no room for refused.json: write_failed, all stays"
+assert_eq "|1" "$(_last TEXT)|$(_last MESSAGE | grep -c 'flash full')" "the flash is to blame"
 # /tmp is full: the rows came out empty, and so does the refusal
 _nr=$(
     _gatygo_rows_keep() { cp "$1/headers.env" "$1/told.env"; : > "$1/rows.json"; }
     gatygo_update 2>>"$tmp/stderr.log"; echo "$?"
 )
 assert_eq "1 write_failed null  $_s0" "$_nr $(_last CODE) $(_refused) $(_calls) $(_st)" "no room in /tmp for the rows: write_failed, all stays"
+assert_eq "no_memory|0" "$(_last TEXT)|$(_last MESSAGE | grep -c 'flash full')" "the memory is to blame, not the flash"
 # the refusal ends while status runs
 _to sub-maxdev; _calls >/dev/null; printf '#!/bin/sh\nrm -f "%s/refused.json"\necho "Xray 1.0 (x)"\n' "$GATYGO_STATE" > "$tmp/xray-late"; chmod +x "$tmp/xray-late"
 assert_eq "device_limit 1.0" "$(GATYGO_XRAY="$tmp/xray-late" sh "$CLI" status | jq -r '"\(.refused.code) \(.xray_version)"')" "status answers all the same"
