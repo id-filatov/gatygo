@@ -6,6 +6,9 @@
 tmp=$(mktemp -d)
 export GATYGO_STATE="$tmp/state" GATYGO_RUN="$tmp/run" NSLOOKUP_STUB_FILE="$tmp/hosts"
 mkdir -p "$GATYGO_STATE" "$GATYGO_RUN"; : > "$NSLOOKUP_STUB_FILE"
+# the deadlines of the statuses go by a clock that stands: a lookup that takes time moves it on (_slow),
+# a slow machine does not
+export GATYGO_UPTIME="$tmp/uptime"; echo "100.00 1" > "$GATYGO_UPTIME"
 . "$GATYGO_LIB/config.sh"
 . "$GATYGO_LIB/transform.sh"
 . "$GATYGO_LIB/route.sh"
@@ -27,7 +30,18 @@ _up() {
     return 1
 }
 _down() { kill "$_xray" 2>/dev/null; wait "$_xray" 2>/dev/null; }
-_st() { gatygo_rules_status "$1" "$2" | jq -r '[.[].status | tostring] | join(" ")'; }
+# _rs CONFIG RULES — the statuses. When the time they give xray for its answers is over goes to $tmp/given; it is not kept to
+# (TILL=N: it is over once the first N requests are answered)
+_rs() { (
+    sleep() {
+        echo "$(($(cut -d. -f1 "$GATYGO_UPTIME") + $1))" > "$tmp/given"
+        [ -n "${TILL:-}" ] || exec sleep 60
+        _i=0; until grep -qi grpc-status "$_gatygo_d/$TILL.hdr" 2>/dev/null || [ "$_i" -ge 300 ]; do _i=$((_i + 1)); command sleep 0.2; done
+        command sleep 0.5
+    }
+    gatygo_rules_status "$@"
+); }
+_st() { _rs "$1" "$2" | jq -r '[.[].status | tostring] | join(" ")'; }
 
 # --- the provider has a catch-all: each kind of status
 _conf "$tmp/p0.json" "$tmp/c0.json" "$UR"
@@ -277,7 +291,13 @@ done
 # --- the router's DNS does not answer: each lookup waits, the page does not wait for them all. After
 #     4 s of lookups the rest have no status.
 mkdir -p "$tmp/slow"
-printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexit 1\n' "$tmp" > "$tmp/slow/nslookup"; chmod +x "$tmp/slow/nslookup"
+# _slow SECONDS COMMAND — nslookup is counted, takes so long by the clock, then runs COMMAND
+_slow() {
+    printf '#!/bin/sh\necho x >> %s/slow/n\nawk "{ print \\$1 + %s, 1 }" "$GATYGO_UPTIME" > "$GATYGO_UPTIME.n" && mv "$GATYGO_UPTIME.n" "$GATYGO_UPTIME"\n%s\n' \
+        "$tmp" "$1" "$2" > "$tmp/slow/nslookup"; chmod +x "$tmp/slow/nslookup"
+}
+_real="exec $(command -v nslookup) \"\$@\""
+_slow 2.5 'exit 1'
 jq '.routing.domainStrategy = "IPOnDemand" | .dns.hosts += {"a.example": "198.51.100.1", "b.example": "198.51.100.2", "c.example": "198.51.100.3"}' "$tmp/host.json" > "$tmp/slow.json"
 USL='[{"ip":"203.0.113.0/24","to":"block"},{"domain":"rare.example","to":"proxy"},{"domain":"a.example","to":"direct"},{"domain":"b.example","to":"proxy"},{"domain":"c.example","to":"direct"}]'
 _conf "$tmp/slow.json" "$tmp/csl.json" "$USL"; _up "$tmp/csl.json"
@@ -285,7 +305,7 @@ assert_eq "works null null null null" "$(PATH="$tmp/slow:$PATH" _st "$tmp/csl.js
 assert_eq "2" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "two lookups of 2.5 s, no more"
 _down
 # a slow one that answers is waited for: without the address the last status would be a wrong one
-printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 1.4\nexec %s "$@"\n' "$tmp" "$(command -v nslookup)" > "$tmp/slow/nslookup"
+_slow 1.4 "$_real"
 USA='[{"domain":"a.example","to":"proxy"},{"domain":"b.example","to":"proxy"},{"domain":"c.example","to":"proxy"}]'
 printf 'a.example 9.9.9.9\nb.example 9.9.9.9\nc.example 9.9.9.9\n' > "$NSLOOKUP_STUB_FILE"
 _conf "$tmp/p0.json" "$tmp/csa.json" "$USA" '.inbounds[0].sniffing.routeOnly = true'; _up "$tmp/csa.json"
@@ -298,9 +318,9 @@ for _x in "** server can't find a.example: SERVFAIL" "** server can't find a.exa
     assert_eq "null null null" "$(PATH="$tmp/fail:$PATH" _st "$tmp/csa.json" "$USA")" "not told by the DNS: no status ($_x)"
 done
 _down
-printf '#!/bin/sh\necho x >> %s/slow/n\nsleep 2.5\nexec %s "$@"\n' "$tmp" "$(command -v nslookup)" > "$tmp/slow/nslookup"
+_slow 2.5 "$_real"
 # one deadline for the whole of it, however many the rules: what it does not reach has no status
-_late() { _t0=$(date +%s); _r=$("$@"); _t1=$(date +%s); echo "$_r $([ $((_t1 - _t0)) -le 12 ] && echo "in time" || echo "in $((_t1 - _t0)) s")"; }
+_late() { _t0=$(cut -d. -f1 "$GATYGO_UPTIME"); _r=$("$@"); _t1=$(cut -d. -f1 "$GATYGO_UPTIME"); _g=$(cat "$tmp/given"); [ "$_t1" -ge "$_g" ] || _t1=$_g; echo "$_r $([ $((_t1 - _t0)) -le 12 ] && echo "in time" || echo "in $((_t1 - _t0)) s")"; }
 USM=$(jq -nc '[range(8) | {domain: "s\(.).example", to: "proxy"}]')
 for _n in 0 1 2 3 4 5 6 7; do echo "s$_n.example 9.9.9.9"; done > "$NSLOOKUP_STUB_FILE"; : > "$tmp/slow/n"
 _conf "$tmp/p0.json" "$tmp/csm.json" "$USM" '.inbounds[0].sniffing.routeOnly = true'; _up "$tmp/csm.json"
@@ -312,7 +332,7 @@ _down
 jq '.routing.domainStrategy = "IPOnDemand" | .dns = {servers: ["udp+local://10.255.255.1:53"]}' "$tmp/p0.json" > "$tmp/dead.json"
 USD=$(jq -nc '[{ip: "203.0.113.0/24", to: "direct"}, (range(6) | {domain: "s\(.).example", to: "direct"})]')
 _conf "$tmp/dead.json" "$tmp/cdt.json" "$USD" "$NOLOCAL"; _up "$tmp/cdt.json"
-_r=$(_late _st "$tmp/cdt.json" "$USD")
+_r=$(TILL=4 _late _st "$tmp/cdt.json" "$USD")
 case $_r in "works works "*" null null in time") _t_ok ;; *) _t_bad "a dead tunnel: what xray answered in time is kept: $_r" ;; esac
 assert_eq "" "$(echo "$_r" | tr ' ' '\n' | grep -vxE 'works|null|in|time')" "and none is wrong"
 _down
@@ -323,7 +343,7 @@ UNF='[{"ip":"203.0.113.0/24","to":"block"},{"domain":"other.example","to":"block
 echo "rare.example 203.0.113.10" > "$NSLOOKUP_STUB_FILE"; : > "$tmp/slow/n"
 _conf "$tmp/hnf.json" "$tmp/cnf.json" "$UNF"; _up "$tmp/cnf.json"
 assert_eq "works works blocked_by blocked_by 203.0.113.0/24 other.example" \
-    "$(PATH="$tmp/slow:$PATH" gatygo_rules_status "$tmp/cnf.json" "$UNF" | jq -r '[.[].status, .[2:][].by] | join(" ")')" "no direct outbound: the block by address is named"
+    "$(PATH="$tmp/slow:$PATH" _rs "$tmp/cnf.json" "$UNF" | jq -r '[.[].status, .[2:][].by] | join(" ")')" "no direct outbound: the block by address is named"
 assert_eq "1" "$(wc -l < "$tmp/slow/n" | tr -d ' ')" "one lookup, none for the site under a blocked domain"
 _down
 # the names of the blocks: under the same deadline
@@ -366,13 +386,17 @@ assert_eq "1" "$(grep -c '\[warn\] the xray API does not answer' "$SYSLOG_STUB_F
 _up "$tmp/c0.json"; sh "$CLI" rules >/dev/null; _down; : > "$SYSLOG_STUB_FILE"; sh "$CLI" rules >/dev/null
 assert_eq "1" "$(grep -c '\[warn\] the xray API does not answer' "$SYSLOG_STUB_FILE")" "and again after it came back and went"
 # no catch-all under IPIfNonMatch and a DNS server that never answers (xray gives up after 4 s):
-# the API check must not wait on it
-jq 'del(.routing.rules[-1]) | .dns = {servers: ["udp+local://10.255.255.1:53"]}' "$tmp/p0.json" > "$tmp/sd-in.json"
+# the API check must not wait on it, that is, ask it
+python3 -c 'import socket, sys
+s = socket.create_server(("127.0.0.1", 5399)); open(sys.argv[1], "w").close(); held = []
+while True: held.append(s.accept()); open(sys.argv[1], "a").write("x")' "$tmp/asked" & _mute=$!
+until [ -e "$tmp/asked" ]; do sleep 0.1; done
+jq 'del(.routing.rules[-1]) | .dns = {servers: ["tcp+local://127.0.0.1:5399"]}' "$tmp/p0.json" > "$tmp/sd-in.json"
 _conf "$tmp/sd-in.json" "$tmp/sd.json" '[]'
 cp "$tmp/sd.json" "$GATYGO_STATE/xray.json"; cp "$UCI_STUB_FILE" "$tmp/uci.keep"; : > "$UCI_STUB_FILE"; echo '[]' > "$GATYGO_STATE/rules.json"
 _up "$tmp/sd.json"
-_t0=$(date +%s); _api=$(sh "$CLI" rules | jq -r .api); _t1=$(date +%s)
-assert_eq "true fast" "$_api $([ $((_t1 - _t0)) -le 2 ] && echo fast || echo "slow: $((_t1 - _t0)) s")" "the API check does not wait on DNS"
+assert_eq "true " "$(sh "$CLI" rules | jq -r .api) $(cat "$tmp/asked")" "the API check does not wait on DNS"
+gatygo_route_ask tproxy rare.example >/dev/null; assert_exit 0 "a site does" test -s "$tmp/asked"; kill "$_mute"
 _down
 cp "$tmp/uci.keep" "$UCI_STUB_FILE"; printf '%s\n' "$UR" > "$GATYGO_STATE/rules.json"
 jq '.inbounds |= map(select(.tag != "api"))' "$tmp/c0.json" > "$GATYGO_STATE/xray.json"

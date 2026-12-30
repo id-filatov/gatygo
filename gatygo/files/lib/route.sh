@@ -335,7 +335,7 @@ _gatygo_route_by() {
 # _gatygo_route_past SECONDS — exit 0 when that many have passed since the statuses were begun
 # (_gatygo_t0). By /proc/uptime: NTP does not move it
 _gatygo_route_past() {
-    read -r _gatygo_t _gatygo_x < /proc/uptime
+    read -r _gatygo_t _gatygo_x < "${GATYGO_UPTIME:-/proc/uptime}"
     [ $((${_gatygo_t%%.*} - _gatygo_t0)) -ge "$1" ]
 }
 
