@@ -42,6 +42,10 @@ usage() {
 	exit 1
 }
 
+# FUNCTION in the background. Not `FUNCTION >/dev/null 2>&1 &`: the shell keeps the caller's stdout and stderr open
+# beside a function's own, and rpcd reads those until the last who has them is through.
+_detached() { (exec </dev/null >/dev/null 2>&1; "$1") & }
+
 # The first run from the page: store the link, turn autostart on, start the VPN. `start` downloads
 # the subscription when there is no config yet. Done here and not through a UCI apply: the
 # init script's reload trigger only exists while procd knows the service (not after a stop).
@@ -62,7 +66,7 @@ cmd_connect() {
 		GATYGO_REFUSED=$_kept "$_init" start
 		[ "$_kept" = 0 ] || cmd_update settings
 	}
-	if [ "${2:-}" = bg ]; then (_go </dev/null >/dev/null 2>&1 &); else _go; fi
+	if [ "${2:-}" = bg ]; then _detached _go; else _go; fi
 }
 
 # For the page's Save & Apply, which rpcd writes: has the flash room for gatygo's config with the changes of the
@@ -131,7 +135,7 @@ cmd_restore() {
 		esac
 	}
 	# the first start downloads the subscription: the page does not wait for it
-	if [ "${2:-}" = bg ]; then (_apply </dev/null >/dev/null 2>&1 &); else _apply; fi
+	if [ "${2:-}" = bg ]; then _detached _apply; else _apply; fi
 }
 
 # Do the listed services open through the tunnel? Prints {available, tunnel, time, services:

@@ -80,6 +80,13 @@ assert_eq "stop enable start 0" "$(_log) $(uci get gatygo.main.enabled)" "the VP
 _populate; assert_exit 0 "bg" sh "$CLI" restore "$tmp/b.json" bg
 _i=0; until [ -s "$GATYGO_INIT_LOG" ] || [ "$_i" -ge 5 ]; do sleep 1; _i=$((_i + 1)); done
 assert_eq "reload" "$(_log)" "bg: applied all the same"
+# rpcd reads what it says to the end: that must not be the end of a slow start
+printf '#!/bin/sh\ncase $1 in start | reload) sleep 6 ;; esac\nexec %s "$@"\n' "$GATYGO_INIT" > "$tmp/slow-init"; chmod +x "$tmp/slow-init"
+jq --arg l "$LINK/other" '.main.sub_url = $l' "$tmp/b.json" > "$tmp/slow.json"
+for _x in b slow; do
+    _populate; _t0=$(date +%s); _e=$(GATYGO_INIT="$tmp/slow-init" sh "$CLI" restore - bg 2>&1 >/dev/null < "$tmp/$_x.json"); assert_eq "0" "$?" "bg, a slow start ($_x)"
+    assert_exit 0 "it is not waited for ($_x)" test $(($(date +%s) - _t0)) -lt 5
+done; sleep 6
 # a backup without a link
 _populate; jq 'del(.main.sub_url)' "$tmp/b.json" > "$tmp/nolink.json"
 assert_exit 0 "a backup without a link" sh "$CLI" restore "$tmp/nolink.json"

@@ -198,6 +198,8 @@ assert_eq "https://panel.example.com/sub/abc" "$(uci -q get gatygo.main.sub_url)
 full_flash "$tmp/ff"; : > "$GATYGO_INIT_LOG"; _u0=$(cat "$UCI_STUB_FILE")
 PATH="$tmp/ff:$PATH" sh "$CLI" connect "https://panel.example.com/sub/other" 2>/dev/null; assert_eq "6 $_u0 " "$? $(cat "$UCI_STUB_FILE") $(cat "$GATYGO_INIT_LOG")" "a full flash: nothing is stored, nothing started"
 sh "$CLI" connect "https://panel.example.com/sub/other" bg; assert_eq "0 https://panel.example.com/sub/other" "$? $(uci get gatygo.main.sub_url)" "in the background: the link is stored by then"
+printf '#!/bin/sh\n[ "$1" != start ] || sleep 6\n' > "$tmp/slow-init"; chmod +x "$tmp/slow-init"; _t0=$(date +%s)
+_e=$(GATYGO_INIT="$tmp/slow-init" sh "$CLI" connect "https://panel.example.com/sub/other" bg 2>&1 >/dev/null); assert_exit 0 "nor is a slow start waited for by who reads what it says" test $(($(date +%s) - _t0)) -lt 5
 sleep 1; assert_eq "enable start" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "and the rest follows"
 
 # --- Save & Apply: would the config fit with what the page's session has changed (rpcd keeps that apart)
