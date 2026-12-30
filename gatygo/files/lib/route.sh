@@ -95,12 +95,13 @@ _gatygo_route_request() {
     printf "$_gatygo_b$_gatygo_msg" > "$_gatygo_rf"
 }
 
-# _gatygo_route_send DIR COUNT — send DIR/1.req … DIR/COUNT.req (a missing one is skipped) with one
+# _gatygo_route_send DIR COUNT [SECONDS] — send DIR/1.req … DIR/COUNT.req (a missing one is skipped) with one
 # curl, over one HTTP/2 connection, and write DIR/answers, a line per request with a tab between the
 # two, as a tag may have spaces: "<n> <tag>" for the outbound xray picked, "<n> -" when it found no route (the traffic takes the first outbound),
-# "<n> !" when the call failed (no answer, no HTTP/2 in curl, any other gRPC status)
+# "<n> !" when the call failed (no answer, no HTTP/2 in curl, any other gRPC status), or SECONDS had
+# passed before it was answered: curl is ended then, the answers it has stay
 _gatygo_route_send() {
-    _gatygo_d=$1 _gatygo_k=$2 _gatygo_i=1
+    _gatygo_d=$1 _gatygo_k=$2 _gatygo_i=1 _gatygo_max=${3:-}
     set --
     while [ "$_gatygo_i" -le "$_gatygo_k" ]; do
         : > "$_gatygo_d/$_gatygo_i.hdr"
@@ -113,7 +114,15 @@ _gatygo_route_send() {
         fi
         _gatygo_i=$((_gatygo_i + 1))
     done
-    [ $# -eq 0 ] || curl "$@" </dev/null >/dev/null 2>&1
+    if [ $# -gt 0 ] && [ -n "$_gatygo_max" ]; then
+        curl "$@" </dev/null >/dev/null 2>&1 &
+        _gatygo_cp=$!
+        (sleep "$_gatygo_max"; kill "$_gatygo_cp") </dev/null >/dev/null 2>&1 &
+        wait "$_gatygo_cp" 2>/dev/null
+        kill "$!" 2>/dev/null
+    elif [ $# -gt 0 ]; then
+        curl "$@" </dev/null >/dev/null 2>&1
+    fi
     # the gRPC status of every call: in the trailers, or in the headers of an answer without a body
     _gatygo_i=1
     set --
@@ -298,7 +307,8 @@ gatygo_route_api() {
 # _gatygo_route_by KIND VALUE [ADDR...] — the user's block rule a blocked_by rule of KIND (domain or
 # ip) and VALUE is under, as the table shows it: the most specific block domain over a domain, else
 # the narrowest IPv4 block over the ADDR it was asked with (a domain not looked up before, with
-# _gatygo_names empty: its own, from the router's DNS). The blocks: _gatygo_bd, _gatygo_v4b. Exit 1: none.
+# _gatygo_names empty: its own, from the router's DNS). The blocks: _gatygo_bd, _gatygo_v4b. Exit 1: none,
+# or no time to look.
 _gatygo_route_by() {
     _gatygo_rk=$1 _gatygo_rv=$2
     shift 2
@@ -311,13 +321,20 @@ _gatygo_route_by() {
         done
         [ -n "$_gatygo_rbest" ] && { printf '%s\n' "$_gatygo_rbest"; return 0; }
         # shellcheck disable=SC2046
-        [ "$_gatygo_mode$_gatygo_names" != domain ] || set -- $(gatygo_route_ips "$_gatygo_rv")
+        [ "$_gatygo_mode$_gatygo_names" != domain ] || _gatygo_route_past 7 || set -- $(gatygo_route_ips "$_gatygo_rv")
     fi
     for _gatygo_ra; do
         # shellcheck disable=SC2086
         gatygo_addr_holder "$_gatygo_ra" $_gatygo_v4b && return 0
     done
     return 1
+}
+
+# _gatygo_route_past SECONDS — exit 0 when that many have passed since the statuses were begun
+# (_gatygo_t0). By /proc/uptime: NTP does not move it
+_gatygo_route_past() {
+    read -r _gatygo_t _gatygo_x < /proc/uptime
+    [ $((${_gatygo_t%%.*} - _gatygo_t0)) -ge "$1" ]
 }
 
 # gatygo_rules_status XRAY_JSON RULES_JSON — print [{domain or ip, to, status, by}] for the rules, in
@@ -343,7 +360,11 @@ _gatygo_route_by() {
 # for a block rule only the narrower blocks count, the others come after it in xray. local,
 # ipv6_blocked and ipv6_bypass when xray never sees its traffic (nochange where that is the
 # rule's own direction anyway: direct for local and ipv6_bypass, block for ipv6_blocked).
+# The page waits 20 s for all of it, and a DNS or a tunnel that does not answer costs seconds a name, here
+# and in xray (IPOnDemand): 13 s after the start whatever still waits is ended, and no lookup (5 s at most)
+# is begun after 7. A rule not reached by then has no status (null).
 gatygo_rules_status() {
+    _gatygo_t0=0; _gatygo_route_past 0; _gatygo_t0=${_gatygo_t%%.*}
     _gatygo_w=$(mktemp -d)
     _gatygo_mode=$(_gatygo_route_conf "$1" "$_gatygo_w")
     printf '%s' "$2" | jq -r '.[] | if has("ip") then "\(.to) ip \(.ip)" else "\(.to) domain \(.domain)" end' > "$_gatygo_w/rules"
@@ -362,7 +383,9 @@ gatygo_rules_status() {
     while read -r _gatygo_to _gatygo_kd _gatygo_d; do
         _gatygo_k=$((_gatygo_k + 1))
         _gatygo_ips=''
-        if [ "$_gatygo_kd" = ip ]; then
+        if _gatygo_route_past 13; then
+            echo "$_gatygo_k null" >> "$_gatygo_w/pre"
+        elif [ "$_gatygo_kd" = ip ]; then
             # a status known without asking, or the address to ask at
             _gatygo_pre=-
             case $(gatygo_route_addr_why "$_gatygo_d") in
@@ -378,12 +401,16 @@ gatygo_rules_status() {
             echo "$_gatygo_k $_gatygo_pre" >> "$_gatygo_w/pre"
         # (names: not for the request, xray looks the name up itself, for the address rules)
         elif [ "$_gatygo_mode" != domain ] || { [ -n "$_gatygo_names" ] && [ -n "$_gatygo_v4" ]; }; then
-            # a DNS that does not answer takes 2-5 s a name, and the page waits 20 s for them all: after
-            # 4 s of lookups that brought nothing the rest go without an address, as names it does not know
-            if [ "$_gatygo_spent" -lt 4 ]; then
-                _gatygo_t=$(cut -d. -f1 /proc/uptime)
+            # a DNS that does not answer takes 2-5 s a name: after 4 s of lookups that brought nothing the
+            # rest are not made, xray needs the time for its answers. Without its address a rule could get
+            # a wrong status
+            if [ "$_gatygo_spent" -lt 4 ] && ! _gatygo_route_past 7; then
+                _gatygo_t1=${_gatygo_t%%.*}
                 _gatygo_ips=$(gatygo_route_ips "$_gatygo_d")
-                [ -n "$_gatygo_ips" ] || _gatygo_spent=$((_gatygo_spent + $(cut -d. -f1 /proc/uptime) - _gatygo_t))
+                _gatygo_route_past 0
+                [ -n "$_gatygo_ips" ] || _gatygo_spent=$((_gatygo_spent + ${_gatygo_t%%.*} - _gatygo_t1))
+            else
+                echo "$_gatygo_k null" >> "$_gatygo_w/pre"
             fi
         fi
         # shellcheck disable=SC2086
@@ -417,7 +444,7 @@ gatygo_rules_status() {
             w = ($2 == "ip" || mode != "address") ? after($1, $2, $3, asked[FNR]) : ""
             print FNR, (w == "") ? "-" : w, ($2 == "ip" || mode == "address") ? "-" : $3, ($2 == "domain" && mode == "domain") ? "" : asked[FNR]
         }' "$_gatygo_w/conf" "$_gatygo_w/pre" "$_gatygo_w/asked" "$_gatygo_w/rules" > "$_gatygo_w/ask"
-    while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips; do
+    while read -r _gatygo_i _gatygo_nx _gatygo_dm _gatygo_ips && ! _gatygo_route_past 13; do
         _gatygo_in=gatygo-probe
         [ "$_gatygo_nx" = - ] || _gatygo_in=gatygo-own
         # shellcheck disable=SC2086
@@ -425,7 +452,8 @@ gatygo_rules_status() {
         # shellcheck disable=SC2086
         _gatygo_route_request "$_gatygo_w/$((2 * _gatygo_i)).req" "$_gatygo_in" "$_gatygo_dm" $_gatygo_ips
     done < "$_gatygo_w/ask"
-    _gatygo_route_send "$_gatygo_w" $((2 * _gatygo_k))
+    _gatygo_route_past 13 && _gatygo_max=0 || _gatygo_max=$((13 - (${_gatygo_t%%.*} - _gatygo_t0)))
+    _gatygo_route_send "$_gatygo_w" $((2 * _gatygo_k)) "$_gatygo_max"
     _gatygo_route_dirs "$_gatygo_w"
     awk -v mode="$_gatygo_mode" 'FILENAME == ARGV[1] { d[$1] = $2; next }
         FILENAME == ARGV[2] { pre[$1] = $2; next }
@@ -458,7 +486,7 @@ gatygo_rules_status() {
             _gatygo_byk=$_gatygo_kd
             [ "$_gatygo_mode" != address ] || _gatygo_byk=ip
             # shellcheck disable=SC2046
-            _gatygo_by=$(_gatygo_route_by "$_gatygo_byk" "$_gatygo_d" $(sed -n "${_gatygo_k}p" "$_gatygo_w/asked")) \
+            ! _gatygo_route_past 13 && _gatygo_by=$(_gatygo_route_by "$_gatygo_byk" "$_gatygo_d" $(sed -n "${_gatygo_k}p" "$_gatygo_w/asked")) \
                 || { _gatygo_rs=null; _gatygo_by=null; }
         fi
         echo "$_gatygo_to $_gatygo_kd $_gatygo_d $_gatygo_rs $_gatygo_by"
