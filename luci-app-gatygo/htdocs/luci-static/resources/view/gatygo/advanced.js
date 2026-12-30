@@ -27,8 +27,8 @@ var callAppsForget = rpc.declare({ object: 'gatygo', method: 'apps_forget', para
 var callRouting = rpc.declare({ object: 'gatygo', method: 'routing', expect: { } });
 var callRoutingLists = rpc.declare({ object: 'gatygo', method: 'routing_lists', params: [ 'source' ], expect: { } });
 var callRoutingFind = rpc.declare({ object: 'gatygo', method: 'routing_find', params: [ 'source', 'text' ], expect: { } });
-// pending gatygo changes of this session (Save without Apply) would put the old link back
 var callRoom = rpc.declare({ object: 'gatygo', method: 'room', params: [ 'session' ], expect: { } });
+// pending gatygo changes of this session (Save without Apply) would put the old link back
 var callUciRevert = rpc.declare({ object: 'uci', method: 'revert', params: [ 'config' ] });
 
 // the account, where the gatygo apps are downloaded; '' leaves out its card and buttons, and the
