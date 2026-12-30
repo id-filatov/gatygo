@@ -49,6 +49,8 @@ var CSS = [
 	'@keyframes gg-pulse { 50% { opacity:.35; } }',
 	'.gg-state-sep { color:var(--gg-ink-3); font-weight:400; }',
 	'.gg-state-country { display:inline-flex; align-items:center; gap:8px; min-width:0; }',
+	// Firefox counts the flag's width with the letter-spacing and draws it without: 0.2 px short, the name broke inside the word
+	'.gg-state-country > span { letter-spacing:0; }',
 	'.gg-state-country.is-idle { color:var(--gg-ink-2); font-weight:500; }',
 	'.gg-meta { margin:0; max-width:72ch; font-size:13px; line-height:1.5; color:var(--gg-ink-2); }',
 	'.gg-facts { display:flex; flex-direction:column; gap:8px; margin:16px 0 0; padding-top:14px; border-top:1px solid var(--gg-line); min-width:0; }',
