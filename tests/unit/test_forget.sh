@@ -128,8 +128,9 @@ assert_eq "geoip.dat other.dat" "$(ls "$GATYGO_ASSETS" | tr '\n' ' ' | sed 's/ $
 
 # --- the VPN could not be stopped: nothing is erased under a running xray
 _populate
-assert_exit 1 "a failed stop fails" env GATYGO_INIT_STOP_RC=1 sh "$CLI" forget
-assert_eq "the VPN could not be stopped" "$(GATYGO_INIT_STOP_RC=1 sh "$CLI" forget 2>&1 >/dev/null)" "and says so"
+assert_exit 1 "a failed stop fails" env UBUS_STUB_RUNNING=1 GATYGO_INIT_STOP_RC=1 sh "$CLI" forget
+assert_eq "the VPN could not be stopped" "$(UBUS_STUB_RUNNING=1 GATYGO_INIT_STOP_RC=1 sh "$CLI" forget 2>&1 >/dev/null)" "and says so"
+assert_eq "5 the router ran out of memory (is /tmp full?)" "$(GATYGO_INIT_STOP_RC=1 sh "$CLI" forget >/dev/null 2>&1; echo $?) $(GATYGO_INIT_STOP_RC=1 sh "$CLI" forget 2>&1 >/dev/null)" "the VPN is off, its DNS could not be put back: that is not what is said"
 assert_exit 0 "the subscription stays" test -s "$GATYGO_STATE/subscription.json"
 assert_exit 1 "the lock is released" test -d "$GATYGO_RUN/update.lock"
 
