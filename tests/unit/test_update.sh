@@ -866,6 +866,8 @@ _to sub-file; assert_eq "It's over|2|Example VPN|3" "$(_h ANNOUNCE)|$(_h USERINF
 # another link: the servers in use are still the old one's, and so is what the page says of them
 _to sub; _h0=$(cat "$GATYGO_STATE/headers.env"); _answers "$_page" "$_traffic" "announce: It's over"
 _to sub-file; assert_eq "not_recognised $_h0" "$(_last CODE) $(cat "$GATYGO_STATE/headers.env")" "a web page to a new link: the traffic, the term and the announcement stay the old link's"
+_to sub; _h0=$(cat "$GATYGO_STATE/headers.env"); _answers "[$(_row 'App not supported')]" "$_traffic"; echo 403 > "$tmp/geo-src/sub.rest"
+_to sub-ownfile; assert_eq "provider_message null $_h0" "$(_last CODE) $(_refused) $(cat "$GATYGO_STATE/headers.env")" "so with a message to gatygo's name and 403 to the rest"
 # connect with a link that is refused, and with another one after it: asked at once, not left to the next update
 rm -f "$GATYGO_STATE"/*.json; _to sub-maxdev; echo block > "$GATYGO_RUN/refused"; _calls >/dev/null; uci set gatygo.main.update_interval=off
 _mark; sh "$CLI" connect "$M/sub-maxdev" 2>>"$tmp/stderr.log"

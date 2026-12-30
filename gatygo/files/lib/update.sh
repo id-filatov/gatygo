@@ -535,9 +535,10 @@ _gatygo_headers_add() {
     [ "$(cat "$1.all")" = "$(cat "$GATYGO_STATE/headers.env")" ] || _gatygo_install "$1.all" "$GATYGO_STATE/headers.env" 600
 }
 
-# _gatygo_headers_ours — exit 0 when the stored headers are of this link's provider
+# _gatygo_headers_ours — exit 0 when the stored headers, if any, are of this link's provider: another
+# link's go with its servers, while those are in use
 _gatygo_headers_ours() {
-    [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR 2>/dev/null)" \
+    [ ! -f "$GATYGO_STATE/headers.env" ] || [ "$(_gatygo_env_get "$GATYGO_STATE/headers.env" GATYGO_HEADERS_FOR 2>/dev/null)" \
         = "$(printf '%s' "$GATYGO_SUB_URL" | sha256sum | cut -d' ' -f1)" ]
 }
 
@@ -747,7 +748,7 @@ _gatygo_update() {
     esac
     case $_gatygo_dl:$_gatygo_told in
         1:?*)
-            _gatygo_headers_told "$_gatygo_w/told.env"
+            ! _gatygo_headers_ours || _gatygo_headers_told "$_gatygo_w/told.env"
             gatygo_result error provider_message "the provider's server sent a message in place of the subscription: $_gatygo_told; keeping the current config" "" 0 "$_gatygo_told"
             rm -rf "$_gatygo_w"; return 1 ;;
         1:*)
@@ -757,8 +758,7 @@ _gatygo_update() {
             _gatygo_refusal device_limit "panel reports the device limit reached for this subscription"
             return 1 ;;
         3:*)
-            # (another link's: they go with its servers, still in use)
-            if [ ! -f "$GATYGO_STATE/headers.env" ] || _gatygo_headers_ours; then _gatygo_headers_add "$_gatygo_w/headers.env"; fi
+            ! _gatygo_headers_ours || _gatygo_headers_add "$_gatygo_w/headers.env"
             gatygo_result error not_recognised "the panel answered, but none of the ways gatygo asks gave a Xray JSON list or links it can use; keeping the current config"
             rm -rf "$_gatygo_w"; return 1 ;;
         4:*)
