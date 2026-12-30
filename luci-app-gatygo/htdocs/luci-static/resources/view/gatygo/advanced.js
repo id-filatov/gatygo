@@ -255,7 +255,7 @@ var CSS = [
 	'  .gg-adv .gg-rules-add { flex-direction:column; align-items:stretch; } .gg-rules-add input { max-width:none; flex:none; }',
 	// LuCI's 3 px on the sides push the field out of the bar's padding, or leave the button narrower
 	'  .gg-adv .gg-rules-add > * { margin-left:0; margin-right:0; }',
-	'  .gg-seg { display:flex; } .gg-adv .gg-seg-b { flex:1 1 0; padding:5px 6px; }',
+	'  .gg-seg { display:flex; } .gg-adv .gg-seg-b { flex:1 1 0; min-width:max-content; padding:5px 3px; }',
 	'  #cbi-gatygo-rule .tr.cbi-section-table-row { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"dom x" "st x" "to to"; row-gap:8px; }',
 	'  #cbi-gatygo-rule .td[data-name="to"] select { width:100%; }',
 	'  .gg-bk { flex-direction:column; align-items:stretch; } .gg-bk > div { flex:none; }',
