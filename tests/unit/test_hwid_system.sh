@@ -22,6 +22,13 @@ assert_eq "keepme-keepme-1234" "$(gatygo_hwid_ensure 2>/dev/null)" "stored valid
 uci set gatygo.main.hwid="bad:value"
 assert_eq "$_expected" "$(gatygo_hwid_ensure 2>/dev/null)" "invalid stored hwid is regenerated"
 
+# a full flash: the same one is used, and stored once there is room
+export GATYGO_STATE=$(mktemp -d); full_flash "$GATYGO_STATE/bin"
+uci set gatygo.main.hwid="bad:value"
+assert_eq "$_expected bad:value" "$(PATH="$GATYGO_STATE/bin:$PATH" gatygo_hwid_ensure 2>/dev/null) $(uci get gatygo.main.hwid)" "a full flash: used, not stored"
+assert_eq "$_expected $_expected" "$(gatygo_hwid_ensure 2>/dev/null) $(uci get gatygo.main.hwid)" "stored with room"
+rm -rf "$GATYGO_STATE"
+
 # no device-tree serial -> board_name is the serial
 _tmp=$(mktemp -d); cp -r "$FIXTURES/sysroot/." "$_tmp/"; rm "$_tmp/proc/device-tree/serial-number"
 uci delete gatygo.main.hwid

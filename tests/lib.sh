@@ -38,6 +38,14 @@ full_tmp() {
     chmod +x "$1/mkdir"
 }
 
+# full_flash DIR [BLOCKS] — a dd in DIR, for the front of PATH, that has room for BLOCKS of 4 KB (0 by default) in
+# $GATYGO_STATE, and for anything elsewhere
+full_flash() {
+    mkdir -p "$1"
+    printf '#!/bin/sh\ncase " $* " in *" of=$GATYGO_STATE/"*) _n=${*##*count=}; [ "${_n%%%% *}" -le %s ] || exit 1 ;; esac\nexec %s "$@"\n' "${2:-0}" "$(command -v dd)" > "$1/dd"
+    chmod +x "$1/dd"
+}
+
 # report — print totals; exit status 1 if anything failed
 report() {
     printf '%s: %d passed, %d failed\n' "$(basename "$0")" "$_t_pass" "$_t_fail"

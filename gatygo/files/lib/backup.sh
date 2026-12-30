@@ -113,7 +113,7 @@ _gatygo_backup_plan() {
     ' "$1" 2>/dev/null
 }
 
-# _gatygo_backup_write PLAN — the settings replaced by PLAN's: options it does not name go back to
+# _gatygo_backup_write PLAN — for gatygo_uci_own: the settings replaced by PLAN's: options it does not name go back to
 # the default, but for those a backup never holds (the device ID)
 _gatygo_backup_write() {
     uci set gatygo.main=gatygo
@@ -128,7 +128,6 @@ _gatygo_backup_write() {
     uci -q delete gatygo.routing
     [ -f "$GATYGO_SYSROOT/etc/config/gatygo_apps" ] || : > "$GATYGO_SYSROOT/etc/config/gatygo_apps"
     for _gatygo_id in $(_gatygo_apps_ids); do uci -q delete "gatygo_apps.$_gatygo_id"; done
-    rm -f "$GATYGO_RUN"/apps/seen.* "$GATYGO_RUN"/apps/apps.* "$GATYGO_RUN"/apps/name.*
     while IFS= read -r _gatygo_bl; do
         case $_gatygo_bl in
             add\ *) _gatygo_bl=${_gatygo_bl#add }; uci add "${_gatygo_bl% *}" "${_gatygo_bl#* }" >/dev/null || return 1 ;;
@@ -136,7 +135,6 @@ _gatygo_backup_write() {
             list\ *) uci add_list "${_gatygo_bl#list }" || return 1 ;;
         esac
     done < "$1"
-    uci commit gatygo && uci commit gatygo_apps
 }
 
 # gatygo_restore FILE — replace the settings with FILE's. A backup with another link: the
@@ -144,7 +142,7 @@ _gatygo_backup_write() {
 # settings could not be written, 2 an update or an upgrade runs (nothing touched), 3 FILE is no
 # backup (nothing touched), 4 the VPN could not be stopped (nothing touched), 5 /tmp is full. Sets
 # _gatygo_restored: what applies it, `start` (another link), `reload` (as Save & Apply) or `none`
-# (no link to run on).
+# (no link to run on). 6: the flash has no room (nothing touched).
 gatygo_restore() {
     _gatygo_bw=$(mktemp -d) || return 5
     _gatygo_backup_plan "$1" > "$_gatygo_bw/all"
@@ -163,12 +161,15 @@ gatygo_restore() {
     [ -n "$_gatygo_blink" ] || sed -i '/^set gatygo\.main\.enabled=/d' "$_gatygo_bw/all"
     _gatygo_restored=reload
     if [ "$_gatygo_blink" != "$GATYGO_SUB_URL" ]; then
+        # (asked before anything is erased)
+        gatygo_uci_own -n "gatygo gatygo_apps" _gatygo_backup_write "$_gatygo_bw/all"
+        [ "$?" != 6 ] || { rm -rf "$_gatygo_bw"; return 6; }
         gatygo_forget
         case $? in
             0) ;;
             2) rm -rf "$_gatygo_bw"; return 2 ;;
             3) rm -rf "$_gatygo_bw"; return 1 ;;
-            5) rm -rf "$_gatygo_bw"; return 5 ;;
+            5 | 6) _gatygo_brc=$?; rm -rf "$_gatygo_bw"; return "$_gatygo_brc" ;;
             *) rm -rf "$_gatygo_bw"; return 4 ;;
         esac
         _gatygo_restored=start
@@ -176,13 +177,11 @@ gatygo_restore() {
     [ -n "$_gatygo_blink" ] || _gatygo_restored=none
     if gatygo_locked upgrade; then rm -rf "$_gatygo_bw"; return 2; fi
     gatygo_update_lock || { _gatygo_brc=$?; rm -rf "$_gatygo_bw"; [ "$_gatygo_brc" = 2 ] && return 5; return 2; }
-    _gatygo_apps_locked _gatygo_backup_write "$_gatygo_bw/all"
+    _gatygo_apps_locked gatygo_uci_own "gatygo gatygo_apps" _gatygo_backup_write "$_gatygo_bw/all"
     _gatygo_brc=$?
     gatygo_update_unlock
     rm -rf "$_gatygo_bw"
-    if [ "$_gatygo_brc" != 0 ]; then
-        uci -q revert gatygo; uci -q revert gatygo_apps
-        return 1
-    fi
+    case $_gatygo_brc in 0) ;; 6) return 6 ;; *) return 1 ;; esac
+    rm -f "$GATYGO_RUN"/apps/seen.* "$GATYGO_RUN"/apps/apps.* "$GATYGO_RUN"/apps/name.*
     gatygo_log info "settings restored from a backup"
 }

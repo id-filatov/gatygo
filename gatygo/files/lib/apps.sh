@@ -99,9 +99,9 @@ _gatygo_apps_reqs() {
     done | jq -sc '.'
 }
 
-# _gatygo_apps_save — the settings written; a failed commit is logged
+# _gatygo_apps_save CMD [ARG...] — the settings written as CMD changes them; a failed write is logged
 _gatygo_apps_save() {
-    uci commit gatygo_apps || { gatygo_log error "apps: the settings could not be written"; return 1; }
+    gatygo_uci_own gatygo_apps "$@" || { gatygo_log error "apps: the settings could not be written"; return 1; }
 }
 
 # gatygo_apps_json — for the page: {requests: [{id, name, platform, ip, mac, age}],
@@ -125,6 +125,25 @@ gatygo_apps_json() {
         {requests: [$reqs[] | select(.state == "pending") | {id, name, platform, ip, mac, age: ($now - .time)}], devices: .}'
 }
 
+# _gatygo_apps_put ID REQUEST KEY MAC IP — for _gatygo_apps_save: the device ID of _gatygo_apps_allow
+_gatygo_apps_put() {
+    for _gatygo_id in $(_gatygo_apps_ids); do
+        if [ -n "$5" ]; then
+            [ "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" = "$5" ] || continue
+        else
+            [ -z "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" ] && [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" = "$4" ] || continue
+        fi
+        uci -q delete "gatygo_apps.$_gatygo_id"; rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id" "$GATYGO_RUN/apps/name.$_gatygo_id"
+    done
+    uci set "gatygo_apps.$1=device"
+    uci set "gatygo_apps.$1.key=$(printf '%s' "$3" | sha256sum | cut -d' ' -f1)"
+    uci set "gatygo_apps.$1.name=$(printf '%s' "$2" | jq -r .name)"
+    uci set "gatygo_apps.$1.platform=$(printf '%s' "$2" | jq -r .platform)"
+    uci set "gatygo_apps.$1.mac=$4"
+    [ -z "$5" ] || uci set "gatygo_apps.$1.ip=$5"
+    uci set "gatygo_apps.$1.apps=[]"
+}
+
 # _gatygo_apps_allow ID — under the lock: the request becomes a device with a new key; the device
 # asked from (its MAC, or its address when the MAC is shared) replaces any earlier one
 _gatygo_apps_allow() {
@@ -135,23 +154,7 @@ _gatygo_apps_allow() {
     _gatygo_key=$(_gatygo_apps_rand 32)
     _gatygo_mac=$(printf '%s' "$_gatygo_r" | jq -r .mac) _gatygo_ip=$(printf '%s' "$_gatygo_r" | jq -r 'if .shared then .ip else "" end')
     [ -f "$GATYGO_SYSROOT/etc/config/gatygo_apps" ] || : > "$GATYGO_SYSROOT/etc/config/gatygo_apps"
-    for _gatygo_id in $(_gatygo_apps_ids); do
-        if [ -n "$_gatygo_ip" ]; then
-            [ "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" = "$_gatygo_ip" ] || continue
-        else
-            [ -z "$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" ] && [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" = "$_gatygo_mac" ] || continue
-        fi
-        uci -q delete "gatygo_apps.$_gatygo_id"; rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id" "$GATYGO_RUN/apps/name.$_gatygo_id"
-    done
-    _gatygo_id=d$(_gatygo_apps_rand 12)
-    uci set "gatygo_apps.$_gatygo_id=device"
-    uci set "gatygo_apps.$_gatygo_id.key=$(printf '%s' "$_gatygo_key" | sha256sum | cut -d' ' -f1)"
-    uci set "gatygo_apps.$_gatygo_id.name=$(printf '%s' "$_gatygo_r" | jq -r .name)"
-    uci set "gatygo_apps.$_gatygo_id.platform=$(printf '%s' "$_gatygo_r" | jq -r .platform)"
-    uci set "gatygo_apps.$_gatygo_id.mac=$_gatygo_mac"
-    [ -z "$_gatygo_ip" ] || uci set "gatygo_apps.$_gatygo_id.ip=$_gatygo_ip"
-    uci set "gatygo_apps.$_gatygo_id.apps=[]"
-    _gatygo_apps_save || return 1
+    _gatygo_apps_save _gatygo_apps_put "d$(_gatygo_apps_rand 12)" "$_gatygo_r" "$_gatygo_key" "$_gatygo_mac" "$_gatygo_ip" || return 1
     # the app gets ten minutes from now to pick its key up, however late the owner allowed
     printf '%s' "$_gatygo_r" | jq -c --arg key "$_gatygo_key" --argjson now "$(date +%s)" '.state = "approved" | .key = $key | .time = $now' \
         > "$_gatygo_f.t" && mv "$_gatygo_f.t" "$_gatygo_f"
@@ -169,8 +172,7 @@ _gatygo_apps_reject() {
 # _gatygo_apps_forget ID — under the lock: the device goes; its key with it
 _gatygo_apps_forget() {
     case " $(_gatygo_apps_ids | tr '\n' ' ') " in *" $1 "*) ;; *) return 2 ;; esac
-    uci -q delete "gatygo_apps.$1"
-    _gatygo_apps_save || return 1
+    _gatygo_apps_save uci -q delete "gatygo_apps.$1" || return 1
     rm -f "$GATYGO_RUN/apps/seen.$1" "$GATYGO_RUN/apps/apps.$1" "$GATYGO_RUN/apps/name.$1"
     gatygo_log info "apps: $1 forgotten"
 }
@@ -199,6 +201,15 @@ GATYGO_APPS_JQ_STR='def okstr($max): type == "string" and length >= 1 and length
         and (. < 8234 or . > 8238) and (. < 8294 or . > 8297) and . != 65533));
     def okname: okstr(40) and (explode | any(. != 32) and all(. != 8232 and . != 8233));'
 
+# _gatygo_apps_note ID IP MAC SHARED [APPS NAME] — for _gatygo_apps_save: what a report changes
+_gatygo_apps_note() {
+    uci set "gatygo_apps.$1.mac=$3"
+    if [ "$4" = 1 ]; then uci set "gatygo_apps.$1.ip=$2"; else uci -q delete "gatygo_apps.$1.ip"; fi
+    [ -z "${5:-}" ] || uci set "gatygo_apps.$1.apps=$5"
+    [ -z "${6:-}" ] || uci set "gatygo_apps.$1.name=$6"
+    return 0
+}
+
 # _gatygo_apps_report BODY IP MAC SHARED — under the lock: the device of the key, its programs,
 # name and address noted; prints forgotten (no such key), refresh (its MAC or address changed: the
 # ruleset to load again) or ok. The programs come sorted, once each. The name is optional: one that
@@ -215,7 +226,7 @@ _gatygo_apps_report() {
         echo forgotten
         return 0
     fi
-    _gatygo_ch=0 _gatygo_fw=0 _gatygo_now=$(date +%s)
+    _gatygo_ch=0 _gatygo_fw=0 _gatygo_now=$(date +%s) _gatygo_from=$2
     _gatygo_apps=$(printf '%s' "$1" | jq -c '.apps | unique')
     _gatygo_name=$(printf '%s' "$1" | jq -r "$GATYGO_APPS_JQ_STR"' .name | select(okname)')
     _gatygo_wrote=$(cat "$GATYGO_RUN/apps/wrote.$_gatygo_id" 2>/dev/null)
@@ -225,25 +236,22 @@ _gatygo_apps_report() {
     else
         _gatygo_new=0
     fi
-    if [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null)" != "$3" ]; then
-        uci set "gatygo_apps.$_gatygo_id.mac=$3"; _gatygo_ch=1 _gatygo_fw=1
-    fi
-    _gatygo_was=$(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)
-    if [ "$4" = 1 ] && [ "$_gatygo_was" != "$2" ]; then
-        uci set "gatygo_apps.$_gatygo_id.ip=$2"; _gatygo_ch=1 _gatygo_fw=1
-    elif [ "$4" != 1 ] && [ -n "$_gatygo_was" ]; then
-        uci -q delete "gatygo_apps.$_gatygo_id.ip"; _gatygo_ch=1 _gatygo_fw=1
-    fi
+    _gatygo_at=''
+    [ "$4" != 1 ] || _gatygo_at=$2
+    [ "$(uci -q get "gatygo_apps.$_gatygo_id.mac" 2>/dev/null) $(uci -q get "gatygo_apps.$_gatygo_id.ip" 2>/dev/null)" = "$3 $_gatygo_at" ] \
+        || _gatygo_ch=1 _gatygo_fw=1
     # the programs and the name with the address that changed, or when the last write is a minute old
     if [ "$_gatygo_new" = 1 ] && { [ "$_gatygo_ch" = 1 ] || [ $((_gatygo_now - ${_gatygo_wrote:-0})) -ge 60 ]; }; then
-        uci set "gatygo_apps.$_gatygo_id.apps=$_gatygo_apps"; _gatygo_ch=1
-        [ -z "$_gatygo_name" ] || uci set "gatygo_apps.$_gatygo_id.name=$_gatygo_name"
+        _gatygo_ch=1
+        set -- "$@" "$_gatygo_apps" "$_gatygo_name"
     fi
     if [ "$_gatygo_ch" = 1 ]; then
-        _gatygo_apps_save || return 1
+        # (the ruleset needs the address; the rest is in RAM, and tried again)
+        shift
+        _gatygo_apps_save _gatygo_apps_note "$_gatygo_id" "$@" || [ "$_gatygo_fw" = 0 ] || return 1
         echo "$_gatygo_now" > "$GATYGO_RUN/apps/wrote.$_gatygo_id"
     fi
-    echo "$_gatygo_now $2" > "$GATYGO_RUN/apps/seen.$_gatygo_id"
+    echo "$_gatygo_now $_gatygo_from" > "$GATYGO_RUN/apps/seen.$_gatygo_id"
     echo "$_gatygo_apps" > "$GATYGO_RUN/apps/apps.$_gatygo_id"
     [ -z "$_gatygo_name" ] || printf '%s\n' "$_gatygo_name" > "$GATYGO_RUN/apps/name.$_gatygo_id"
     [ "$_gatygo_fw" = 0 ] && echo ok || echo refresh

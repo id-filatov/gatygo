@@ -31,10 +31,49 @@ gatygo_room() {
     return "$_gatygo_room"
 }
 
+# _gatygo_uci_fits CONFIG... — exit 0 when the flash has room for these configs as a commit would write them
+# now. Without it uci cuts the file to what fits, or empties it, and reports success: no commit without this.
+_gatygo_uci_fits() {
+    _gatygo_ub=3
+    for _gatygo_uo in "$@"; do
+        _gatygo_ub=$((_gatygo_ub + 1 + $(command uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} export "$_gatygo_uo" | wc -c) / 4096))
+    done
+    gatygo_room "$GATYGO_STATE" "$_gatygo_ub"
+}
+
+# gatygo_uci_own [-n] CONFIGS CMD [ARG...] — CMD's changes (made by `uci`) written to CONFIGS, gatygo's own: all of
+# them or, with an exit code of their own, none. They wait apart from the others in /tmp/.uci, so none of them is
+# left there for the next commit of somebody else; those of others go in with a commit, as with a plain one.
+# Exit 6: the flash has no room; else CMD's code or uci's. -n: written nowhere, only to know. CMD runs in a subshell.
+gatygo_uci_own() (
+    _gatygo_un=''
+    [ "$1" != -n ] || { _gatygo_un=1; shift; }
+    _gatygo_ucs=$1; shift
+    _gatygo_ut=$GATYGO_RUN/.uci.$$
+    gatygo_room /tmp || _gatygo_ut=$GATYGO_STATE/.uci
+    rm -rf "$_gatygo_ut"
+    mkdir -p "$GATYGO_STATE" "$_gatygo_ut" || exit 6
+    uci() { command uci -t "$_gatygo_ut" "$@"; }
+    "$@"
+    _gatygo_uc=$?
+    if [ "$_gatygo_uc" = 0 ] && ! _gatygo_uci_fits $_gatygo_ucs; then
+        gatygo_log error "the settings could not be written: is the router's flash full?"
+        _gatygo_uc=6
+    fi
+    if [ "$_gatygo_uc$_gatygo_un" = 0 ]; then
+        for _gatygo_uo in $_gatygo_ucs; do
+            # (such a commit takes in the ones in /tmp too, and leaves them there)
+            if uci commit "$_gatygo_uo"; then rm -f "${GATYGO_UCI_DELTA:-/tmp/.uci}/$_gatygo_uo"; else _gatygo_uc=1; fi
+        done
+    fi
+    rm -rf "$_gatygo_ut"
+    exit "$_gatygo_uc"
+)
+
 # gatygo_uci_write CONFIG — make and commit the changes on stdin, one "<command of uci> <argument>" a line.
 # With a full /tmp, where the changes wait for the commit, uci loses them and reports success: they
 # wait on the flash then. A commit takes in what others left waiting, once, wherever ours wait.
-# With a full flash uci would leave the config cut or empty: exit 1, nothing is committed, and the
+# With a full flash: exit 1, nothing is committed, and the
 # changes go on waiting in /tmp, where uci and the init scripts see them until a reboot; exit 2 when
 # /tmp is full too: they are lost. The caller reads back what must last.
 gatygo_uci_write() {
@@ -47,8 +86,7 @@ gatygo_uci_write() {
     while read -r _gatygo_uo _gatygo_ua; do
         [ -z "$_gatygo_uo" ] || uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} "$_gatygo_uo" "$_gatygo_ua" </dev/null
     done
-    gatygo_room "$GATYGO_STATE" $(($(cat "/etc/config/$1" 2>/dev/null | wc -c) / 4096 + 4)) \
-        && uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} commit "$1"
+    _gatygo_uci_fits "$1" && uci -q ${_gatygo_ut:+-t "$_gatygo_ut"} commit "$1"
     _gatygo_uc=$?
     if [ -n "$_gatygo_ut" ]; then
         # (such a commit takes in the ones in /tmp too, and leaves them there)

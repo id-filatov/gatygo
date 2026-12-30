@@ -187,6 +187,12 @@ touch -d '2020-01-01 00:00:00' "$F"
 _rec "$M" "$M"
 assert_eq "2020" "$(date -r "$F" +%Y)" "unchanged: the file is not rewritten"
 
+# --- the flash is full: the link in the settings stays as it is, and so do its spares; the next update moves it
+rm -f "$F"; uci set gatygo.main.sub_url="$M"; _hdr "$N" "" "$B"; full_flash "$tmp/ff"; : > "$SYSLOG_STUB_FILE"
+(PATH="$tmp/ff:$PATH"; _rec "$M" "$M"); assert_eq "0 $M $M|$B||" "$? $(uci get gatygo.main.sub_url) $(_all)" "a move with a full flash: not yet"
+assert_eq "1" "$(grep -c 'could not save the new subscription address' "$SYSLOG_STUB_FILE")" "the log says so"
+_rec "$M" "$M"; assert_eq "$N" "$(uci get gatygo.main.sub_url)" "with room again: moved"
+
 # --- no address ever reaches the log or stderr
 assert_eq "0" "$(cat "$SYSLOG_STUB_FILE" "$tmp/stderr.log" | grep -cE 'example\.|127\.0\.0\.1')" "the log never shows an address"
 

@@ -510,6 +510,10 @@ return view.extend({
 				this.urlError = _('The router ran out of memory. Reboot the router and try again.');
 				return;
 			}
+			if (r.code == 'no_room') {
+				this.urlError = _('gatygo could not set up the connection.');
+				return;
+			}
 			if (r.error) throw new Error(r.error);
 			// the download shows up in the status a moment after the start
 			return new Promise(function(resolve) { window.setTimeout(resolve, 3000); });
@@ -603,6 +607,11 @@ return view.extend({
 				: _('The router’s flash memory is probably full. Remove packages you do not need and press Try again.')) +
 				(running ? ' ' + _('The VPN works with the previous settings.') : '');
 			p.action = retry;
+			// a country chosen that could not be saved
+			if (lu === ls) {
+				p.title = _('Couldn’t switch to %s').format(splitFlag(ls.profile).name);
+				p.action = { label: _('Try again'), handler: 'handleSelect', arg: ls.profile };
+			}
 			break;
 		case 'geo_wait':
 			// a country chosen meanwhile is saved; an update could build nothing

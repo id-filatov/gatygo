@@ -195,6 +195,10 @@ assert_eq "1" "$(uci -q get gatygo.main.enabled)" "connect turns autostart on"
 assert_eq "enable start" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "connect enables and starts the init script"
 assert_exit 1 "cli: connect refuses what is not a link" sh "$CLI" connect "hello"
 assert_eq "https://panel.example.com/sub/abc" "$(uci -q get gatygo.main.sub_url)" "and leaves the stored link alone"
+full_flash "$tmp/ff"; : > "$GATYGO_INIT_LOG"; _u0=$(cat "$UCI_STUB_FILE")
+PATH="$tmp/ff:$PATH" sh "$CLI" connect "https://panel.example.com/sub/other" 2>/dev/null; assert_eq "6 $_u0 " "$? $(cat "$UCI_STUB_FILE") $(cat "$GATYGO_INIT_LOG")" "a full flash: nothing is stored, nothing started"
+sh "$CLI" connect "https://panel.example.com/sub/other" bg; assert_eq "0 https://panel.example.com/sub/other" "$? $(uci get gatygo.main.sub_url)" "in the background: the link is stored by then"
+sleep 1; assert_eq "enable start" "$(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "and the rest follows"
 
 rm -rf "$tmp"
 report

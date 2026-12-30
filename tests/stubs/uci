@@ -1,7 +1,7 @@
 #!/bin/sh
 # Minimal `uci` emulation for unit tests. State file: $UCI_STUB_FILE, one "key=value" per line;
 # list options are repeated keys. Supported: [-q] get KEY | set KEY=VAL | add_list KEY=VAL |
-# add CONFIG TYPE (CONFIG.@TYPE[-1] names it from then on) | delete KEY (a section goes with its options) | commit [pkg] (fails with UCI_STUB_COMMIT_RC) |
+# export CONFIG (its size alone is asked for) | add CONFIG TYPE (CONFIG.@TYPE[-1] names it from then on) | delete KEY (a section goes with its options) | commit [pkg] (fails with UCI_STUB_COMMIT_RC) |
 # show PREFIX. $UCI_STUB_FILE.lost: the changes are not kept and nothing tells so, as with a full /tmp: "tmp", unless
 # they are prepared elsewhere (-t DIR), or "all"; "flash": a commit leaves the file empty, as with a full flash.
 # UCI_STUB_DELTA=DIR (its /tmp/.uci): the changes wait there until the commit, as the real ones do. -t adds a
@@ -12,6 +12,7 @@ touch "$f"
 _t=''
 while :; do case $1 in -q) shift ;; -t) _t=$2; [ -d "$_t" ] || exit 1; shift 2 ;; *) break ;; esac; done
 case $1:$_t:$(cat "$f.lost" 2>/dev/null) in set:*:all | add*:*:all | delete:*:all | set::tmp | add*::tmp | delete::tmp) exit 0 ;; esac
+[ -n "${UCI_STUB_DELTA:-}" ] || [ -z "$_t" ] || UCI_STUB_DELTA=$f.delta
 if [ -n "${UCI_STUB_DELTA:-}" ]; then
     mkdir -p "$UCI_STUB_DELTA"
     # _view FILE PKG — FILE with the waiting changes of PKG
@@ -19,8 +20,11 @@ if [ -n "${UCI_STUB_DELTA:-}" ]; then
         cat "$UCI_STUB_DELTA/$2" ${_t:+"$_t/$2"} 2>/dev/null | while read -r _op _arg; do UCI_STUB_FILE=$1 UCI_STUB_DELTA='' sh "$0" "$_op" "$_arg"; done
     }
     case $1 in
+        add) cp "$f" "$f.view"; _view "$f.view" "$2"
+            _n=0; while grep -qF "$2.@$3[$_n]=" "$f.view"; do _n=$((_n + 1)); done
+            printf 'set %s.@%s[%s]=%s\n' "$2" "$3" "$_n" "$3" >> "${_t:-$UCI_STUB_DELTA}/$2"; exit 0 ;;
         set | add_list | delete) printf '%s %s\n' "$1" "$2" >> "${_t:-$UCI_STUB_DELTA}/${2%%.*}"; exit 0 ;;
-        get | show) cp "$f" "$f.view"; _view "$f.view" "${2%%.*}"; UCI_STUB_FILE=$f.view UCI_STUB_DELTA='' sh "$0" "$@"; exit ;;
+        get | show | export) cp "$f" "$f.view"; _view "$f.view" "${2%%.*}"; UCI_STUB_FILE=$f.view UCI_STUB_DELTA='' sh "$0" "$@"; exit ;;
         commit) [ -z "${UCI_STUB_COMMIT_RC:-}" ] || exit "$UCI_STUB_COMMIT_RC"
             cp "$f" "$f.view"; _view "$f.view" "$2"; cat "$f.view" > "$f"; rm -f "${_t:-$UCI_STUB_DELTA}/$2"
             [ "$(cat "$f.lost" 2>/dev/null)" != flash ] || : > "$f"; exit 0 ;;
@@ -48,6 +52,6 @@ case $1 in
     add_list) echo "$2" >> "$f" ;;
     delete) awk -v k="$2" 'index($0, k "=") != 1 && index($0, k ".") != 1' "$f" > "$f.tmp"; mv "$f.tmp" "$f" ;;
     commit) exit "${UCI_STUB_COMMIT_RC:-0}" ;;
-    show) awk -v p="$2" 'index($0, p) == 1' "$f" ;;
+    export | show) awk -v p="$2" 'index($0, p) == 1' "$f" ;;
     *) echo "uci stub: unsupported: $*" >&2; exit 1 ;;
 esac

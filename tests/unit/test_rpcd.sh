@@ -54,13 +54,16 @@ assert_eq "true" "$(call connect '{"url":"https://panel.example.com/sub/a b&c"}'
 assert_exit 1 "connect returns before the CLI finishes" test -e "$GATYGO_CLI_UPDATE_MARK.connect"
 sleep 1.5
 assert_exit 0 "the backgrounded connect did run" test -e "$GATYGO_CLI_UPDATE_MARK.connect"
-assert_eq "1" "$(grep -c '^connect https://panel.example.com/sub/a b&c$' "$GATYGO_CLI_LOG")" "connect passed the link verbatim"
+assert_eq "1" "$(grep -c '^connect https://panel.example.com/sub/a b&c bg$' "$GATYGO_CLI_LOG")" "connect passed the link verbatim"
 assert_eq "true" "$(call connect '{"url":"vless://u@h.example:443?type=tcp#My 🇩🇪"}' | jq .started)" "connect takes a server's key"
 assert_eq "true" "$(call connect '{"url":"ss://YTpi@h.example:1"}' | jq .started)" "an ss key too"
-# /tmp is full: nothing could be set up, and no status could tell it
-mkdir "$tmp/full"; printf '#!/bin/sh\nexit 1\n' > "$tmp/full/dd"; chmod +x "$tmp/full/dd"; _n=$(grep -c '^connect ' "$GATYGO_CLI_LOG")
-assert_eq '{"started":false,"code":"no_memory"}' "$(PATH="$tmp/full:$PATH" call connect '{"url":"https://panel.example.com/sub/full"}')" "connect with a full /tmp says so"
-sleep 0.5; assert_eq "$_n" "$(grep -c '^connect ' "$GATYGO_CLI_LOG")" "and the CLI is not called"
+# /tmp or the flash is full: nothing could be set up, and no status could tell it
+for _x in 5:no_memory 6:no_room; do
+    assert_eq "{\"started\":false,\"code\":\"${_x#*:}\"}" "$(GATYGO_CLI_CONNECT_RC=${_x%%:*} call connect '{"url":"https://panel.example.com/sub/full"}')" "connect says so: $_x"
+done
+for _x in FORGET:forget RESTORE:restore; do
+    assert_eq "error no_room" "$(export "GATYGO_CLI_${_x%%:*}_RC=6"; call "${_x#*:}" '{"data":"x"}' | jq -r '"\(.result) \(.code)"')" "a full flash: $_x"
+done
 assert_eq "link required" "$(call connect '{"url":"ftp://x"}' | jq -r .error)" "connect wants an http(s) link"
 assert_eq '{"result":"error","code":"no_memory"}' "$(GATYGO_CLI_SELECT_RC=5 call select '{"profile":"📍 Bravo"}')" "select with a full /tmp: the status has nothing of it"
 
@@ -69,7 +72,7 @@ assert_eq '{"result":"ok"}' "$(call forget)" "forget done"
 assert_eq '{"result":"busy"}' "$(GATYGO_CLI_FORGET_RC=2 call forget)" "an update is running"
 assert_eq '{"result":"error","message":"the VPN could not be stopped"}' "$(GATYGO_CLI_FORGET_RC=1 call forget | jq -c .)" "any other failure carries the CLI's words"
 assert_eq "no_memory" "$(GATYGO_CLI_FORGET_RC=5 call forget | jq -r .code)" "a full /tmp"
-assert_eq "4" "$(grep -c '^forget$' "$GATYGO_CLI_LOG")" "every call reached the CLI"
+assert_eq "5" "$(grep -c '^forget$' "$GATYGO_CLI_LOG")" "every call reached the CLI"
 # the page may call it, and revert its own pending gatygo changes first
 ACL=/src/luci-app-gatygo/root/usr/share/rpcd/acl.d/luci-app-gatygo.json
 assert_exit 0 "ACL: forget is a write method" jq -e '.["luci-app-gatygo"].write.ubus.gatygo | index("forget")' "$ACL"
@@ -78,7 +81,7 @@ assert_exit 0 "ACL: uci revert, nothing more of uci over ubus" jq -e '.["luci-ap
 assert_eq "1" "$(call backup | jq -r .gatygo_backup)" "backup passes the CLI JSON through"
 assert_eq '{"result":"ok"}' "$(call restore '{"data":"{\"gatygo_backup\":1}"}')" "restore done"
 assert_eq '{"gatygo_backup":1}' "$(cat "$GATYGO_CLI_UPDATE_MARK.restore")" "the file reached the CLI as it is"
-assert_eq "1" "$(grep -c '^restore - bg$' "$GATYGO_CLI_LOG")" "applied in the background: the page does not wait"
+assert_eq "2" "$(grep -c '^restore - bg$' "$GATYGO_CLI_LOG")" "applied in the background: the page does not wait"
 assert_eq '{"result":"busy"}' "$(GATYGO_CLI_RESTORE_RC=2 call restore '{"data":"x"}')" "an update is running"
 assert_eq '{"result":"not_backup"}' "$(GATYGO_CLI_RESTORE_RC=3 call restore '{"data":"x"}')" "another file"
 assert_eq '{"result":"error","message":"the settings could not be written"}' "$(GATYGO_CLI_RESTORE_RC=1 call restore '{"data":"x"}' | jq -c .)" "any other failure carries the CLI's words"

@@ -143,6 +143,8 @@ assert_exit 1 "the lock is released" test -d "$GATYGO_RUN/update.lock"
 _populate
 assert_exit 1 "a failed commit fails" env UCI_STUB_COMMIT_RC=1 sh "$CLI" forget
 assert_eq "the settings could not be written" "$(UCI_STUB_COMMIT_RC=1 sh "$CLI" forget 2>&1 >/dev/null)" "and says so"
+_populate; full_flash "$tmp/ff"; _was=$(cat "$UCI_STUB_FILE")
+PATH="$tmp/ff:$PATH" sh "$CLI" forget 2>/dev/null; assert_eq "6 $_was" "$? $(cat "$UCI_STUB_FILE")" "no room even after the files are gone: the settings are whole"
 # a full /tmp: uci loses the changes, and its commit succeeds
 _populate; echo all > "$UCI_STUB_FILE.lost"
 assert_eq "the settings could not be written 1" "$(sh "$CLI" forget 2>&1 >/dev/null) $(sh "$CLI" forget >/dev/null 2>&1; echo $?)" "changes that did not last are not taken for written"

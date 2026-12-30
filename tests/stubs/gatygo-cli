@@ -15,7 +15,8 @@ case $1 in
         fi
         sleep 1; touch "${GATYGO_CLI_UPDATE_MARK:?}.ping"
         ;;
-    connect) sleep 1; touch "${GATYGO_CLI_UPDATE_MARK:?}.connect" ;;
+    connect) [ "${GATYGO_CLI_CONNECT_RC:-0}" = 0 ] || exit "$GATYGO_CLI_CONNECT_RC"
+        (sleep 1; touch "${GATYGO_CLI_UPDATE_MARK:?}.connect") </dev/null >/dev/null 2>&1 & ;;
     forget)
         [ "${GATYGO_CLI_FORGET_RC:-0}" = 1 ] && echo "the VPN could not be stopped" >&2
         exit "${GATYGO_CLI_FORGET_RC:-0}"

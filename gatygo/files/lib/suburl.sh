@@ -132,7 +132,7 @@ gatygo_suburl_record() {
     _gatygo_su_was=''
     [ "$2" = "$1" ] || _gatygo_su_was=$_gatygo_su_prev
     if [ -n "$_gatygo_su_to" ] && [ "$_gatygo_su_to" != "$1" ]; then
-        if uci set "gatygo.main.sub_url=$_gatygo_su_to" 2>/dev/null && uci commit gatygo 2>/dev/null; then
+        if gatygo_uci_own gatygo uci set "gatygo.main.sub_url=$_gatygo_su_to" 2>/dev/null; then
             # the address that answered is the safety net: the link itself, or the spare
             _gatygo_su_write "$_gatygo_su_to" "$_gatygo_su_keep" "$2" "$(date +%s)"
             gatygo_fetched_note "$_gatygo_su_to" "$(gatygo_hwid_send)"
@@ -142,7 +142,6 @@ gatygo_suburl_record() {
             gatygo_log info "the provider moved the subscription to a new address"
             return 0
         fi
-        uci -q revert gatygo.main.sub_url >/dev/null 2>&1
         gatygo_log warn "could not save the new subscription address; keeping the current one"
     fi
     _gatygo_su_write "$1" "$_gatygo_su_keep" "$_gatygo_su_was" "$_gatygo_su_moved"

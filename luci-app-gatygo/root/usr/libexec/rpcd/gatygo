@@ -62,15 +62,14 @@ case $1 in
 				_u=$(jq -r '.url // empty' 2>/dev/null)
 				case $_u in
 					http://?* | https://?* | vless://?* | vmess://?* | trojan://?* | ss://?* | hysteria2://?* | hy2://?*)
-						# /tmp is full: nothing can be set up, and no result of it kept for the status
-						. "${GATYGO_LIB:-/usr/lib/gatygo}/common.sh"
-						gatygo_room /tmp || {
-							echo '{"started":false,"code":"no_memory"}'
-							exit 0
-						}
-						# detach fully: the first start downloads the subscription
-						("$GATYGO" connect "$_u" </dev/null >/dev/null 2>&1 &)
-						echo '{"started":true}'
+						# the first start downloads the subscription in the background. With a full /tmp or flash
+						# nothing can be set up, and no result of it is kept for the status
+						"$GATYGO" connect "$_u" bg </dev/null >/dev/null 2>&1
+						case $? in
+							0) echo '{"started":true}' ;;
+							5) echo '{"started":false,"code":"no_memory"}' ;;
+							*) echo '{"started":false,"code":"no_room"}' ;;
+						esac
 						;;
 					*) echo '{"error":"link required"}' ;;
 				esac
@@ -82,6 +81,7 @@ case $1 in
 					0) echo '{"result":"ok"}' ;;
 					2) echo '{"result":"busy"}' ;;
 					5) echo '{"result":"error","code":"no_memory"}' ;;
+					6) echo '{"result":"error","code":"no_room","message":"the settings could not be written"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;
@@ -95,6 +95,7 @@ case $1 in
 					2) echo '{"result":"busy"}' ;;
 					3) echo '{"result":"not_backup"}' ;;
 					5) echo '{"result":"error","code":"no_memory"}' ;;
+					6) echo '{"result":"error","code":"no_room","message":"the settings could not be written"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;

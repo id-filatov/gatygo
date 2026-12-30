@@ -114,6 +114,19 @@ printf '#!/bin/sh\nexit 1\n' > "$tmp/mk/dd"; chmod +x "$tmp/mk/dd"; rm -f "$tmp/
 PATH="$tmp/mk:$PATH" sh "$CLI" restore "$tmp/b.json" 2>/dev/null
 assert_eq "5 $_was " "$? $(cat "$UCI_STUB_FILE") $(_log)" "nor for what is made of it"
 
+# a full flash: neither the settings nor the subscription change, with the same link, another one and none
+full_flash "$tmp/ff"; jq '.main.sub_url = "https://panel.example.com/sub/other"' "$tmp/b.json" > "$tmp/otherlink.json"
+for _f in b otherlink nolink; do
+    _populate; echo x > "$GATYGO_RUN/apps/seen.d0a1b2c"; _was=$(cat "$UCI_STUB_FILE")
+    PATH="$tmp/ff:$PATH" sh "$CLI" restore "$tmp/$_f.json" 2>/dev/null
+    assert_eq "6 $_was  subscription.json xray.json seen.d0a1b2c" "$? $(cat "$UCI_STUB_FILE") $(_log) $(ls "$GATYGO_STATE" | tr '\n' ' ')$(ls "$GATYGO_RUN/apps")" "a full flash: nothing is touched ($_f)"
+done
+# a backup larger than the settings of now: the room is counted for it
+_populate; _was=$(cat "$UCI_STUB_FILE"); full_flash "$tmp/ff" 5
+jq '.rules = [range(20) | {domain: ("a" * 220 + "\(.).example"), to: "direct"}]' "$tmp/b.json" > "$tmp/large.json"
+PATH="$tmp/ff:$PATH" sh "$CLI" restore "$tmp/large.json" 2>/dev/null; assert_eq "6 $_was" "$? $(cat "$UCI_STUB_FILE")" "room for the old ones is not enough"
+PATH="$tmp/ff:$PATH" sh "$CLI" restore "$tmp/b.json" 2>/dev/null; assert_eq "0" "$?" "and it is for as many"
+
 # --- a file edited by hand: a value its option does not take is left out, the rest comes back
 _populate
 jq '.main.tproxy_port = "99999" | .main.loglevel = "x; reboot" | .main.mark = "0xzz" | .main.direct_dns = "1.1.1.1\nset gatygo.main.enabled=0" | .main.evil = "1"

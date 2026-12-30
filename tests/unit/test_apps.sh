@@ -26,7 +26,8 @@ nft() {
 ip() { :; }
 # uci as it is, with its commits of gatygo_apps counted
 : > "$tmp/commits"
-uci() { [ "$1 $2" = "commit gatygo_apps" ] && echo x >> "$tmp/commits"; command uci "$@"; }
+mkdir "$tmp/bin"; printf '#!/bin/sh\ncase "$*" in *"commit gatygo_apps") echo x >> "%s" ;; esac\nexec %s "$@"\n' "$tmp/commits" "$(command -v uci)" > "$tmp/bin/uci"; chmod +x "$tmp/bin/uci"
+PATH="$tmp/bin:$PATH"
 _n() { wc -l < "$1" | tr -d ' '; }
 # api IP JSON — the app's request from IP; field PATH of the answer: api IP JSON | jq -r PATH
 api() { printf '%s' "$2" | gatygo_apps_api "$1"; }
@@ -96,6 +97,13 @@ _wrote=$(ls "$GATYGO_RUN"/apps/wrote.* | head -n 1); echo "$(( $(cat "$_wrote") 
 _rep $TV '["qBittorrent"]' >/dev/null
 assert_eq "1" "$(_n "$tmp/commits")" "a minute later: written"
 assert_eq '["qBittorrent"]' "$(command uci get "gatygo_apps.$S.apps")" "the last of them"
+# a full flash: the programs are in RAM, the app is answered as ever; nothing changes on the flash, for the buttons neither
+_ff() (full_flash "$tmp/ff"; PATH="$tmp/ff:$PATH"; "$@" 2>/dev/null); _u0=$(cat "$UCI_STUB_FILE")
+echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
+assert_eq "ok [\"Zed\"]" "$(_ff _rep $TV '["Zed"]' | jq -r .state) $(gatygo_apps_json | jq -c '.devices[0].apps')" "a report with a full flash"
+assert_eq '{"error":"failed"}' "$(_ff gatygo_apps_forget "$S")" "Forget says it failed"
+assert_eq "$_u0" "$(cat "$UCI_STUB_FILE")" "the devices stay as they were"
+_rep $TV '["qBittorrent"]' >/dev/null; date +%s > "$_wrote"
 # the answer carries the router's version, as hello's
 assert_eq "$(api $TV '{"op":"hello"}' | jq -r .gatygo)" "$(_rep $TV '["qBittorrent"]' | jq -r .gatygo)" "the answer carries gatygo's version, as hello's"
 # --- a name from the report (renamed in the app): the page sees it at once (RAM), the flash takes

@@ -45,18 +45,23 @@ usage() {
 # the subscription when there is no config yet. Done here and not through a UCI apply: the
 # init script's reload trigger only exists while procd knows the service (not after a stop).
 # With a config there already `start` runs that one: the new link is downloaded right after. So it is
-# while a provider refuses (`start` waits for no answer then), the link of before too.
+# while a provider refuses (`start` waits for no answer then), the link of before too. `bg`: the start goes on
+# in the background once the link is stored. Exit 5: /tmp is full; 6: the flash is, nothing is stored.
 cmd_connect() {
 	case $1 in http://?* | https://?*) ;; *) gatygo_is_key "$1" || usage ;; esac
 	_init=${GATYGO_INIT:-/etc/init.d/gatygo}
 	_kept=0
 	[ ! -s "$GATYGO_STATE/xray.json" ] || _kept=1
 	if gatygo_sub_refused; then _kept=1; rm -f "$GATYGO_STATE/fetched.env"; fi
-	gatygo_room /tmp || { echo "$_no_memory" >&2; return 1; }
-	uci set gatygo.main.sub_url="$1" && uci set gatygo.main.enabled=1 && uci commit gatygo || return 1
-	"$_init" enable
-	GATYGO_REFUSED=$_kept "$_init" start
-	[ "$_kept" = 0 ] || cmd_update settings
+	gatygo_room /tmp || { echo "$_no_memory" >&2; return 5; }
+	_link() { uci set gatygo.main.sub_url="$1" && uci set gatygo.main.enabled=1; }
+	gatygo_uci_own gatygo _link "$1" || return
+	_go() {
+		"$_init" enable
+		GATYGO_REFUSED=$_kept "$_init" start
+		[ "$_kept" = 0 ] || cmd_update settings
+	}
+	if [ "${2:-}" = bg ]; then (_go </dev/null >/dev/null 2>&1 &); else _go; fi
 }
 
 # Drop the subscription (lib/forget.sh): the VPN stops, everything the subscription brought is
@@ -71,6 +76,7 @@ cmd_forget() {
 	2) echo "an update is running; try again when it finishes" >&2; return 2 ;;
 	3) echo "the settings could not be written" >&2; return 1 ;;
 	5) echo "$_no_memory" >&2; return 5 ;;
+	6) return 6 ;;
 	4) echo "refusing to erase: the state paths are not absolute" >&2; return 1 ;;
 	*) echo "the VPN could not be stopped" >&2; return 1 ;;
 	esac
@@ -87,7 +93,7 @@ _backup_env() {
 	gatygo_load_config
 }
 
-# Exit 2: an update is running, try again later; 3: not a backup; 1: anything else
+# Exit 2: an update is running, try again later; 3: not a backup; 5: /tmp is full; 6: the flash is; 1: anything else
 cmd_restore() {
 	[ -n "$1" ] || usage
 	_backup_env
@@ -104,6 +110,7 @@ cmd_restore() {
 	3) echo "not a gatygo backup" >&2; return 3 ;;
 	4) echo "the VPN could not be stopped" >&2; return 1 ;;
 	5) echo "$_no_memory" >&2; return 5 ;;
+	6) return 6 ;;
 	*) echo "the settings could not be written" >&2; return 1 ;;
 	esac
 	_apply() {
@@ -399,7 +406,10 @@ cmd_select() {
 		gatygo_select_result error refused "the provider gives no servers now; the saved profile stays"
 		return 1
 	fi
-	uci set gatygo.main.profile="$1" && uci commit gatygo
+	gatygo_uci_own gatygo uci set gatygo.main.profile="$1" || {
+		gatygo_select_result error write_failed "the settings could not be written" "$1"
+		return 1
+	}
 	gatygo_load_config
 	[ -s "$GATYGO_STATE/subscription.json" ] || {
 		gatygo_select_result error no_cache "no cached subscription; run 'gatygo update' first"
@@ -557,7 +567,8 @@ cmd_status() {
 			--arg code "$(_gatygo_env_get "$GATYGO_RUN/last-select.env" CODE)" \
 			--arg time "$(_gatygo_env_get "$GATYGO_RUN/last-select.env" TIME)" \
 			--arg message "$(_gatygo_env_get "$GATYGO_RUN/last-select.env" MESSAGE)" \
-			'{result: $result, code: $code, time: $time, message: $message}') || _select=null
+			--arg profile "$(_gatygo_env_get "$GATYGO_RUN/last-select.env" PROFILE)" \
+			'{result: $result, code: $code, time: $time, message: $message, profile: $profile}') || _select=null
 	fi
 	_interval=$(gatygo_update_interval_hours)
 	_auto=true
@@ -627,7 +638,7 @@ cmd_status() {
 
 case ${1:-} in
 start | stop | restart) exec /etc/init.d/gatygo "$1" ;;
-connect) cmd_connect "$2" ;;
+connect) cmd_connect "$2" "${3:-}" ;;
 forget) cmd_forget ;;
 backup) _backup_env; gatygo_backup ;;
 restore) cmd_restore "${2:-}" "${3:-}" ;;

@@ -35,6 +35,28 @@ for _u in 'javascript:alert(1)' 'tg://resolve?domain=x' ftp://example.com //exam
     assert_exit 1 "http_url exits 1 on '$_u'" gatygo_http_url "$_u"
 done
 
+# gatygo_uci_own: gatygo's settings are written whole or not at all; the changes of others wait as they did
+tmp=$(mktemp -d); export GATYGO_STATE="$tmp/state" GATYGO_RUN="$tmp/run" UCI_STUB_DELTA="$tmp/delta" GATYGO_UCI_DELTA="$tmp/delta"
+_disk() { sort "$UCI_STUB_FILE" | tr '\n' ' '; }
+_new() { rm -rf "$tmp/delta" "$tmp/flash"; mkdir -p "$GATYGO_STATE" "$GATYGO_RUN"; printf 'gatygo.main=gatygo\ngatygo.main.sub_url=https://panel.example.com/s\n' > "$UCI_STUB_FILE"; uci set gatygo.main.mark=7; uci set gatygo_apps.b=device; }
+_own() (PATH="$tmp/flash:$PATH"; gatygo_uci_own "$@" 2>/dev/null)
+_two() { uci set gatygo.main.profile="$1"; uci set gatygo_apps.a=device; }
+_big() { uci set gatygo.main.profile="$(printf '%09000d' 0)"; }
+_was='gatygo.main.sub_url=https://panel.example.com/s gatygo.main=gatygo '
+for _x in 'gatygo uci set gatygo.main.profile=A' '-n gatygo uci set gatygo.main.profile=A' 'gatygo _big' 'gatygo false'; do
+    _new; _d=$(cat "$tmp"/delta/*); _n=0; [ "$_x" != 'gatygo _big' ] || _n=5
+    [ "$_x" = 'gatygo false' ] || full_flash "$tmp/flash" "$_n"
+    _own $_x; assert_eq "$([ "$_x" = 'gatygo false' ] && echo 1 || echo 6) $_was$_d" "$? $(_disk)$(cat "$tmp"/delta/*)" "nothing is written, nothing of ours waits: $_x"
+done
+_new; _own -n gatygo uci set gatygo.main.profile=A; assert_eq "0 $_was" "$? $(_disk)" "only asked: there is room, nothing is written"
+_new; _own "gatygo gatygo_apps" _two 'A  "b" $c'; assert_eq "0 gatygo.main.mark=7 gatygo.main.profile=A  \"b\" \$c ${_was}gatygo_apps.a=device gatygo_apps.b=device  " "$? $(_disk) $(ls "$tmp/delta")" "both are written, with what waited for them, once"
+_new; full_flash "$tmp/flash" 4; _own "gatygo gatygo_apps" _two A; assert_eq "6 $_was" "$? $(_disk)" "room for one of two: neither"
+assert_eq "" "$(ls -A "$GATYGO_STATE" "$GATYGO_RUN" | grep uci)" "nothing is left behind"
+rm -rf "$tmp"; unset UCI_STUB_DELTA GATYGO_UCI_DELTA
+
+# no config of gatygo's is committed past that check
+assert_eq "" "$(grep -rnE 'uci (-q )?commit' /src/gatygo/files | grep -v 'lib/common.sh:')" "no bare commit in the package"
+
 # --- portability: OpenWrt's busybox sleep takes whole seconds only ("sleep: invalid number '0.5'")
 assert_eq "" "$(grep -rn 'sleep [0-9]*\.[0-9]' /src/gatygo/files)" "no fractional sleep in the package"
 

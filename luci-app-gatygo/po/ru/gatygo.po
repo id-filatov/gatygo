@@ -999,6 +999,10 @@ msgid "The subscription is already being updated."
 msgstr "Подписка уже обновляется."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "gatygo could not set up the connection."
+msgstr "gatygo не смог настроить подключение."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "You stay connected with the previous settings."
 msgstr "Подключение остаётся с прежними настройками."
 
@@ -1151,6 +1155,10 @@ msgid "The VPN works with the previous settings."
 msgstr "VPN работает на прежних настройках."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "Couldn’t switch to %s"
+msgstr "Не удалось переключиться на страну «%s»"
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The country will change a little later"
 msgstr "Страна сменится чуть позже"
 
@@ -1201,10 +1209,6 @@ msgstr "Теперь выбрана страна «%s». Оставьте её �
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Keep this country"
 msgstr "Оставить эту страну"
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "Couldn’t switch to %s"
-msgstr "Не удалось переключиться на страну «%s»"
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "The country in use is still %s."
@@ -1285,10 +1289,6 @@ msgstr "VPN‑провайдер прислал сообщение вместо 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Too many devices on this subscription. Remove a device in your VPN provider’s account and try again."
 msgstr "Слишком много устройств на этой подписке. Удалите устройство в личном кабинете VPN‑провайдера и попробуйте снова."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
-msgid "gatygo could not set up the connection."
-msgstr "gatygo не смог настроить подключение."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
 msgid "Not set up yet"

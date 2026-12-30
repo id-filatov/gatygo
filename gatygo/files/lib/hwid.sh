@@ -25,8 +25,9 @@ gatygo_hwid_ensure() {
         _gatygo_dev=${GATYGO_LAN_IFACES%% *}
         _gatygo_mac=$(cat "$GATYGO_SYSROOT/sys/class/net/${_gatygo_dev:-br-lan}/address" 2>/dev/null)
         _gatygo_h=$(gatygo_hwid_generate "$_gatygo_serial" "$_gatygo_mac")
-        uci set gatygo.main.hwid="$_gatygo_h" && uci commit gatygo
-        gatygo_log info "generated a new hwid (device limit on the panel counts a new device)"
+        # (not kept with a full flash: used all the same, the next time gives the same one)
+        ! gatygo_uci_own gatygo uci set gatygo.main.hwid="$_gatygo_h" \
+            || gatygo_log info "generated a new hwid (device limit on the panel counts a new device)"
     fi
     printf '%s\n' "$_gatygo_h"
 }

@@ -11,8 +11,11 @@
 GATYGO_INIT=${GATYGO_INIT:-/etc/init.d/gatygo}
 
 # gatygo_forget — exit 0 done, 2 an update is running (nothing touched), 1 the VPN could not be
-# stopped (nothing erased), 3 the settings could not be written (a full overlay: the link may
-# still be in the config), 4 a state path is not absolute, 5 /tmp is full (nothing erased)
+# stopped (nothing erased), 3 the settings could not be written (6: the flash is full; the link is
+# still in the config), 4 a state path is not absolute, 5 /tmp is full (nothing erased)
+_gatygo_forget_set() {
+    uci -q set gatygo.main=gatygo; uci -q delete gatygo.main.sub_url; uci -q delete gatygo.main.profile; uci -q set gatygo.main.enabled=0
+}
 gatygo_forget() {
     # the one guard between an empty or relative path and `rm -rf /*`; config.sh never gives one
     case $GATYGO_STATE:$GATYGO_RUN in /?*:/?*) ;; *) return 4 ;; esac
@@ -54,9 +57,11 @@ gatygo_forget() {
     done
     # the provider's part of the settings: its link and the country chosen among its own; autostart
     # as after an install, `gatygo connect` turns it on
-    if ! printf '%s\n' 'set gatygo.main=gatygo' 'delete gatygo.main.sub_url' 'delete gatygo.main.profile' 'set gatygo.main.enabled=0' \
-        | gatygo_uci_write gatygo || [ -n "$(uci -q get gatygo.main.sub_url)" ]; then
+    gatygo_uci_own gatygo _gatygo_forget_set
+    _gatygo_uc=$?
+    if [ "$_gatygo_uc" != 0 ] || [ -n "$(uci -q get gatygo.main.sub_url)" ]; then
         gatygo_update_unlock
+        [ "$_gatygo_uc" != 6 ] || return 6
         return 3
     fi
     [ "$_gatygo_had" = 1 ] && gatygo_log info "subscription removed"
