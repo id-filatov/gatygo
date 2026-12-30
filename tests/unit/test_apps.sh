@@ -101,10 +101,11 @@ assert_eq '["qBittorrent"]' "$(command uci get "gatygo_apps.$S.apps")" "the last
 _ff() (full_flash "$tmp/ff"; PATH="$tmp/ff:$PATH"; "$@" 2>/dev/null); _u0=$(cat "$UCI_STUB_FILE")
 echo "$(( $(cat "$_wrote") - 61 ))" > "$_wrote"
 assert_eq "ok [\"Zed\"]" "$(_ff _rep $TV '["Zed"]' | jq -r .state) $(gatygo_apps_json | jq -c '.devices[0].apps')" "a report with a full flash"
-assert_eq '{"error":"failed"}' "$(_ff gatygo_apps_forget "$S")" "Forget says it failed"
+assert_eq '{"error":"no_room"}' "$(_ff gatygo_apps_forget "$S")" "Forget says why"
+assert_eq '{"error":"failed"}' "$(UCI_STUB_COMMIT_RC=2 gatygo_apps_forget "$S" 2>/dev/null)" "another failure is not told as that"
 echo '{"id":"00000000000000ab","name":"New","platform":"windows","ip":"'$TV'","mac":"'$TVMAC'","shared":false,"time":'"$(date +%s)"',"state":"pending"}' > "$GATYGO_RUN/apps/req.00000000000000ab"
 _a0=$(gatygo_apps_json | jq -c .devices)
-assert_eq '{"error":"failed"} '"$_a0" "$(_ff gatygo_apps_allow 00000000000000ab) $(gatygo_apps_json | jq -c .devices)" "Allow for the same device: it failed, the page sees the one of before as it was"
+assert_eq '{"error":"no_room"} '"$_a0" "$(_ff gatygo_apps_allow 00000000000000ab) $(gatygo_apps_json | jq -c .devices)" "Allow for the same device: it failed, the page sees the one of before as it was"
 rm "$GATYGO_RUN/apps/req.00000000000000ab"
 assert_eq "$_u0" "$(cat "$UCI_STUB_FILE")" "the devices stay as they were"
 _rep $TV '["qBittorrent"]' >/dev/null; date +%s > "$_wrote"

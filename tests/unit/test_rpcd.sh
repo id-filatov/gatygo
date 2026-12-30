@@ -58,7 +58,7 @@ assert_eq "1" "$(grep -c '^connect https://panel.example.com/sub/a b&c bg$' "$GA
 assert_eq "true" "$(call connect '{"url":"vless://u@h.example:443?type=tcp#My 🇩🇪"}' | jq .started)" "connect takes a server's key"
 assert_eq "true" "$(call connect '{"url":"ss://YTpi@h.example:1"}' | jq .started)" "an ss key too"
 # /tmp or the flash is full: nothing could be set up, and no status could tell it
-for _x in 5:no_memory 6:no_room; do
+for _x in 1:failed 5:no_memory 6:no_room; do
     assert_eq "{\"started\":false,\"code\":\"${_x#*:}\"}" "$(GATYGO_CLI_CONNECT_RC=${_x%%:*} call connect '{"url":"https://panel.example.com/sub/full"}')" "connect says so: $_x"
 done
 for _x in FORGET:forget RESTORE:restore; do

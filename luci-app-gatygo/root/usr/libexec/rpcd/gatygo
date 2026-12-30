@@ -68,7 +68,8 @@ case $1 in
 						case $? in
 							0) echo '{"started":true}' ;;
 							5) echo '{"started":false,"code":"no_memory"}' ;;
-							*) echo '{"started":false,"code":"no_room"}' ;;
+							6) echo '{"started":false,"code":"no_room"}' ;;
+							*) echo '{"started":false,"code":"failed"}' ;;
 						esac
 						;;
 					*) echo '{"error":"link required"}' ;;
@@ -81,7 +82,7 @@ case $1 in
 					0) echo '{"result":"ok"}' ;;
 					2) echo '{"result":"busy"}' ;;
 					5) echo '{"result":"error","code":"no_memory"}' ;;
-					6) echo '{"result":"error","code":"no_room","message":"the settings could not be written"}' ;;
+					6) echo '{"result":"error","code":"no_room"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;
@@ -95,7 +96,7 @@ case $1 in
 					2) echo '{"result":"busy"}' ;;
 					3) echo '{"result":"not_backup"}' ;;
 					5) echo '{"result":"error","code":"no_memory"}' ;;
-					6) echo '{"result":"error","code":"no_room","message":"the settings could not be written"}' ;;
+					6) echo '{"result":"error","code":"no_room"}' ;;
 					*) jq -nc --arg m "$_e" '{result: "error", message: $m}' ;;
 				esac
 				;;

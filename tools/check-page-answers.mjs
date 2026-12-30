@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// What the pages do with an answer that comes late: methods of the views, run alone on made-up answers.
-//   node tools/check-page-late.mjs   -> "N passed, M failed", exit 1 on a failure
+// What the pages do with the router's answers: methods of the views, run alone on made-up ones.
+//   node tools/check-page-answers.mjs   -> "N passed, M failed", exit 1 on a failure
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,23 @@ const method = (file, name, given) => {
 		await poll;
 		check(want, gone, `the notice, dns_left ${left}`);
 	}
+}
+
+// main.js: a connect that did not start, by its cause
+const full = 'The router’s flash memory is probably full. Remove packages you do not need and try again.', _ = (s) => s;
+for (const [code, want] of [['no_room', full], ['failed', 'gatygo could not set up the connection.'], ['no_memory', 'The router ran out of memory. Reboot the router and try again.']]) {
+	const view = { panel: { querySelector: () => ({ value: 'https://panel.example.com/s' }) }, repaint() {}, run: (kind, promise) => promise,
+		handleConnect: method('main.js', 'handleConnect', { L, _, window: { setTimeout: (f) => f() }, callConnect: async () => ({ started: false, code }) }) };
+	await view.handleConnect({ preventDefault() {} });
+	check(want, view.urlError, `connect: ${code}`);
+}
+
+// advanced.js: a restore or a delete that failed
+{
+	const js = readFileSync(join(views, 'advanced.js'), 'utf8'), start = js.indexOf('function noRoom(');
+	const why = (start < 0) ? () => 'not found' : new Function('_', js.slice(start, js.indexOf('\n}', start) + 2) + '\nreturn whyFailed;')(_);
+	for (const [r, want] of [[{ code: 'no_room' }, full], [{ message: 'the VPN could not be stopped' }, 'the VPN could not be stopped'], [null, '']])
+		check(want, why(r), `why: ${JSON.stringify(r)}`);
 }
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -356,6 +356,15 @@ function sectionKey(saved) {
 	return SECTION_KEYS.indexOf(saved) >= 0 ? saved : 'subscription';
 }
 
+// a write refused for lack of room on the flash
+function noRoom() { return _('The router’s flash memory is probably full. Remove packages you do not need and try again.'); }
+
+// Why the router did not restore the settings or delete the subscription, by its answer R
+function whyFailed(r) {
+	return (r && r.code == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.')
+		: (r && r.code == 'no_room') ? noRoom() : (r && r.message) || '';
+}
+
 // Restore the backup B (DATA, the file as it is), after a question that says what is in it. The
 // router writes the settings while the page waits and applies them in the background: the main page
 // shows how it goes.
@@ -376,7 +385,7 @@ function confirmRestore(b, data) {
 			if (res == 'ok') return L.resolveDefault(callUciRevert('gatygo'), null).then(function() { window.location.href = L.url('admin/services/gatygo'); });
 			back(res == 'busy' ? _('The settings cannot be restored now: the router is updating the subscription or applying settings. Try again in a minute.')
 				: res == 'not_backup' ? _('The router did not accept the file: it is not a gatygo backup.')
-				: _('The settings could not be restored.') + ' ' + ((r && r.code == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : (r && r.message) || ''));
+				: _('The settings could not be restored.') + ' ' + whyFailed(r));
 		}).catch(function(e) { back(_('The router did not answer: %s').format((e && e.message) || e)); });
 	});
 	ui.showModal(_('Restore the settings?'), [
@@ -538,7 +547,7 @@ function confirmForget() {
 					back(_('The subscription cannot be deleted now: the router is updating the subscription or applying settings. Try again in a minute.'));
 					watch(45);
 				}
-				else return afterError([ _('The subscription could not be deleted.'), E('br'), (r && r.code == 'no_memory') ? _('The router ran out of memory. Reboot the router and try again.') : (r && r.message) || '' ], 45);
+				else return afterError([ _('The subscription could not be deleted.'), E('br'), whyFailed(r) ], 45);
 			}).catch(function(e) {
 				return afterError([ _('The subscription could not be deleted.'), E('br'), String((e && e.message) || e) ], 45);
 			});
@@ -1840,7 +1849,7 @@ return view.extend({
 				self.appsBox.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
 				return call(id).then(function(r) {
 					if (!r.ok && r.error != 'not_found')
-						ui.addNotification(null, E('p', {}, [ _('The router could not save the change. Try again.') ]), 'error');
+						ui.addNotification(null, E('p', {}, [ (r.error == 'no_room') ? noRoom() : _('The router could not save the change. Try again.') ]), 'error');
 				}, function(e) {
 					ui.addNotification(null, E('p', {}, [ _('The router did not answer: %s').format((e && e.message) || e) ]), 'error');
 				}).then(function() {

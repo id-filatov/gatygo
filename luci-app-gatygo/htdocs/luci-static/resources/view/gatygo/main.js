@@ -513,8 +513,9 @@ return view.extend({
 				this.urlError = _('The router ran out of memory. Reboot the router and try again.');
 				return;
 			}
-			if (r.code == 'no_room') {
-				this.urlError = _('gatygo could not set up the connection.');
+			if (r.started === false) {
+				this.urlError = (r.code == 'no_room') ? _('The router’s flash memory is probably full. Remove packages you do not need and try again.')
+					: _('gatygo could not set up the connection.');
 				return;
 			}
 			if (r.error) throw new Error(r.error);

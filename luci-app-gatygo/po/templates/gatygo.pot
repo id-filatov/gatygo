@@ -10,6 +10,14 @@ msgstr ""
 msgid "My account ↗"
 msgstr ""
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The router’s flash memory is probably full. Remove packages you do not need and try again."
+msgstr ""
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The router ran out of memory. Reboot the router and try again."
+msgstr ""
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Cancel"
 msgstr ""
@@ -32,10 +40,6 @@ msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The settings could not be restored."
-msgstr ""
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The router ran out of memory. Reboot the router and try again."
 msgstr ""
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js

@@ -13,5 +13,5 @@ jobs:
         run: tests/run.sh
       - name: The page reads an address as the daemon does
         run: node tools/check-page-addr.mjs
-      - name: The pages and an answer that comes late
-        run: node tools/check-page-late.mjs
+      - name: What the pages do with the answers of the router
+        run: node tools/check-page-answers.mjs

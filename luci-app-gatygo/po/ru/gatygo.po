@@ -12,6 +12,14 @@ msgstr "%s МБ"
 msgid "My account ↗"
 msgstr "Личный кабинет ↗"
 
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js
+msgid "The router’s flash memory is probably full. Remove packages you do not need and try again."
+msgstr "Вероятно, во flash‑памяти роутера нет места. Удалите ненужные пакеты и попробуйте ещё раз."
+
+#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
+msgid "The router ran out of memory. Reboot the router and try again."
+msgstr "На роутере не хватило оперативной памяти. Перезагрузите роутер и попробуйте ещё раз."
+
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
 msgid "Cancel"
 msgstr "Отмена"
@@ -35,10 +43,6 @@ msgstr "Роутер не принял файл: это не резервная 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The settings could not be restored."
 msgstr "Не удалось восстановить настройки."
-
-#: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/main.js luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/upgrade.js
-msgid "The router ran out of memory. Reboot the router and try again."
-msgstr "На роутере не хватило оперативной памяти. Перезагрузите роутер и попробуйте ещё раз."
 
 #: luci-app-gatygo/htdocs/luci-static/resources/view/gatygo/advanced.js
 msgid "The router did not answer: %s"

@@ -99,9 +99,12 @@ _gatygo_apps_reqs() {
     done | jq -sc '.'
 }
 
-# _gatygo_apps_save CMD [ARG...] — the settings written as CMD changes them; a failed write is logged
+# _gatygo_apps_save CMD [ARG...] — the settings written as CMD changes them; a failed write is logged. Exit 6: the
+# flash is full; 1: anything else
 _gatygo_apps_save() {
-    gatygo_uci_own gatygo_apps "$@" || { gatygo_log error "apps: the settings could not be written"; return 1; }
+    gatygo_uci_own gatygo_apps "$@" && return
+    [ $? != 6 ] || return 6
+    gatygo_log error "apps: the settings could not be written"; return 1
 }
 
 # gatygo_apps_json — for the page: {requests: [{id, name, platform, ip, mac, age}],
@@ -155,7 +158,7 @@ _gatygo_apps_allow() {
     _gatygo_mac=$(printf '%s' "$_gatygo_r" | jq -r .mac) _gatygo_ip=$(printf '%s' "$_gatygo_r" | jq -r 'if .shared then .ip else "" end')
     [ -f "$GATYGO_SYSROOT/etc/config/gatygo_apps" ] || : > "$GATYGO_SYSROOT/etc/config/gatygo_apps"
     _gatygo_was=$(_gatygo_apps_ids)
-    _gatygo_apps_save _gatygo_apps_put "d$(_gatygo_apps_rand 12)" "$_gatygo_r" "$_gatygo_key" "$_gatygo_mac" "$_gatygo_ip" || return 1
+    _gatygo_apps_save _gatygo_apps_put "d$(_gatygo_apps_rand 12)" "$_gatygo_r" "$_gatygo_key" "$_gatygo_mac" "$_gatygo_ip" || return
     for _gatygo_id in $_gatygo_was; do
         [ -n "$(uci -q get "gatygo_apps.$_gatygo_id" 2>/dev/null)" ] \
             || rm -f "$GATYGO_RUN/apps/seen.$_gatygo_id" "$GATYGO_RUN/apps/apps.$_gatygo_id" "$GATYGO_RUN/apps/name.$_gatygo_id"
@@ -177,18 +180,19 @@ _gatygo_apps_reject() {
 # _gatygo_apps_forget ID — under the lock: the device goes; its key with it
 _gatygo_apps_forget() {
     case " $(_gatygo_apps_ids | tr '\n' ' ') " in *" $1 "*) ;; *) return 2 ;; esac
-    _gatygo_apps_save uci -q delete "gatygo_apps.$1" || return 1
+    _gatygo_apps_save uci -q delete "gatygo_apps.$1" || return
     rm -f "$GATYGO_RUN/apps/seen.$1" "$GATYGO_RUN/apps/apps.$1" "$GATYGO_RUN/apps/name.$1"
     gatygo_log info "apps: $1 forgotten"
 }
 
-# gatygo_apps_allow|reject|forget ID — the page's buttons: {ok: true} or {error: "not_found"};
+# gatygo_apps_allow|reject|forget ID — the page's buttons: {ok: true} or {error: "not_found" | "no_room" | "failed"};
 # Allow and Forget take effect at once (the ruleset, not xray)
 _gatygo_apps_button() {
     _gatygo_apps_locked "$@"; _gatygo_b=$?
     case $_gatygo_b in
         0) echo '{"ok":true}' ;;
         2) echo '{"error":"not_found"}' ;;
+        6) echo '{"error":"no_room"}' ;;
         *) echo '{"error":"failed"}' ;;
     esac
     return "$_gatygo_b"
