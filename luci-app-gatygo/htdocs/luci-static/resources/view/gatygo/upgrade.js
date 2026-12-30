@@ -259,7 +259,9 @@ return view.extend({
 			title = _('Update failed');
 			body = [ this.renderSteps(run),
 				(why[0] || left) ? notice(true, why[0], [ why[1], left ]) : '',
-				E('div', { 'class': 'gg-up-actions' }, [ button('cbi-button-neutral', _('To the main page'), 'handleDone'), button('cbi-button-action important', _('Try again'), 'handleStart') ]) ];
+				E('div', { 'class': 'gg-up-actions' }, [ button('cbi-button-neutral', _('To the main page'), 'handleDone'),
+					// these stay as they are until another release
+					([ 'openwrt', 'no_rollback', 'no_core' ].indexOf(run.code) < 0) ? button('cbi-button-action important', _('Try again'), 'handleStart') : '' ]) ];
 		}
 		return E('section', { 'class': 'gg-card gg-up' }, [
 			E('div', { 'class': 'gg-up-top' }, [ E('b', {}, [ mark(), 'gatygo' ]), (state == 'ask') ? E('a', { 'href': main }, [ '← ', _('to the main page') ]) : '' ]),
