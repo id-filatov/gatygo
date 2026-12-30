@@ -141,7 +141,14 @@ _out=$(mktemp() { echo "$tmp/full"; }; gatygo_core_ensure 2>"$tmp/err"); _rc=$?
 assert_eq "no_memory 1" "$_out $_rc" "the archive cannot be written: curl really fails at it"
 assert_exit 0 "the log says it is the memory" grep -q 'ran out of memory' "$tmp/err"
 assert_eq "no_memory 1" "$(curl() { return 27; }; _ensure)" "curl got no memory"
+assert_eq "no_memory 1" "$(curl() { return 137; }; _ensure)" "curl was killed for want of memory"
 assert_eq "download 1" "$(curl() { return 28; }; _ensure)" "a timeout is still a download that failed"
+
+# the trial run of the new binary was killed for want of memory
+_zip "$tmp/rel/Xray-linux-arm64-v8a.zip" "xray=kill -9 \$\$"; _pin v5.0.2 Xray-linux-arm64-v8a.zip
+assert_eq "no_memory 1" "$(_ensure)" "the trial run was killed"
+_zip "$tmp/rel/Xray-linux-arm64-v8a.zip" "xray=exit 1"; _pin v5.0.3 Xray-linux-arm64-v8a.zip
+assert_eq "damaged 1" "$(_ensure)" "one that fails by itself is a damaged file"
 
 # --- MIPS routers have no FPU: the archive's soft-float binary is the one
 _arch mipsel_24kc

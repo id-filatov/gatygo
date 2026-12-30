@@ -74,7 +74,7 @@ gatygo_core_ready() {
 # binary straight to its directory; the core in place is replaced only by one that runs. A failure
 # leaves its cause in _gatygo_why: no_build (none for this router's processor), download, damaged
 # (not the pinned archive, or a binary that does not run here), no_room (on the flash), no_memory
-# (/tmp does not take the archive, or curl or unzip gets no memory).
+# (/tmp does not take the archive, or curl, unzip or the trial run gets no memory).
 _gatygo_core_install() {
     _gatygo_why=no_build
     _gatygo_as=$(gatygo_core_asset) || {
@@ -93,9 +93,9 @@ _gatygo_core_install() {
         -o "$_gatygo_z/core.zip" "$(gatygo_core_base "${_gatygo_p##* }")/${_gatygo_p##* }" 2>/dev/null
     _gatygo_rc=$?
     if [ "$_gatygo_rc" -ne 0 ]; then
-        # 23: the archive could not be written, 27: out of memory
+        # 23: the archive could not be written, 27: out of memory, 137: killed for it
         case $_gatygo_rc in
-            23 | 27) _gatygo_why=no_memory; gatygo_log error "core: the router ran out of memory (is /tmp full?), curl exit $_gatygo_rc" ;;
+            23 | 27 | 137) _gatygo_why=no_memory; gatygo_log error "core: the router ran out of memory (is /tmp full?), curl exit $_gatygo_rc" ;;
             *) gatygo_log error "core: download failed (curl exit $_gatygo_rc)" ;;
         esac
         rm -rf "$_gatygo_z"; return 1
@@ -126,7 +126,13 @@ _gatygo_core_install() {
         return 1
     fi
     chmod 755 "$GATYGO_CORE_DIR/xray.new"
-    if ! "$GATYGO_CORE_DIR/xray.new" version >/dev/null 2>&1; then
+    "$GATYGO_CORE_DIR/xray.new" version >/dev/null 2>&1
+    _gatygo_rc=$?
+    if [ "$_gatygo_rc" = 137 ]; then
+        _gatygo_why=no_memory
+        gatygo_log error "core: the router ran out of memory, the trial run was killed"
+        return 1
+    elif [ "$_gatygo_rc" != 0 ]; then
         _gatygo_why=damaged
         gatygo_log error "core: the downloaded xray does not run on this router"
         return 1
