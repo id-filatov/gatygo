@@ -77,7 +77,7 @@ assert_eq "0" "$(uci get 'dhcp.@dnsmasq[0].noresolv')" "noresolv value restored"
 #     not put back is not taken for put back: the copy stays, and it is tried again until it works
 export GATYGO_RUN="$tmp/run" GATYGO_DNS_RETRY=1 GATYGO_PROCD_LOCK="$tmp/procd.lock" GATYGO_DNSMASQ_CONF="$tmp/dm/conf" \
        UCI_STUB_DELTA="$tmp/delta" GATYGO_UCI_DELTA="$tmp/delta"
-mkdir -p "$GATYGO_RUN" "$tmp/dm"
+export UBUS_STUB_RUNNING_FILE="$tmp/xray-runs"; mkdir -p "$GATYGO_RUN" "$tmp/dm"
 # dnsmasq's init script: the config from the settings, empty when /tmp is full (but for the room its old one gave)
 cat > "$tmp/dm-init" <<'E'
 #!/bin/sh
@@ -93,7 +93,11 @@ _auto=resolv-file=/tmp/resolv.conf.d/resolv.conf.auto
 _dm() { echo "$(uci -q get 'dhcp.@dnsmasq[0].server')|$(uci -q get 'dhcp.@dnsmasq[0].noresolv')|$(tr '\n' ' ' < "$GATYGO_DNSMASQ_CONF.cfg1")"; }
 _free() { rm -f "$GATYGO_RUN/full" "$GATYGO_RUN/none" "$UCI_STUB_FILE.lost" "$tmp/noflash"; }
 _by_hand() { uci -q delete 'dhcp.@dnsmasq[0].server'; for _s in $1; do uci add_list "dhcp.@dnsmasq[0].server=$_s"; done; uci -q delete 'dhcp.@dnsmasq[0].noresolv'; [ -z "$2" ] || uci set "dhcp.@dnsmasq[0].noresolv=$2"; uci commit dhcp; }
-_own() { _free; rm -rf "$BK" "$UCI_STUB_DELTA"; : > "$UCI_STUB_FILE"; _by_hand "$1" "$2"; }
+# _tries — the processes at it in the background: they hold the lock
+_tries() { for _p in /proc/[0-9]*; do ! ls -l "$_p/fd" 2>/dev/null | grep -q "$GATYGO_RUN/dns-retry" || echo "${_p#/proc/}"; done; }
+# _done — wait (up to 30 s) until they are through
+_done() { sleep 0.5; _i=0; while [ -n "$(_tries)" ] && [ "$_i" -lt 150 ]; do _i=$((_i + 1)); sleep 0.2; done; }
+_own() { _free; rm -rf "$BK"; _done; rm -rf "$UCI_STUB_DELTA"; : > "$UCI_STUB_FILE"; _by_hand "$1" "$2"; }
 _full() { : > "$GATYGO_RUN/full"; echo tmp > "$UCI_STUB_FILE.lost"; }
 _noflash() { : > "$tmp/noflash"; echo flash > "$UCI_STUB_FILE.lost"; }
 _apply() { gatygo_dns_apply "$tmp/xray.json" 2>/dev/null; }
@@ -118,8 +122,8 @@ _own 192.0.2.53 1; _apply; _b=$(cat "$BK"); _f=$(cat "$UCI_STUB_FILE"); _noflash
 gatygo_dns_restore; assert_eq "0 192.0.2.53|1|server=192.0.2.53 $_b" "$? $(_dm)$(cat "$BK")" "a full flash: the DNS is back, the copy stays"
 sleep 3; assert_eq "$_f $_b" "$(cat "$UCI_STUB_FILE") $(cat "$BK")" "the settings on the flash are not touched, nor by the tries after it"
 assert_eq "1" "$(grep -c "DNS settings could not be" "$SYSLOG_STUB_FILE")" "the log says so, once"
-_apply; assert_eq "127.0.0.1#5353 1 $_b $_f" "$(_dm | cut -d' ' -f1) $(_dm | cut -d'|' -f2) $(cat "$BK") $(cat "$UCI_STUB_FILE")" "a Start: at xray, in RAM too"
-gatygo_dns_restore; _free; sleep 3
+: > "$tmp/xray-runs"; gatygo_procd_locked x _apply; assert_eq "127.0.0.1#5353 1 $_b $_f" "$(_dm | cut -d' ' -f1) $(_dm | cut -d'|' -f2) $(cat "$BK") $(cat "$UCI_STUB_FILE")" "a Start: at xray, in RAM too"
+_done; rm "$tmp/xray-runs"; gatygo_dns_restore; _free; _done
 assert_eq "192.0.2.53|1|server=192.0.2.53 " "$(_dm)" "a Stop, and then there is room"
 assert_eq "192.0.2.53 1 " "$(UCI_STUB_DELTA='' uci get 'dhcp.@dnsmasq[0].server') $(UCI_STUB_DELTA='' uci get 'dhcp.@dnsmasq[0].noresolv') $(ls "$UCI_STUB_DELTA")" "written"
 assert_exit 1 "then the copy goes" test -e "$BK"
@@ -128,13 +132,13 @@ _own 192.0.2.53 1; _apply; _noflash; gatygo_dns_restore; rm -rf "$UCI_STUB_DELTA
 # both full
 _own 192.0.2.53 1; _apply; _b=$(cat "$BK"); _f=$(cat "$UCI_STUB_FILE"); _full; : > "$tmp/noflash"; echo all > "$UCI_STUB_FILE.lost"
 gatygo_dns_restore; assert_eq "1 $_b $_f" "$? $(cat "$BK") $(cat "$UCI_STUB_FILE")" "both full: a failure, and nothing is lost"
-_free; sleep 3; assert_eq "192.0.2.53|1|server=192.0.2.53 " "$(_dm)" "put back once there is room"
+_free; _done; assert_eq "192.0.2.53|1|server=192.0.2.53 " "$(_dm)" "put back once there is room"
 # the settings are back, dnsmasq's own config had no room; the user sets others meanwhile
 _own 192.0.2.53 1; _apply; _full; : > "$GATYGO_RUN/none"
 gatygo_dns_restore; assert_eq "1 192.0.2.53|1|" "$? $(_dm)" "dnsmasq got no config: a failure too"
-rm -f "$UCI_STUB_FILE.lost"; _by_hand 192.0.2.99 1; _free; sleep 3
+rm -f "$UCI_STUB_FILE.lost"; _by_hand 192.0.2.99 1; _free; _done
 assert_eq "192.0.2.99|1|server=192.0.2.99 " "$(_dm)" "it gets one once there is room, with what the user has set meanwhile"
-_own 192.0.2.53 1; _apply; _full; : > "$tmp/noflash"; gatygo_dns_restore; _free; _by_hand 127.0.0.1#5053 1; sleep 3
+_own 192.0.2.53 1; _apply; _full; : > "$tmp/noflash"; GATYGO_DNS_RETRY=4 gatygo_dns_restore; _free; _by_hand 127.0.0.1#5053 1; _done
 assert_eq "127.0.0.1#5053|1|server=127.0.0.1#5053 " "$(_dm)" "so it is when not even the settings were back"
 _own '' ''; _apply; _by_hand '' 1; gatygo_dns_restore; assert_eq "0 ||$_auto " "$? $(_dm)" "xray's address taken out alone, noresolv left: that is no DNS of the user's"
 # another port for xray's DNS is saved: dnsmasq is still at the one it was given
@@ -142,9 +146,8 @@ _own 192.0.2.53 1; _apply; GATYGO_DNS_PORT=5454; gatygo_dns_restore; assert_eq "
 GATYGO_DNS_PORT=5353
 # the background tries were killed: the next failure has them again, and there is one at a time
 _own 192.0.2.53 1; _apply; _noflash; GATYGO_DNS_RETRY=30 gatygo_dns_restore; GATYGO_DNS_RETRY=30 gatygo_dns_restore; sleep 1
-_tries() { for _p in /proc/[0-9]*; do ! ls -l "$_p/fd" 2>/dev/null | grep -q "$GATYGO_RUN/dns-retry" || echo "${_p#/proc/}"; done; }
 assert_eq "1" "$(_tries | wc -l | tr -d ' ')" "two failures, one at it"
-kill -9 $(_tries); sleep 1; gatygo_dns_restore; _free; sleep 3
+kill -9 $(_tries); sleep 1; gatygo_dns_restore; _free; _done
 assert_eq "192.0.2.53|1" "$(_dm | cut -d'|' -f1,2)" "one that was killed is in nobody's way"
 # some room is kept while dnsmasq points at xray, and given back first
 _own 192.0.2.53 1; _apply

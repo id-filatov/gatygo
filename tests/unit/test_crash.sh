@@ -103,7 +103,7 @@ UBUS_STUB_CRASHED=1 GATYGO_DNS_RETRY=2 gatygo_on_crash 2>/dev/null
 assert_eq "137 0" "$(_gatygo_env_get "$GATYGO_RUN/crash.env" CODE) $(_gatygo_env_get "$GATYGO_RUN/crash.env" DIRECT)" "no DNS: not let out"
 assert_eq "0" "$(grep -c 'regular internet' "$SYSLOG_STUB_FILE")" "the log does not say so either"
 assert_eq "1" "$(grep -c '^nft delete table inet gatygo' "$tmp/fw.log")" "the firewall is opened all the same"
-rm -f "$UCI_STUB_FILE.lost"; sleep 4
+rm -f "$UCI_STUB_FILE.lost"; for _ in $(seq 1 60); do grep -q "^DIRECT='1'" "$GATYGO_RUN/crash.env" && break; sleep 0.5; done
 assert_eq "192.0.2.53 1" "$(uci get 'dhcp.@dnsmasq[0].server') $(_gatygo_env_get "$GATYGO_RUN/crash.env" DIRECT)" "put back once there is room, and then let out"
 
 rm -rf "$tmp"
