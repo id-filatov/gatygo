@@ -39,6 +39,12 @@ assert_exit 1 "base64 body is rejected by validate" gatygo_sub_validate "$tmp/bo
 gatygo_fetch http://127.0.0.1:8787/sub/json gatygo/0.1.0 0123456789abcdef0123456789abcdef "$tmp/body2" "$tmp/hdr2" >/dev/null
 assert_exit 0 "the same name on /json gets Xray JSON" gatygo_sub_validate "$tmp/body2"
 
+# the answer could not be written, or curl got no memory or was killed for it: not a server that is out
+mkdir "$tmp/bin"; printf '#!/bin/sh\nexit "$CURL_RC"\n' > "$tmp/bin/curl"; chmod +x "$tmp/bin/curl"
+_r=$(for _c in 23 27 137 7 28; do (export CURL_RC=$_c PATH="$tmp/bin:$PATH"; gatygo_fetch http://127.0.0.1:8787/sub a '' "$tmp/b9" "$tmp/h9" >/dev/null 2>&1; printf '%s ' "$?"); done)
+assert_eq "3 3 3 2 2 " "$_r" "curl's 23, 27 and 137 -> exit 3, the other failures 2"
+ln -s /dev/full "$tmp/b9"; assert_eq "3" "$(gatygo_fetch http://127.0.0.1:8787/sub a '' "$tmp/b9" "$tmp/h9" >/dev/null 2>&1; echo $?)" "curl really fails so at a full disk"
+
 # HTTP errors and transport errors
 _code=$(gatygo_fetch http://127.0.0.1:8787/sub-broken gatygo/0.1.0 0123456789abcdef0123456789abcdef "$tmp/b3" "$tmp/h3" 2>/dev/null); _rc=$?
 assert_eq "1" "$_rc" "HTTP 500 -> exit 1"

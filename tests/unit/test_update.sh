@@ -826,14 +826,15 @@ _table() { (
     gatygo_fetch() {
         _x=$_o _y=$_so; [ "$_og:$2" != "$_og:$(gatygo_way_ua gatygo)" ] || _x=${_og:-$_o}; [ "$1 $2" != "$(gatygo_way_url "$_w" "${1%/json}") $(gatygo_way_ua "$_w")" ] || _x=$_a _y=$_sa
         case $1 in *//spare.*) _x=$_y ;; esac
-        case $_x in drop) return 2 ;; [2-5]??) echo "$_x"; return 1 ;; esac
+        case $_x in drop) return 2 ;; full) return 3 ;; [2-5]??) echo "$_x"; return 1 ;; esac
         cp "$_x" "$4"; if [ -f "hdr.$_x" ]; then cp "hdr.$_x" "$5"; else cp hdr "$5"; fi; echo 200
     }
     gatygo_core_ensure() { :; }; gatygo_routing_receive() { :; }; gatygo_fetched_note() { :; }; gatygo_suburl_record() { :; }; gatygo_relay_moved() { return 1; }
     gatygo_suburl_spares() { [ -z "$_sa" ] || echo "fallback http://spare.example/s"; }
     _gatygo_update_geo() { _gatygo_geo_ok=0 _gatygo_geo_dl=0 _gatygo_geo_fail=0 _gatygo_own='' _gatygo_rec='' _gatygo_urls='' _gatygo_had='' _gatygo_mark=''; }
     gatygo_apply_profile() { echo same > "$GATYGO_RUN/swap-result"; : > "$GATYGO_STATE/xray.json"; }
-    gatygo_result() { _code=$2; }; gatygo_log() { :; }
+    gatygo_room() { [ "$_room" = 0 ]; }; _room=0
+    gatygo_result() { _code=$2 _text=${6:-}; }; gatygo_log() { :; }
     _now=1800000000; date() { echo "$_now"; }
     # _set WAY [1]: it brought the servers (1: links)
     _set() {
@@ -926,6 +927,10 @@ _days() {
     # a message to the saved way itself, one made-up server to another name, as a link
     for _x1 in gatygo mixed mixed-json v2rayn; do _begin $_x1 message onelink; _t 0; echo " $_x1 gets a message, the others one link"; done
     _begin mixed-json 502 message; _t 0; _t 5; _o=502; _t 5 '' 12; _o=message; _t 10; _t 15; _t 16; _t 18; echo " three updates, after the link was down too"
+    # /tmp is full: nothing is told by such an update, for however many days
+    for _x1 in gatygo mixed mixed-json v2rayn; do _begin $_x1 full message; _t 0; _t 1; _t 2; _t 3; _t 4; echo "$(_kept) $_x1, no room for its answer: $_code|$_text|$(_note)"; done
+    _begin mixed-json message full; _t 0; echo "$(_kept) no room for the answers to the others: $_code|$_text"
+    _begin mixed-json message message; _room=1; _t 0; echo "$(_kept) a refusal, no room for what is made of it: $_code|$_text"; _room=0
     _begin mixed-json 502 message; _t 0; uci set gatygo.main.sub_url=http://new.example/s; _t 0 json; echo " a new link:$(_note)"
     uci set gatygo.main.sub_url=http://link.example/s
     echo "$(_begin mixed 502 links 1; _t 0; _kept) links in use, links from another name"
@@ -997,6 +1002,12 @@ R mixed gets a message, the others one link
 R mixed-json gets a message, the others one link
 R v2rayn gets a message, the others one link
 KKKKKKR three updates, after the link was down too
+KKKKK= gatygo, no room for its answer: write_failed|no_memory|
+KKKKK= mixed, no room for its answer: write_failed|no_memory|
+KKKKK= mixed-json, no room for its answer: write_failed|no_memory|
+KKKKK= v2rayn, no room for its answer: write_failed|no_memory|
+K= no room for the answers to the others: write_failed|no_memory
+K= a refusal, no room for what is made of it: write_failed|no_memory
 KJ a new link:
 Lgatygo links in use, links from another name
 KKK= the link is out, a message at the spare, no /json there
@@ -1026,7 +1037,16 @@ _nr=$(
 )
 assert_eq "1 write_failed null  $_s0" "$_nr $(_last CODE) $(_refused) $(_calls) $(_st)" "no room in /tmp for the rows: write_failed, all stays"
 assert_eq "no_memory|0" "$(_last TEXT)|$(_last MESSAGE | grep -c 'flash full')" "the memory is to blame, not the flash"
-_to sub; _calls >/dev/null; _s0=$(_st)
+# no room in /tmp: for the answer, for what is made of it, for the config, or xray was killed in the test. All stays, the
+# note of an outage too
+_to sub; _calls >/dev/null; _s0=$(_st); _w0=$(cat "$GATYGO_STATE/sub-way.env")
+_ram() { ( eval "$1"; gatygo_update 2>>"$tmp/stderr.log"; echo "$? $(_last CODE) $(_last TEXT)|$(_refused) $(_calls) $(_st)|$(cat "$GATYGO_STATE/sub-way.env")" ); }
+mkdir "$tmp/ram"; printf '#!/bin/sh\nexit 23\n' > "$tmp/ram/curl"; printf '#!/bin/sh\n[ "$2" != -test ] || kill -9 $$\nexec xray "$@"\n' > "$tmp/ram/xray"; chmod +x "$tmp/ram/curl" "$tmp/ram/xray"
+for _x in 'PATH=$tmp/ram:$PATH' 'gatygo_room() { return 1; }' 'gatygo_transform() { gatygo_room() { return 1; }; return 1; }' 'gatygo_sub_select() { : > "$tmp/ram/x"; return 1; }; gatygo_room() { [ ! -e "$tmp/ram/x" ]; }' \
+    'GATYGO_XRAY=$tmp/ram/xray' 'mktemp() { return 1; }'; do
+    assert_eq "1 write_failed no_memory|null  $_s0|$_w0" "$(_ram "$_x")" "no memory: $_x"
+done
+assert_eq "1 test_failed |null  $_s0|$_w0" "$(_ram 'gatygo_transform() { return 1; }')" "with room in /tmp it is the config"
 # full to the last byte: no lock can be taken. Told as it is, not as an update that runs, and nothing goes on without it
 full_tmp "$tmp/full"; _full() { PATH="$tmp/full:$PATH" sh "$CLI" "$@" 2>>"$tmp/stderr.log"; echo "$? $(ls -d "$GATYGO_RUN"/*.lock 2>/dev/null)"; }
 rm -f "$GATYGO_STATE/last-update.env"; assert_eq "1  write_failed no_memory" "$(_full update) $(_last CODE) $(_last TEXT)" "update"
@@ -1034,6 +1054,7 @@ _p0=$(uci -q get gatygo.main.profile); assert_eq "5  $_p0 $_s0" "$(_full select 
 _t0=$(date +%s); assert_eq "1  $_s0" "$(_full apply wait) $(_st)" "apply"; assert_exit 0 "which does not wait a minute for it" test $(($(date +%s) - _t0)) -lt 10
 uci set gatygo.main.update_interval=off; assert_eq "1  settings_failed no_memory" "$(_full apply) $(_last CODE) $(_last TEXT)" "with updates only by hand it is the result"
 sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 write_failed" "$? $(_last CODE)" "there is room again: the last update's result is back"; uci delete gatygo.main.update_interval
+GATYGO_XRAY="$tmp/ram/xray" sh "$CLI" select "📍 Bravo" >/dev/null 2>>"$tmp/stderr.log"; assert_eq "5 apply_failed $_s0" "$? $(_gatygo_env_get "$GATYGO_RUN/last-select.env" CODE) $(_st)" "a switch whose config had no memory for its test"
 uci set gatygo.main.profile="$_p0"; rm -f "$GATYGO_RUN/last-select.env"
 # the refusal ends while status runs
 _to sub-maxdev; _calls >/dev/null; printf '#!/bin/sh\nrm -f "%s/refused.json"\necho "Xray 1.0 (x)"\n' "$GATYGO_STATE" > "$tmp/xray-late"; chmod +x "$tmp/xray-late"

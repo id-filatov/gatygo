@@ -355,6 +355,7 @@ _gatygo_routing_build() {
           -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/routing.jq" "$1" > "$2.tmp.$$" 2>/dev/null; then
         mv "$2.tmp.$$" "$2"
     else
+        gatygo_room "${2%/*}" || _gatygo_noroom=1
         rm -f "$2.tmp.$$"
         gatygo_log error "routing: jq failed on the selected config"
         return 1

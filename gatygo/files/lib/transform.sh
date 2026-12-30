@@ -32,6 +32,7 @@ gatygo_transform() {
           -L "${GATYGO_LIB:-/usr/lib/gatygo}" -f "${GATYGO_LIB:-/usr/lib/gatygo}/transform.jq" "$_gatygo_in" > "$_gatygo_tmp" 2>/dev/null; then
         mv "$_gatygo_tmp" "$_gatygo_out"
     else
+        gatygo_room "${_gatygo_out%/*}" || _gatygo_noroom=1
         rm -f "$_gatygo_tmp"
         gatygo_log error "transform: jq failed on the selected config"
         return 1

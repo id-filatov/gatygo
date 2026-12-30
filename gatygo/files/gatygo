@@ -413,6 +413,7 @@ cmd_select() {
 	case $_rc in
 	1)
 		gatygo_select_result error apply_failed "profile '$1' could not be applied; keeping the current config"
+		[ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" != memory ] || return 5
 		return 1
 		;;
 	4)
@@ -490,7 +491,9 @@ cmd_apply() {
 		return 0
 	fi
 	if [ "$_rc" = 1 ] || [ ! -s "$_sub" ]; then
-		_apply_failed "settings could not be applied to the cached subscription; keeping the current config"
+		_why=''
+		[ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" != memory ] || _why=no_memory
+		_apply_failed "settings could not be applied to the cached subscription; keeping the current config" "$_why"
 		return 1
 	fi
 	if [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ]; then

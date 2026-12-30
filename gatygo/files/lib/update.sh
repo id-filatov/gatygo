@@ -57,10 +57,14 @@ gatygo_select_result() {
 }
 
 # gatygo_xray_test CONFIG ASSET_DIR — `xray run -test`; on failure log the tail of xray's output and
-# keep the whole of it in $GATYGO_RUN/xray-test.log (the update looks there for what failed)
+# keep the whole of it in $GATYGO_RUN/xray-test.log (the update looks there for what failed). exit 2: killed
+# for want of memory
 gatygo_xray_test() {
-    _gatygo_out=$(XRAY_LOCATION_ASSET=$2 "$GATYGO_XRAY" run -test -c "$1" 2>&1) && return 0
+    _gatygo_out=$(XRAY_LOCATION_ASSET=$2 "$GATYGO_XRAY" run -test -c "$1" 2>&1)
+    _gatygo_xrc=$?
+    [ "$_gatygo_xrc" != 0 ] || return 0
     mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_out" > "$GATYGO_RUN/xray-test.log"
+    if [ "$_gatygo_xrc" = 137 ]; then gatygo_log error "xray -test was killed: the router ran out of memory"; return 2; fi
     gatygo_log error "xray -test failed: $(printf '%s' "$_gatygo_out" | grep -v -e '^Xray ' -e '^A unified' | tail -n 3 | tr '\n' ' ')"
     return 1
 }
@@ -181,18 +185,19 @@ _gatygo_swap_undo() {
 # geo files are here ($GATYGO_RUN/apply-wanted: their arrival builds it).
 # The swap outcome (changed|unchanged) goes to GATYGO_SWAP_RESULT and to $GATYGO_RUN/swap-result,
 # because callers usually run this inside a command substitution; `failed` when the tested config could
-# not be written, `nogeo` when its dats could not, `record` when it could not be made with the provider's
-# record, or xray does not take it: the caller tries without. With the cached headers that is done here,
+# not be written, `memory` when /tmp (RAM) had no room for it, `nogeo` when its dats could not, `record` when it
+# could not be made with the provider's record, or xray does not take it: the caller tries without. With the cached headers that is done here,
 # and the record is not used any more when that works.
 gatygo_apply_profile() {
     rm -f "$GATYGO_RUN/xray-test.log" "$GATYGO_RUN/swap-result"
     # what a power cut left of the last one: finished, or dropped
     gatygo_geo_settle || return 1
     _gatygo_swap_undo
-    _gatygo_t=$(mktemp -d)
+    _gatygo_noroom=0
+    _gatygo_t=$(mktemp -d) || { _gatygo_apply_failed; return 1; }
     _gatygo_prof=$(gatygo_sub_select "$1" "$GATYGO_PROFILE" "$_gatygo_t/selected.json")
     _gatygo_sel=$?
-    if [ "$_gatygo_sel" -eq 1 ]; then rm -rf "$_gatygo_t"; return 1; fi
+    if [ "$_gatygo_sel" -eq 1 ]; then _gatygo_apply_failed; return 1; fi
     _gatygo_ur=$(gatygo_rules_json)
     mkdir -p "$_gatygo_t/assets"
     gatygo_stage_assets "$2" "$_gatygo_t/assets"
@@ -212,20 +217,26 @@ gatygo_apply_profile() {
         _gatygo_ak=$?
         [ "$_gatygo_ak" != 1 ] || gatygo_log warn "routing: the geo files have none of the categories of the provider's routing"
         if [ "$_gatygo_ak" != 0 ] || ! gatygo_routing_provider "$_gatygo_t/selected.json" "$_gatygo_t/selected.json" "$_gatygo_t/known" "$(gatygo_direct_dns)" "$_gatygo_ur"; then
-            rm -rf "$_gatygo_t"; _gatygo_apply_without "$@"; return
+            _gatygo_apply_failed || return 1
+            _gatygo_apply_without "$@"; return
         fi
     elif [ -n "$_gatygo_ch" ]; then
         _gatygo_made=1
         if ! _gatygo_ok=$(gatygo_routing_known "$_gatygo_ch" "$2" "$_gatygo_t/assets") \
             || ! gatygo_routing_own "$_gatygo_t/selected.json" "$_gatygo_t/selected.json" "$_gatygo_ok" "$(gatygo_direct_dns)" "$_gatygo_ur"; then
-            rm -rf "$_gatygo_t"; return 1
+            _gatygo_apply_failed; return 1
         fi
     fi
     if ! gatygo_transform "$_gatygo_t/selected.json" "$_gatygo_t/xray.json" "$GATYGO_TPROXY_PORT" "$GATYGO_DNS_PORT" \
             "$GATYGO_MARK_DEC" "$GATYGO_LOGLEVEL" "$GATYGO_CHECK_PORT" "$(gatygo_check_secret)" "$_gatygo_ur" "$_gatygo_made"; then
-        rm -rf "$_gatygo_t"; return 1
+        _gatygo_apply_failed; return 1
     fi
-    if ! gatygo_xray_test "$_gatygo_t/xray.json" "$_gatygo_t/assets"; then rm -rf "$_gatygo_t"; _gatygo_apply_without "$@"; return; fi
+    gatygo_xray_test "$_gatygo_t/xray.json" "$_gatygo_t/assets"
+    case $? in
+        0) ;;
+        2) _gatygo_noroom=1; _gatygo_apply_failed; return 1 ;;
+        *) _gatygo_apply_failed || return 1; _gatygo_apply_without "$@"; return ;;
+    esac
     mkdir -p "$GATYGO_RUN"
     GATYGO_SWAP_RESULT=$(gatygo_swap "$_gatygo_t/xray.json" "$2" "$_gatygo_ch")
     case $? in
@@ -254,6 +265,17 @@ gatygo_apply_profile() {
     rm -rf "$_gatygo_t"
     printf '%s\n' "$_gatygo_prof"
     return "$_gatygo_sel"
+}
+
+# _gatygo_apply_failed — drop the files of a gatygo_apply_profile that failed; exit 1 when it was for want of
+# memory (told in swap-result): the config is not to blame then, nor is the provider's record
+_gatygo_apply_failed() {
+    { [ "$_gatygo_noroom" = 0 ] && [ -n "$_gatygo_t" ] && gatygo_room "$_gatygo_t"; } || _gatygo_noroom=1
+    [ -z "$_gatygo_t" ] || rm -rf "$_gatygo_t"
+    [ "$_gatygo_noroom" = 1 ] || return 0
+    mkdir -p "$GATYGO_RUN" && echo memory > "$GATYGO_RUN/swap-result"
+    gatygo_log error "the config could not be built: the router ran out of memory (is /tmp full?)"
+    return 1
 }
 
 # _gatygo_apply_without SUB_JSON STAGE [HEADERS_ENV [fallback]] — the end of a gatygo_apply_profile that did not
@@ -319,7 +341,8 @@ _gatygo_reload() {
 # and _gatygo_refused (1 when SAVED_WAY was refused: the next update starts over), _gatygo_outage (SAVED_WAY
 # is out, and no address had an answer for it after that: the status, or none); _gatygo_links is 1 when the
 # subscription is a list of links. exit 0 done, 1 no address answered 200 or SAVED_WAY is out
-# (_gatygo_outage_holds), 2 the device limit, 3 an address answered, but no way gave a subscription; with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and
+# (_gatygo_outage_holds), 2 the device limit, 5 the router is out of memory (whatever the answers were: they may
+# have been cut short), 3 an address answered, but no way gave a subscription; with 1 and 3 _gatygo_told may say why (_gatygo_told_by: the way that got it), and
 # DIR/nohwid.env has the headers of an answer to another name than gatygo's own that wants the device ID
 # (x-hwid-not-supported; _gatygo_ownhwid is 1 when gatygo's name got one). With 2 and with _gatygo_told,
 # DIR/rows.json has the rows. _gatygo_other is 1 when another name than gatygo's own was answered 200.
@@ -328,6 +351,8 @@ _gatygo_sub_download() {
     rm -rf "$3/links"
     _gatygo_sub_ask "$@"
     _gatygo_sa=$?
+    [ "$_gatygo_sa" = 0 ] || gatygo_room "$3" || return 5
+    [ "$_gatygo_sa" != 5 ] || return 5
     # (the link itself may be up)
     if [ "$_gatygo_rest" = 1 ]; then
         case $_gatygo_sa in [13]) _gatygo_sub_rest "$@"; _gatygo_rc=$?; [ "$_gatygo_rc" = 1 ] || return "$_gatygo_rc" ;; esac
@@ -483,6 +508,8 @@ _gatygo_sub_ask() {
         [ -n "$_gatygo_addr" ] || continue
         _gatygo_answered=0
         for _gatygo_k in $(gatygo_way_list "$1"); do
+            # what the last answer was taken for may be for want of room
+            gatygo_room "$3" || return 5
             # gatygo's name, not saved: a probe — no retries, and its failure is no error
             _gatygo_probe=0
             [ "$_gatygo_k" = gatygo ] && [ "$1" != gatygo ] && _gatygo_probe=1
@@ -498,6 +525,7 @@ _gatygo_sub_ask() {
             _gatygo_c=$(gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$_gatygo_addr")" "$(gatygo_way_ua "$_gatygo_k")" \
                 "$2" "$3/body" "$3/hdr" "$_gatygo_tries" "$_gatygo_lvl" "$_gatygo_maxt")
             _gatygo_rc=$?
+            [ "$_gatygo_rc" != 3 ] || return 5
             [ "$_gatygo_k" != "$1" ] || _gatygo_one=''
             if [ -n "$_gatygo_one" ]; then
                 if [ "$_gatygo_rc" -eq 0 ]; then
@@ -588,19 +616,22 @@ EOF
 # _gatygo_sub_rest SAVED_WAY HWID DIR — an app's name, SAVED_WAY, got no answer at the link, and no address had a
 # list: maybe that name alone is dropped there. The names after it are asked at the link, for a list of several
 # servers (links, where links are in use) or the device limit; whatever else they get says nothing, and is no
-# reason to give up the servers in use. exit 0 a list, 2 the limit, 1 neither: DIR is as it was
+# reason to give up the servers in use. exit 0 a list, 2 the limit, 5 no memory, 1 none of it: DIR is as it was
 _gatygo_sub_rest() {
     _gatygo_re=$3/rest _gatygo_rg='' _gatygo_rl=0 _gatygo_ra=0
     rm -rf "$_gatygo_re"; mkdir "$_gatygo_re"
     for _gatygo_k in $(gatygo_way_list "$1"); do
         if [ "$_gatygo_ra" = 0 ]; then [ "$_gatygo_k" != "$1" ] || _gatygo_ra=1; continue; fi
+        gatygo_room "$_gatygo_re" || return 5
         gatygo_fetch "$(gatygo_way_url "$_gatygo_k" "$GATYGO_SUB_URL")" "$(gatygo_way_ua "$_gatygo_k")" \
             "$2" "$_gatygo_re/body" "$_gatygo_re/hdr" 0 info >/dev/null
         _gatygo_rc=$?
+        [ "$_gatygo_rc" != 3 ] || return 5
         if [ "$_gatygo_rc" != 0 ]; then [ "$_gatygo_k" != mixed-json ] || continue; break; fi
         gatygo_parse_headers "$_gatygo_re/hdr" > "$_gatygo_re/headers.env"
         if [ "$(_gatygo_env_get "$_gatygo_re/headers.env" GATYGO_HWID_MAX_DEVICES)" = 1 ]; then
             _gatygo_rows_keep "$_gatygo_re"
+            gatygo_room "$_gatygo_re" || return 5
             mv "$_gatygo_re/told.env" "$_gatygo_re/rows.json" "$3/"
             return 2
         fi
@@ -619,7 +650,7 @@ _gatygo_sub_rest() {
         mv "$_gatygo_re/try" "$_gatygo_re/got"; cp "$_gatygo_re/hdr" "$_gatygo_re/headers.env" "$_gatygo_re/got/"
         _gatygo_rg=$_gatygo_k _gatygo_rl=1
     done
-    [ -n "$_gatygo_rg" ] || return 1
+    if [ -z "$_gatygo_rg" ]; then gatygo_room "$_gatygo_re" || return 5; return 1; fi
     mv "$_gatygo_re/got/"* "$3/"
     _gatygo_links=$_gatygo_rl _gatygo_got=$_gatygo_rg _gatygo_used=$GATYGO_SUB_URL _gatygo_at="link $GATYGO_SUB_URL" _gatygo_told=''
     [ "$_gatygo_rl" = 0 ] || _gatygo_links_note "$3/links.json" "$3/headers.env"
@@ -824,8 +855,10 @@ _gatygo_update() {
     }
     _gatygo_hwid=''
     [ "$(gatygo_hwid_send)" = 1 ] && _gatygo_hwid=$(gatygo_hwid_ensure)
-    _gatygo_w=$(mktemp -d)
-    mkdir -p "$_gatygo_w/geo"
+    _gatygo_w=$(mktemp -d) && mkdir -p "$_gatygo_w/geo" || {
+        gatygo_result error write_failed "the subscription cannot be updated: the router ran out of memory (is /tmp full?)" "" 0 no_memory
+        return 1
+    }
 
     # 1–2. fetch and validate: the link, then its spare addresses, each asked in the ways of
     # lib/fetch.sh, the one that worked last time first
@@ -837,7 +870,7 @@ _gatygo_update() {
         # the key of one server: nothing to download
         _gatygo_told='' _gatygo_told_by='' _gatygo_refused=0 _gatygo_outage='' _gatygo_links=1 _gatygo_got='' _gatygo_way='' _gatygo_used=$GATYGO_SUB_URL
         printf '%s' "$GATYGO_SUB_URL" > "$_gatygo_w/key"
-        if gatygo_sub_links "$_gatygo_w/key" "$_gatygo_w"; then _gatygo_dl=0; else _gatygo_dl=4; fi
+        if gatygo_sub_links "$_gatygo_w/key" "$_gatygo_w"; then _gatygo_dl=0; elif gatygo_room "$_gatygo_w"; then _gatygo_dl=4; else _gatygo_dl=5; fi
         : > "$_gatygo_w/hdr"
         gatygo_parse_headers "$_gatygo_w/hdr" > "$_gatygo_w/headers.env"
     else
@@ -854,6 +887,10 @@ _gatygo_update() {
         _gatygo_asked=${_gatygo_got:-$_gatygo_way} _gatygo_way_l=$_gatygo_links
         _gatygo_sub_download "$_gatygo_asked" "$_gatygo_hwid" "$_gatygo_w" "$_gatygo_at"
         _gatygo_dl=$?
+    fi
+    if [ "$_gatygo_dl" = 5 ]; then
+        gatygo_result error write_failed "the subscription could not be downloaded: the router ran out of memory (is /tmp full?); keeping the current config" "" 0 no_memory
+        rm -rf "$_gatygo_w"; return 1
     fi
     # a saved way that failed is not kept: with no settings to change, it would stay stuck
     if [ "$_gatygo_dl" != 0 ] && [ "$_gatygo_refused" = 1 ]; then
@@ -936,7 +973,8 @@ _gatygo_update() {
         _gatygo_prof=$(gatygo_apply_profile "$_gatygo_w/body" "$_gatygo_w/geo" "$_gatygo_w/headers.env")
         _gatygo_apply=$?
     fi
-    if [ "$_gatygo_apply" -eq 1 ] && [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" != failed ]; then
+    _gatygo_why=$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)
+    if [ "$_gatygo_apply" -eq 1 ] && [ "$_gatygo_why" != failed ] && [ "$_gatygo_why" != memory ]; then
         _gatygo_why=''
         if [ "$_gatygo_geo_fail" = 1 ]; then
             _gatygo_why=' (the geo files could not be downloaded)'
@@ -965,6 +1003,8 @@ _gatygo_update() {
     case $_gatygo_apply in 1 | 4)
         if [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = failed ]; then
             gatygo_result error write_failed "the new config could not be written; keeping the current config"
+        elif [ "$(cat "$GATYGO_RUN/swap-result" 2>/dev/null)" = memory ]; then
+            gatygo_result error write_failed "the new config could not be built: the router ran out of memory (is /tmp full?); keeping the current config" "" 0 no_memory
         # (the author in force, his files gone and not downloaded: no test was run either)
         elif [ "$_gatygo_apply" = 4 ] || { [ -n "$_gatygo_own" ] && [ "$_gatygo_geo_fail" != 0 ] && gatygo_geo_gone; }; then
             gatygo_result error geo_wait "nothing can be built until the geo files are here; keeping the current config"

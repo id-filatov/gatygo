@@ -4,7 +4,8 @@
 # given up on in 10 s a try, a request in MAX_TIME s (30 when not given): the countries on the page
 # stay locked while an update runs. LEVEL (error when not given) is the log level of a failure: a
 # probe that may fail says info.
-#   gatygo_fetch URL UA HWID BODY_OUT HDR_OUT [RETRIES] [LEVEL] [MAX_TIME]   -> prints HTTP status; exit 0 iff 200, 1 other status, 2 curl error
+#   gatygo_fetch URL UA HWID BODY_OUT HDR_OUT [RETRIES] [LEVEL] [MAX_TIME]   -> prints HTTP status; exit 0 iff 200, 1 other status, 2 curl error,
+#   3 the router is out of memory: the answer could not be written (23), curl got none (27) or was killed for it (137)
 # curl's stderr carries the host name, so it is discarded; only the exit code and status are logged.
 # Below: the ways of asking for it (which User-Agent, which address) and the one that worked.
 
@@ -27,6 +28,7 @@ gatygo_fetch() {
     _gatygo_rc=$?
     if [ "$_gatygo_rc" -ne 0 ]; then
         gatygo_log "$_gatygo_lvl" "fetch: curl failed (exit $_gatygo_rc)"
+        case $_gatygo_rc in 23 | 27 | 137) return 3 ;; esac
         return 2
     fi
     printf '%s\n' "$_gatygo_code"
