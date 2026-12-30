@@ -117,6 +117,13 @@ gatygo 20261105.1200
 luci-app-gatygo 20261027.1753
 1' "$_r" "all good"
 
+# --- /tmp gets full meanwhile, or curl is killed for want of memory: told as that, the part that came goes
+_full() { curl() { for _x; do [ "$_y" != -o ] || echo part > "$_x"; _y=$_x; done; return "$_rc1"; }; }
+for _rc1 in 23 27 137; do
+    assert_eq '1 "fail" "no_memory" ["1","0"] 0' "$(_fresh; _full; FREE_TMP_KB=0; _pre > "$tmp/pre"; echo "$(cat "$tmp/pre") $(ls "$WORK" | wc -l | tr -d ' ')")" "a check's download, curl's $_rc1"
+    assert_eq '1 "fail" "no_memory" ["1","0"] 0' "$(_fresh; _pre >/dev/null; _full; GATYGO_UPGRADE_TMP=/tmp FREE_TMP_KB=0; gatygo_upgrade_download "$WORK" >/dev/null 2>&1
+        echo "$? $(_j .steps.download) $(_j .code) $(_j .args) $(ls "$WORK/new" | wc -l | tr -d ' ')")" "a package, curl's $_rc1"
+done
 full_tmp "$tmp/full"
 assert_eq '1 "fail" "no_memory" ["1","976"]' "$(_fresh; PATH="$tmp/full:$PATH"; _pre)" "no room for the update lock: not busy"
 

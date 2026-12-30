@@ -215,12 +215,14 @@ _gatygo_upgrade_get() {
 
 # _gatygo_upgrade_fetch URL FILE CODE — one download of the checks. Not there (a 404): fail with
 # CODE; another HTTP error (GitHub's limit of requests, a failure of its own): no_release, try
-# later; no answer at all: no_answer (the router's internet, not the release)
+# later; not written, or no memory for curl: no_memory; no answer at all: no_answer (the router's internet, not the
+# release)
 _gatygo_upgrade_fetch() {
     _gatygo_uh=$(_gatygo_upgrade_get "$1" "$2") && return 0
     case $?:$_gatygo_uh in
         22:404) gatygo_upgrade_fail "$3" ;;
         22:*) gatygo_upgrade_fail no_release ;;
+        23:* | 27:* | 137:*) _gatygo_upgrade_no_memory "$2" ;;
         *) gatygo_upgrade_fail no_answer ;;
     esac
     return 1
@@ -290,8 +292,10 @@ gatygo_upgrade_download() {
         for _gatygo_up in gatygo luci; do
             _gatygo_uf=$_gatygo_uw/$_gatygo_ud/gatygo.apk
             [ "$_gatygo_up" = luci ] && _gatygo_uf=$_gatygo_uw/$_gatygo_ud/luci-app-gatygo.apk
-            _gatygo_upgrade_get "$(jq -r ".$_gatygo_up.url" "$_gatygo_uw/$_gatygo_ud.json")" "$_gatygo_uf" 120 >/dev/null \
-                || { gatygo_upgrade_fail download_failed; return 1; }
+            _gatygo_upgrade_get "$(jq -r ".$_gatygo_up.url" "$_gatygo_uw/$_gatygo_ud.json")" "$_gatygo_uf" 120 >/dev/null || {
+                case $? in 23 | 27 | 137) _gatygo_upgrade_no_memory "$_gatygo_uf" ;; *) gatygo_upgrade_fail download_failed ;; esac
+                return 1
+            }
             _gatygo_us=$(jq -r ".$_gatygo_up.sha256" "$_gatygo_uw/$_gatygo_ud.json")
             [ -z "$_gatygo_us" ] || [ "$(sha256sum < "$_gatygo_uf" | cut -d' ' -f1)" = "$_gatygo_us" ] \
                 || { gatygo_upgrade_fail checksum; return 1; }
