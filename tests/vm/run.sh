@@ -38,6 +38,9 @@ ssh "$LAB_HOST" "mkdir -p $LAB_DIR/geo" && scp -q "$ROOT"/tests/fixtures/geo/*.d
 ssh "$LAB_HOST" "cd $LAB_DIR && pkill -f sub_server.py; nohup python3 sub_server.py 8787 fixture.json geo http://10.0.2.2:8787 > mock.log 2>&1 &
              i=0; until curl -fs -o /dev/null localhost:8787/log; do i=\$((i + 1)); [ \$i -lt 20 ] || exit 1; sleep 0.5; done" \
     && ok "mock panel up on the lab host" || bad "mock panel"
+# sel NAME — the command that switches the country. An update under way makes select turn back with 2,
+# nothing done: tried again then, and only then
+sel() { echo "i=0; until gatygo select '$1' >/dev/null 2>&1 || [ \$? != 2 ] || [ \$i -ge 30 ]; do i=\$((i + 1)); sleep 1; done"; }
 # push — the packages to the VM's /tmp; dropbear has no sftp server: force the legacy scp protocol
 push() { ssh "$LAB_HOST" "cd $LAB_DIR && ./openwrt.sh wait >/dev/null && scp -q -O -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR gatygo.apk luci-app-gatygo.apk root@127.0.0.1:/tmp/"; }
 push
@@ -197,14 +200,14 @@ expect "result ok" "ok" 'gatygo status | jq -r .last_update.result'
 echo "== 7. profile switch"
 # select waits its turn behind an update: let a background one (after a start or a reload) end first
 vm 'i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
-vm 'gatygo select "📍 Bravo" >/dev/null 2>&1; sleep 5'
+vm "$(sel '📍 Bravo'); sleep 5"
 P2=$(vm 'gatygo status | jq -r .pid')
 [ -n "$P2" ] && [ "$P2" != "$P1" ] && ok "xray restarted on profile switch ($P1 -> $P2)" || bad "xray restarted on profile switch"
 expect "profile_used updated" "📍 Bravo" 'gatygo status | jq -r .profile_used'
 expect "Bravo config installed" "11" 'jq ".outbounds | length" /etc/gatygo/xray.json'
 vm 'uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-broken; uci commit gatygo; gatygo update >/dev/null 2>&1; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub; uci commit gatygo'
 expect "a failed update names its cause and keeps the profile in use" "error fetch_failed 📍 Bravo" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_update.code) \(.profile_used)\""'
-vm 'gatygo select "📍 Bravo" >/dev/null 2>&1'
+vm "$(sel '📍 Bravo')"
 expect "a switch after it keeps the failed update in sight" "error fetch_failed ok applied" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_update.code) \(.last_select.result) \(.last_select.code)\""'
 vm 'gatygo update >/dev/null 2>&1'
 expect "the next update drops the switch's result" "ok null" 'gatygo status | jq -r "\"\(.last_update.result) \(.last_select)\""'
@@ -810,7 +813,7 @@ vm 'uci -q delete gatygo.@rule[0]; uci -q delete gatygo.@device[0]; uci set gaty
 echo "== 9d. a list of links, and keys of live servers"
 vm 'gatygo forget; gatygo connect http://10.0.2.2:8787/sub-links'; vm "$UPD"
 expect "a list of links: a profile for every server" "true ok 📍 Alpha,Bravo,Charlie" 'gatygo status | jq -r "\"\(.running) \(.last_update.result) \([.profiles[].remarks] | join(\",\"))\""'
-expect "a hysteria2 server is looked up outside the tunnel" "1" 'gatygo select Charlie >/dev/null 2>&1; uci get dhcp.@dnsmasq[0].server | grep -o "/relay-3.example.com/" | wc -l'
+expect "a hysteria2 server is looked up outside the tunnel" "1" "$(sel Charlie)"'; uci get dhcp.@dnsmasq[0].server | grep -o "/relay-3.example.com/" | wc -l'
 # a server of every kind on the router itself, the same core; what goes through one is in its access log
 vm 'mkdir -p /tmp/srv && cd /tmp/srv && X=/usr/lib/gatygo/core/xray && $X tls cert --domain=srv.example --name=srv.example > c.json &&
     jq "{log: {loglevel: \"warning\", access: \"/tmp/srv/access.log\"}, outbounds: [{tag: \"out\", protocol: \"freedom\"}], inbounds: [
@@ -934,7 +937,7 @@ vm "$(choice allow-domains direct proxy=geosite:russia-inside); $SAVE"'
     i=0; while gatygo updating && [ $i -lt 90 ]; do i=$((i + 1)); sleep 1; done'
 expect "routing: an author out of reach: the update says so, the choice waits" "warning lists_pending allow-domains true" 'echo "$(gatygo status | jq -r "\"\(.last_update.result) \(.last_update.code)\"") $(gatygo routing | jq -r "\"\(.source) \(.pending)\"")"'
 expect "routing: and the one of before stays in force" '[["direct","geosite:category-gov-ru"],["proxy"]]' "$CATS"
-expect "routing: a switch of the country works meanwhile" "ok applied Two true" 'gatygo select Two >/dev/null 2>&1; gatygo status | jq -r "\"\(.last_select.result) \(.last_select.code) \(.profile_used) \(.running)\""'
+expect "routing: a switch of the country works meanwhile" "ok applied Two true" "$(sel Two)"'; gatygo status | jq -r "\"\(.last_select.result) \(.last_select.code) \(.profile_used) \(.running)\""'
 vm 'rm -f /tmp/hosts/e2e-github; killall -HUP dnsmasq; sleep 2; gatygo update >/dev/null 2>&1'
 check "routing: GitHub is back, the next update brings the lists" "$(settled 90)"
 expect "routing: allow-domains in force" "own allow-domains direct flash false false" "$STATE"
@@ -1002,7 +1005,7 @@ LIMIT='x-hwid-max-devices-reached: true'
 ssh "$LAB_HOST" "cd $LAB_DIR/geo && curl -s -D servers.h -o servers.body -A Happ/3.0.0 -H 'x-hwid: 1' localhost:8787/sub && curl -s -o message.body localhost:8787/sub-stuball
     tr -d '\r' < servers.h | grep -iE '^(profile-|subscription-|announce|routing)' > servers.headers; rm servers.h; echo '[]' > none.body; : > message.headers; : > none.headers; echo 500 > sub.rest"
 says servers
-vm "$TMO; $C1; $UPD; uci set gatygo.main.on_crash=block; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-file; uci commit gatygo; gatygo update >/dev/null 2>&1; gatygo select '📍 Bravo' >/dev/null 2>&1; sleep 5"
+vm "$TMO; $C1; $UPD; uci set gatygo.main.on_crash=block; uci set gatygo.main.sub_url=http://10.0.2.2:8787/sub-file; uci commit gatygo; gatygo update >/dev/null 2>&1; $(sel '📍 Bravo'); sleep 5"
 expect "refusal: before it the VPN runs, nothing is refused" "true null 📍 Bravo" 'gatygo status | jq -r "\"\(.running) \(.refused) \(.profile_used)\""'
 # not beside an update of gatygo's own (30 s after a boot or a package upgrade): ours would be skipped
 ASK="$IDLE; gatygo update >/dev/null 2>&1; $IDLE; sleep 3"
