@@ -194,6 +194,10 @@ rm -f "$BK.tmp"
 # the copy is on the flash for good before dnsmasq is touched; only when it has changed
 printf '#!/bin/sh\necho "$(grep ^SERVER= "%s") $(uci get "dhcp.@dnsmasq[0].server")" >> "%s"\n' "$BK" "$tmp/synced" > "$tmp/ns/sync"; chmod +x "$tmp/ns/sync"; rm "$tmp/ns/netstat"
 _own 192.0.2.53 1; (PATH="$tmp/ns:$PATH"; _apply; _apply); assert_eq "SERVER='192.0.2.53' 192.0.2.53" "$(cat "$tmp/synced")" "the copy is synced first, once"
+# the log tells whether the settings wait in RAM or are lost
+_own 192.0.2.53 1; _noflash; : > "$SYSLOG_STUB_FILE"; _apply; assert_eq "1 127.0.0.1#5353" "$(grep -c 'they hold until a reboot' "$SYSLOG_STUB_FILE") $(_dm | cut -d' ' -f1)" "a full flash: in RAM"
+_own 192.0.2.53 1; _full; : > "$tmp/noflash"; : > "$SYSLOG_STUB_FILE"; _apply
+assert_eq "0 1 192.0.2.53" "$(grep -c 'they hold until a reboot' "$SYSLOG_STUB_FILE") $(grep -c 'are left as they were' "$SYSLOG_STUB_FILE") $(_dm | cut -d'|' -f1)" "/tmp full too: they are not there"
 _free; gatygo_dns_restore
 
 rm -rf "$tmp"

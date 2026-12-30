@@ -35,8 +35,8 @@ gatygo_room() {
 # With a full /tmp, where the changes wait for the commit, uci loses them and reports success: they
 # wait on the flash then. A commit takes in what others left waiting, once, wherever ours wait.
 # With a full flash uci would leave the config cut or empty: exit 1, nothing is committed, and the
-# changes go on waiting in /tmp, where uci and the init scripts see them until a reboot. The caller
-# reads back what must last.
+# changes go on waiting in /tmp, where uci and the init scripts see them until a reboot; exit 2 when
+# /tmp is full too: they are lost. The caller reads back what must last.
 gatygo_uci_write() {
     mkdir -p "$GATYGO_STATE"
     _gatygo_ut=''
@@ -52,7 +52,7 @@ gatygo_uci_write() {
     _gatygo_uc=$?
     if [ -n "$_gatygo_ut" ]; then
         # (such a commit takes in the ones in /tmp too, and leaves them there)
-        [ "$_gatygo_uc" != 0 ] || rm -f "${GATYGO_UCI_DELTA:-/tmp/.uci}/$1"
+        if [ "$_gatygo_uc" = 0 ]; then rm -f "${GATYGO_UCI_DELTA:-/tmp/.uci}/$1"; else _gatygo_uc=2; fi
         rm -rf "$_gatygo_ut"
     fi
     return "$_gatygo_uc"

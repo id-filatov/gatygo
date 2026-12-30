@@ -150,7 +150,12 @@ XRAY=$(gatygo_shquote "$_gatygo_xo")"
         echo "add_list dhcp.@dnsmasq[0].server=127.0.0.1#$GATYGO_DNS_PORT"
         gatygo_relay_hosts "$1" | while read -r _gatygo_h; do echo "add_list dhcp.@dnsmasq[0].server=/$_gatygo_h/$_gatygo_direct"; done
         echo 'set dhcp.@dnsmasq[0].noresolv=1'
-    } | gatygo_uci_write dhcp || gatygo_log warn "dnsmasq's settings could not be written, they hold until a reboot: is the router's flash full?"
+    } | gatygo_uci_write dhcp
+    case $? in
+        0) ;;
+        2) gatygo_log error "dnsmasq's settings could not be written, they are left as they were: are /tmp (RAM) and the router's flash full?" ;;
+        *) gatygo_log warn "dnsmasq's settings could not be written, they hold until a reboot: is the router's flash full?" ;;
+    esac
     _gatygo_dnsmasq_reload
     # room for the way back
     mkdir -p "$GATYGO_RUN"
