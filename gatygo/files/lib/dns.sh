@@ -76,45 +76,103 @@ gatygo_curl() {
     return "$_gatygo_cc"
 }
 
+# _gatygo_dnsmasq_reload [SERVERS NORESOLV] — dnsmasq with the settings of now. Its init script writes the config
+# it runs with to /tmp, an empty one when that is full, and then nobody has DNS: room is made for it
+# (the reserve of gatygo_dns_apply, then the config it replaces; emptied, not removed: the running dnsmasq
+# holds the file). Exit 1: there was no room all the same, and the config has not got SERVERS.
 _gatygo_dnsmasq_reload() {
-    _gatygo_i=${GATYGO_DNSMASQ_INIT:-/etc/init.d/dnsmasq}
+    _gatygo_i=${GATYGO_DNSMASQ_INIT:-/etc/init.d/dnsmasq} _gatygo_dc=${GATYGO_DNSMASQ_CONF:-/var/etc/dnsmasq.conf}
+    rm -f "$GATYGO_RUN/reserve"
+    _gatygo_df=0
+    if ! gatygo_room /tmp; then
+        _gatygo_df=1
+        for _gatygo_f in "$_gatygo_dc".* /tmp/hosts/dhcp.*; do [ ! -f "$_gatygo_f" ] || : > "$_gatygo_f"; done
+    fi
     [ -x "$_gatygo_i" ] && "$_gatygo_i" reload >/dev/null 2>&1
-    return 0
+    [ "$_gatygo_df" = 1 ] || ! gatygo_room /tmp || return 0
+    cat "$_gatygo_dc".* >/dev/null 2>&1 || return 0
+    for _gatygo_s in ${1:-}; do cat "$_gatygo_dc".* | grep -qxF "server=$_gatygo_s" || return 1; done
+    [ -n "${1:-}${2:-}" ] || cat "$_gatygo_dc".* | grep -q '^resolv-file='
 }
+
+# _gatygo_dns_own SERVERS — exit 0 when xray's address is among them: gatygo's setting, never the user's
+_gatygo_dns_own() { case " $1 " in *" 127.0.0.1#$GATYGO_DNS_PORT "*) return 0 ;; esac; return 1; }
 
 # gatygo_dns_apply XRAY_JSON — point dnsmasq at xray and add direct entries for the relay names.
 # The previous settings are saved once; re-applying rebuilds the list without touching the backup.
+# Exit 1: they could not be saved, and dnsmasq is left alone.
 gatygo_dns_apply() {
     _gatygo_bk=$GATYGO_STATE/dnsmasq.backup
     if [ ! -f "$_gatygo_bk" ]; then
-        {
-            echo "SERVER=$(gatygo_shquote "$(uci -q get 'dhcp.@dnsmasq[0].server' 2>/dev/null)")"
-            echo "NORESOLV=$(gatygo_shquote "$(uci -q get 'dhcp.@dnsmasq[0].noresolv' 2>/dev/null)")"
-        } > "$_gatygo_bk.tmp" && chmod 600 "$_gatygo_bk.tmp" && mv "$_gatygo_bk.tmp" "$_gatygo_bk"
+        _gatygo_srv=$(uci -q get 'dhcp.@dnsmasq[0].server' 2>/dev/null)
+        _gatygo_nr=$(uci -q get 'dhcp.@dnsmasq[0].noresolv' 2>/dev/null)
+        if _gatygo_dns_own "$_gatygo_srv"; then _gatygo_srv='' _gatygo_nr=''; fi
+        if ! { printf 'SERVER=%s\nNORESOLV=%s\n' "$(gatygo_shquote "$_gatygo_srv")" "$(gatygo_shquote "$_gatygo_nr")" \
+            > "$_gatygo_bk.tmp" && chmod 600 "$_gatygo_bk.tmp" && mv "$_gatygo_bk.tmp" "$_gatygo_bk"; }; then
+            rm -f "$_gatygo_bk.tmp"
+            gatygo_log error "the router's DNS settings could not be saved, they are left as they are: is the router's flash full?"
+            return 1
+        fi
     fi
     _gatygo_direct=$(gatygo_direct_dns)
-    uci -q delete 'dhcp.@dnsmasq[0].server'
-    uci add_list "dhcp.@dnsmasq[0].server=127.0.0.1#$GATYGO_DNS_PORT"
+    gatygo_uci delete 'dhcp.@dnsmasq[0].server'
+    gatygo_uci add_list "dhcp.@dnsmasq[0].server=127.0.0.1#$GATYGO_DNS_PORT"
     gatygo_relay_hosts "$1" | while read -r _gatygo_h; do
-        uci add_list "dhcp.@dnsmasq[0].server=/$_gatygo_h/$_gatygo_direct"
+        gatygo_uci add_list "dhcp.@dnsmasq[0].server=/$_gatygo_h/$_gatygo_direct"
     done
-    uci set 'dhcp.@dnsmasq[0].noresolv=1'
-    uci commit dhcp
+    gatygo_uci set 'dhcp.@dnsmasq[0].noresolv=1'
+    gatygo_uci commit dhcp
     _gatygo_dnsmasq_reload
+    # room for the way back
+    mkdir -p "$GATYGO_RUN"
+    dd if=/dev/zero of="$GATYGO_RUN/reserve" bs=4096 count=16 2>/dev/null
+    return 0
 }
 
-# gatygo_dns_restore — undo gatygo_dns_apply from the backup; no-op when there is none
+# gatygo_dns_restore — undo gatygo_dns_apply from the backup; no-op when there is none. The backup goes only
+# after the settings are read back. Exit 1: they, or dnsmasq's own config, could not be written; tried
+# again every minute, and by the next Stop or boot. A backup with xray's address, or none with
+# dnsmasq left at xray (up to v20261226.1710, a Stop with a full /tmp): OpenWrt's default.
 gatygo_dns_restore() {
-    _gatygo_bk=$GATYGO_STATE/dnsmasq.backup
-    [ -f "$_gatygo_bk" ] || return 0
-    _gatygo_srv=$(_gatygo_env_get "$_gatygo_bk" SERVER)
-    _gatygo_nr=$(_gatygo_env_get "$_gatygo_bk" NORESOLV)
-    uci -q delete 'dhcp.@dnsmasq[0].server'
-    for _gatygo_s in $_gatygo_srv; do uci add_list "dhcp.@dnsmasq[0].server=$_gatygo_s"; done
-    if [ -n "$_gatygo_nr" ]; then uci set "dhcp.@dnsmasq[0].noresolv=$_gatygo_nr"; else uci -q delete 'dhcp.@dnsmasq[0].noresolv'; fi
-    uci commit dhcp
-    rm -f "$_gatygo_bk"
-    _gatygo_dnsmasq_reload
+    _gatygo_bk=$GATYGO_STATE/dnsmasq.backup _gatygo_dr=$GATYGO_RUN/dnsmasq-reload
+    _gatygo_srv=$(uci -q get 'dhcp.@dnsmasq[0].server' 2>/dev/null)
+    _gatygo_nr=$(uci -q get 'dhcp.@dnsmasq[0].noresolv' 2>/dev/null)
+    if [ -f "$_gatygo_bk" ] || { [ "$_gatygo_nr" = 1 ] && _gatygo_dns_own "$_gatygo_srv"; }; then
+        if [ -f "$_gatygo_bk" ]; then
+            _gatygo_srv=$(_gatygo_env_get "$_gatygo_bk" SERVER)
+            _gatygo_nr=$(_gatygo_env_get "$_gatygo_bk" NORESOLV)
+        fi
+        if _gatygo_dns_own "$_gatygo_srv"; then _gatygo_srv='' _gatygo_nr=''; fi
+        gatygo_uci delete 'dhcp.@dnsmasq[0].server'
+        for _gatygo_s in $_gatygo_srv; do gatygo_uci add_list "dhcp.@dnsmasq[0].server=$_gatygo_s"; done
+        if [ -n "$_gatygo_nr" ]; then gatygo_uci set "dhcp.@dnsmasq[0].noresolv=$_gatygo_nr"; else gatygo_uci delete 'dhcp.@dnsmasq[0].noresolv'; fi
+        gatygo_uci commit dhcp
+        if [ "$(gatygo_uci get 'dhcp.@dnsmasq[0].server')" != "$_gatygo_srv" ] || [ "$(gatygo_uci get 'dhcp.@dnsmasq[0].noresolv')" != "$_gatygo_nr" ]; then
+            _gatygo_dns_retry
+            return 1
+        fi
+        rm -f "$_gatygo_bk"
+    elif [ ! -e "$_gatygo_dr" ]; then
+        return 0
+    fi
+    # (an empty file fits a full /tmp)
+    mkdir -p "$GATYGO_RUN" && : > "$_gatygo_dr"
+    if ! _gatygo_dnsmasq_reload "$_gatygo_srv" "$_gatygo_nr"; then _gatygo_dns_retry; return 1; fi
+    rm -f "$_gatygo_dr"
+}
+
+# _gatygo_dns_retry — the restore every minute in the background, away from the locks of the caller, until it
+# works or xray runs again; then the crash of xray that asked for it has let the home network out
+_gatygo_dns_retry() {
+    mkdir -p "$GATYGO_RUN"
+    mkdir "$GATYGO_RUN/dns-retry" 2>/dev/null || return 0
+    gatygo_log error "the router's own DNS settings could not be put back: is /tmp (RAM) or the flash full? Tried again every minute"
+    (
+        until sleep "${GATYGO_DNS_RETRY:-60}"; gatygo_dns_unless_running; do :; done
+        rmdir "$GATYGO_RUN/dns-retry"
+        gatygo_log info "the router's own DNS settings: nothing is left to put back"
+        [ "$GATYGO_ON_CRASH" != direct ] || [ ! -s "$GATYGO_RUN/crash.env" ] || sed -i "s/^DIRECT=.*/DIRECT='1'/" "$GATYGO_RUN/crash.env"
+    ) 9>&- 1000>&- </dev/null >/dev/null 2>&1 &
 }
 
 # For a command outside the init script (an update, a profile switch, a rebuild of the config):

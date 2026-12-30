@@ -55,13 +55,16 @@ gatygo_on_crash() { gatygo_procd_locked "the crash of xray" _gatygo_on_crash; }
 _gatygo_on_crash() {
     gatygo_load_config
     _gatygo_code=$(gatygo_xray_crashed) || return 0
+    _gatygo_let=0
     if [ "$GATYGO_ON_CRASH" = direct ]; then
-        gatygo_dns_restore
+        # (without DNS it is no internet for the house: lib/dns.sh goes on trying)
+        gatygo_dns_restore && _gatygo_let=1
         gatygo_fw_remove
-        gatygo_crash_record "${_gatygo_code:-0}" 1
+    fi
+    gatygo_crash_record "${_gatygo_code:-0}" "$_gatygo_let"
+    if [ "$_gatygo_let" = 1 ]; then
         gatygo_log error "xray quit by itself and is not restarted any more (exit code ${_gatygo_code:-unknown}); the home network is on the regular internet until the VPN is started again"
     else
-        gatygo_crash_record "${_gatygo_code:-0}" 0
         gatygo_log error "xray quit by itself and is not restarted any more (exit code ${_gatygo_code:-unknown}); the home network has no internet until the VPN is started again or turned off"
     fi
 }

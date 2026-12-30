@@ -138,6 +138,12 @@ assert_exit 1 "the lock is released" test -d "$GATYGO_RUN/update.lock"
 _populate
 assert_exit 1 "a failed commit fails" env UCI_STUB_COMMIT_RC=1 sh "$CLI" forget
 assert_eq "the settings could not be written" "$(UCI_STUB_COMMIT_RC=1 sh "$CLI" forget 2>&1 >/dev/null)" "and says so"
+# a full /tmp: uci loses the changes, and its commit succeeds
+_populate; echo all > "$UCI_STUB_FILE.lost"
+assert_eq "the settings could not be written 1" "$(sh "$CLI" forget 2>&1 >/dev/null) $(sh "$CLI" forget >/dev/null 2>&1; echo $?)" "changes that did not last are not taken for written"
+_populate; echo tmp > "$UCI_STUB_FILE.lost"
+assert_eq "0 " "$(sh "$CLI" forget >/dev/null 2>&1; echo $?) $(uci -q get gatygo.main.sub_url)" "they are prepared on the flash, where a full /tmp does not matter"
+rm -f "$UCI_STUB_FILE.lost"; : > "$SYSLOG_STUB_FILE"; _populate; UCI_STUB_COMMIT_RC=1 sh "$CLI" forget 2>/dev/null
 assert_exit 1 "no log line claims it was removed" grep -q 'subscription removed' "$SYSLOG_STUB_FILE"
 assert_exit 1 "the lock is released" test -d "$GATYGO_RUN/update.lock"
 

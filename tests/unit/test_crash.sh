@@ -96,5 +96,15 @@ assert_exit 0 "and the router's DNS settings" test -f "$GATYGO_STATE/dnsmasq.bac
 assert_exit 1 "and no crash is noted" test -e "$GATYGO_RUN/crash.env"
 rm -f "$tmp/xray-runs" "$GATYGO_STATE/dnsmasq.backup"
 
+# --- the DNS settings cannot be put back (a full /tmp loses uci's changes): no claim of the regular
+#     internet until they are
+printf "SERVER='192.0.2.53'\nNORESOLV='1'\n" > "$GATYGO_STATE/dnsmasq.backup"; echo all > "$UCI_STUB_FILE.lost"; : > "$SYSLOG_STUB_FILE"; : > "$tmp/fw.log"
+UBUS_STUB_CRASHED=1 GATYGO_DNS_RETRY=2 gatygo_on_crash 2>/dev/null
+assert_eq "137 0" "$(_gatygo_env_get "$GATYGO_RUN/crash.env" CODE) $(_gatygo_env_get "$GATYGO_RUN/crash.env" DIRECT)" "no DNS: not let out"
+assert_eq "0" "$(grep -c 'regular internet' "$SYSLOG_STUB_FILE")" "the log does not say so either"
+assert_eq "1" "$(grep -c '^nft delete table inet gatygo' "$tmp/fw.log")" "the firewall is opened all the same"
+rm -f "$UCI_STUB_FILE.lost"; sleep 4
+assert_eq "192.0.2.53 1" "$(uci get 'dhcp.@dnsmasq[0].server') $(_gatygo_env_get "$GATYGO_RUN/crash.env" DIRECT)" "put back once there is room, and then let out"
+
 rm -rf "$tmp"
 report

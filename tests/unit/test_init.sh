@@ -35,7 +35,7 @@ _gatygo_env() {
     _gatygo_env_real
     gatygo_fw_apply() { echo "fw_apply${1:+ $1}" >> "$tmp/calls"; }
     gatygo_fw_remove() { echo fw_remove >> "$tmp/calls"; }
-    gatygo_dns_restore() { echo dns_restore >> "$tmp/calls"; }
+    gatygo_dns_restore() { echo dns_restore >> "$tmp/calls"; return "${DNS_RC:-0}"; }
     gatygo_dns_apply() { echo dns_apply >> "$tmp/calls"; }
     gatygo_cron_sync() { echo "cron $1" >> "$tmp/cron"; }
     gatygo_cron_remove() { echo "cron removed" >> "$tmp/cron"; }
@@ -397,6 +397,8 @@ _boot() { rm -rf "$GATYGO_RUN"; _reset; boot; }
 touch "$GATYGO_RUN/boot-update-done"
 _boot; assert_eq "start on" "$(_calls) $(_off)" "autostart on: a boot starts the VPN"
 uci set gatygo.main.enabled=0
+_reset; DNS_RC=1; stop; assert_eq "1 stop dns_restore fw_remove off" "$? $(_calls) $(_off)" "a Stop that could not put the DNS back does the rest, and fails"
+DNS_RC=0; _reset; stop; assert_eq "0 stop dns_restore fw_remove off" "$? $(_calls) $(_off)" "one that could does not"
 _boot; assert_eq "stop dns_restore fw_remove off" "$(_calls) $(_off)" "autostart off: a boot leaves the VPN as a Stop does, the DNS a power cut left at xray put back"
 assert_eq "service gatygo" "$(cat "$tmp/procd.log")" "registered with procd, so that Save & Apply reaches it; no xray"
 reload_service; sleep 1

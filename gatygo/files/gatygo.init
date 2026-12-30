@@ -234,7 +234,8 @@ service_started() {
 
 stop_service() {
 	_gatygo_env
-	gatygo_dns_restore
+	_gatygo_nodns=0
+	gatygo_dns_restore || _gatygo_nodns=1
 	gatygo_fw_remove
 	gatygo_cron_remove
 	gatygo_crash_clear
@@ -246,10 +247,11 @@ stop_service() {
 # procd forgets a stopped service and its config trigger with it. Register the service again
 # with the trigger alone, so that Save & Apply still reaches reload_service. Until then procd still
 # lists an xray that is exiting; this runs under procd's lock, which the commands outside the init
-# script wait for (lib/dns.sh): they see no xray.
+# script wait for (lib/dns.sh): they see no xray. A Stop that could not put the router's DNS back fails.
 service_stopped() {
 	procd_open_service gatygo "$initscript"
-	procd_close_service
+	procd_close_service || return
+	return "${_gatygo_nodns:-0}"
 }
 
 # reload = the UCI config changed (Save & Apply). The cached subscription is rebuilt with the new

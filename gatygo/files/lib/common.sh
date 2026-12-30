@@ -30,6 +30,16 @@ gatygo_room() {
     return "$_gatygo_room"
 }
 
+# gatygo_uci ARG... — uci, its changes waiting on the flash until the commit: in a full /tmp, where they wait
+# otherwise, uci loses them and reports success, the commit too. What must last is read back after it.
+gatygo_uci() {
+    mkdir -p "$GATYGO_STATE/.uci"
+    uci -q -t "$GATYGO_STATE/.uci" "$@"
+    _gatygo_uc=$?
+    case $1 in commit | get) rm -rf "$GATYGO_STATE/.uci" ;; esac
+    return "$_gatygo_uc"
+}
+
 # gatygo_http_url VALUE — print VALUE and exit 0 when it is an http:// or https:// address (the
 # scheme in any case) with something after it and no blank or control character; else exit 1.
 # Links from the network reach the page only through this: no javascript:, data: or app schemes.

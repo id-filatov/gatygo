@@ -482,7 +482,10 @@ return view.extend({
 	},
 
 	handleInit: function(action, ev) {
-		return this.run('init', callInitAction('gatygo', action).then(function() {
+		return this.run('init', callInitAction('gatygo', action).then(function(ok) {
+			// the VPN is off, the router's own DNS settings could not be put back (lib/dns.sh)
+			if (action == 'stop' && !ok)
+				ui.addNotification(null, E('p', _('The router ran out of memory. Reboot the router and try again.')), 'error');
 			// procd needs a moment before the instance shows up or disappears
 			return new Promise(function(resolve) { window.setTimeout(resolve, 3000); });
 		}));
