@@ -336,7 +336,7 @@ uci set gatygo.main.send_hwid=1
 #     The "release" is a zip on the mock panel; its binary hands over to the image's xray.
 GATYGO_STATE="$tmp/state-core" GATYGO_ASSETS="$tmp/assets-core"; mkdir -p "$GATYGO_ASSETS"
 uci set gatygo.main.sub_url=http://127.0.0.1:8789/sub; uci set gatygo.main.profile=""
-GATYGO_CORE_DIR="$tmp/core" GATYGO_XRAY="$tmp/core/xray" GATYGO_CORE_BASE=http://127.0.0.1:8789/geo GATYGO_CORE_PIN="$tmp/core.pin"
+export GATYGO_CORE_DIR="$tmp/core" GATYGO_XRAY="$tmp/core/xray" GATYGO_CORE_BASE=http://127.0.0.1:8789/geo GATYGO_CORE_PIN="$tmp/core.pin"
 _core_zip() {
     python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w").writestr("xray", "#!/bin/sh\n# " + sys.argv[2] + "\nexec /usr/local/bin/xray \"$@\"\n")' \
         "$tmp/geo-src/Xray-linux-arm64-v8a.zip" "$1"
@@ -374,6 +374,7 @@ assert_exit 0 "it is the new one" grep -q '^# two$' "$GATYGO_XRAY"
 rm -rf "$GATYGO_CORE_DIR"; : > "$GATYGO_INIT_LOG"
 GATYGO_INIT_RUNNING_RC=1 sh /src/gatygo/files/gatygo update 2>>"$tmp/stderr.log"
 assert_eq "0 running start" "$? $(tr '\n' ' ' < "$GATYGO_INIT_LOG" | sed 's/ $//')" "a VPN that is on and had no core to start with: started by the update that brings it"
+assert_exit 0 "the pinned one, for the CLI too" grep -q '^# two$' "$GATYGO_XRAY"
 _core_pin v3.0.0 "$(printf '%064d' 0)"
 : > "$GATYGO_INIT_LOG"
 gatygo_update 2>>"$tmp/stderr.log"; assert_eq "0" "$?" "a core that cannot be replaced does not stop the update"
