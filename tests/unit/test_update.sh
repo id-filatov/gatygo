@@ -1054,7 +1054,20 @@ assert_eq "1 error write_failed ok updated $_s0 " "$? $(_lu) $(_last RESULT) $(_
 _noflash last-update.env; sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0 ok updated 21" "$? $(_lu) $(jq length "$GATYGO_STATE/subscription.json")" "they fit, the result alone does not"
 sh "$CLI" update 2>>"$tmp/stderr.log"; assert_eq "0 ok updated ok " "$? $(_lu) $(_last RESULT) $(ls "$GATYGO_RUN" | grep last-update)" "room again: it is on the flash, the one in RAM is gone"
 _noflash last-update.env; uci set gatygo.main.update_interval=off; GATYGO_XRAY=/bin/false sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "1 error settings_failed" "$? $(_lu)" "a failed Save & Apply"
-sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 ok updated" "$? $(_lu)" "and a good one after it: the update's result is back"; uci delete gatygo.main.update_interval
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq "0 ok updated" "$? $(_lu)" "and a good one after it: the update's result is back"
+# (each of them told on the flash or in RAM, as there is room: what was told before the first is back after them)
+_fails() { GATYGO_XRAY=/bin/false sh "$CLI" apply "$@" 2>>"$tmp/stderr.log"; }
+_good() { sh "$CLI" apply 2>>"$tmp/stderr.log"; echo "$? $(_lu) $(ls "$GATYGO_RUN" "$GATYGO_STATE" | grep -c 'last-update.*\(before\|tmp\)')"; }
+_fails; _noflash last-update.env; _fails; assert_eq "error settings_failed" "$(_lu)" "failed on the flash, then in RAM"
+assert_eq "0 ok updated 0" "$(_good)" "a good one: neither stays"
+printf '#!/bin/sh\ncase "$*" in *"$GATYGO_STATE/last-update.env.before") exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tmp/nocp/cp"
+_unfit() { _noflash last-update.env; gatygo_result error write_failed "no room" 2>>"$tmp/stderr.log"; }
+_unfit; _fails; assert_eq "0 error write_failed 0" "$(_good)" "an update that did not fit, a failed one with room: the update's failure is back"
+_unfit; _noflash last-update.env; PATH="$tmp/nocp:$PATH" _fails; rm -f "$GATYGO_STATE/last-update.env.tmp"
+assert_eq "0 error write_failed 0" "$(_good)" "or without room"
+sh "$CLI" update 2>>"$tmp/stderr.log"; gatygo_update_lock; _fails wait & _p=$!; sleep 1; _unfit; gatygo_update_unlock; wait "$_p"
+assert_eq "0 error write_failed 0" "$(_good)" "an update it waited for has told that in RAM"
+sh "$CLI" update 2>>"$tmp/stderr.log"; uci delete gatygo.main.update_interval
 # the saved way has answered, and that cannot be noted: the outage of long ago is over all the same, no servers go for it
 gatygo_load_config; _w1="GATYGO_WAY='mixed'
 GATYGO_WAY_FOR='$(printf '%s' "$M/sub-file" | sha256sum | cut -d' ' -f1)'"

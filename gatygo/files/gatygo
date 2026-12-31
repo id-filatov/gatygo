@@ -479,12 +479,19 @@ cmd_apply() {
 		gatygo_log info "apply: the gatygo upgrade rebuilds the config"
 	}
 	_upgrade_rebuilds && return 0
-	_lu=$(gatygo_result_file)
 	# with updates only by hand no download follows to tell the page: the failure is its
-	# result until the next good apply, which puts the last update's result back
+	# result until the next good apply, which puts the last update's result back (last-update.env.before,
+	# on the flash or, without room there, in the run dir)
+	_told_failed() { _lu=$(gatygo_result_file); [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ]; }
 	_apply_failed() {
 		if ! gatygo_auto_update && [ "${GATYGO_UPGRADE_RUN:-}" != 1 ]; then
-			[ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ] || { [ -f "$_lu" ] && ! cp -p "$_lu" "$_lu.before" 2>/dev/null && rm -f "$_lu.before"; }
+			if ! _told_failed; then
+				rm -f "$GATYGO_STATE/last-update.env.before" "$GATYGO_RUN/last-update.env.before"
+				for _d in "$GATYGO_STATE" "$GATYGO_RUN"; do
+					{ [ ! -f "$_lu" ] || cp -p "$_lu" "$_d/last-update.env.before" 2>/dev/null; } && break
+					rm -f "$_d/last-update.env.before"
+				done
+			fi
 			gatygo_result error settings_failed "$1" "" 0 "${2:-}"
 		else
 			gatygo_log error "$1"
@@ -524,8 +531,14 @@ cmd_apply() {
 		_apply_failed "settings could not be applied to the cached subscription; keeping the current config" "$_why"
 		return 1
 	fi
-	if [ "$(_gatygo_env_get "$_lu" CODE 2>/dev/null)" = settings_failed ]; then
-		if [ -f "$_lu.before" ]; then mv "$_lu.before" "$_lu"; else rm -f "$_lu"; fi
+	if _told_failed; then
+		rm -f "$_lu"
+		# (one in the run dir may have hidden one on the flash)
+		! _told_failed || rm -f "$_lu"
+		for _d in "$GATYGO_STATE" "$GATYGO_RUN"; do
+			[ ! -f "$_d/last-update.env.before" ] || mv "$_d/last-update.env.before" "$_d/last-update.env"
+		done
+		_lu=$(gatygo_result_file)
 	fi
 	# the routing the last update left waiting is in force, or is not wanted any more; the time stays
 	# the update's, the page shows it
