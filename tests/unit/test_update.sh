@@ -1077,6 +1077,19 @@ assert_eq "1 mixed" "$(_later 864000)" "(it would end by what the others get now
 cp "$tmp/way.out" "$GATYGO_STATE/sub-way.env"; _noflash sub-way.env; gatygo_way_out 2>>"$tmp/stderr.log"
 _noflash sub-way.env; assert_eq "0 mixed" "$(_later 864000 2>>"$tmp/stderr.log")" "a full flash is no outage"
 rm -f "$GATYGO_STATE/sub-way.env.tmp"; gatygo_way_out; assert_eq "$_w1 " "$(cat "$GATYGO_STATE/sub-way.env") $(ls "$GATYGO_RUN" | grep sub-way)" "room again: noted on the flash"
+# and after a reboot, which loses what is in RAM: the next outage, three weeks later, has its 3 days, whatever the note was
+_held() { for _h in $(seq 0 12 96); do case $(_later $((1814400 + _h * 3600))) in 1*) break ;; esac; done; echo "$_h"; }
+for _x in '200000 1 1800000000' '0 1 1800000000' '216000 0 1800000000' 1800000000; do
+    printf "%s\nGATYGO_WAY_LINKS='1'\nGATYGO_WAY_OUT='%s'\n" "$_w1" "$_x" > "$GATYGO_STATE/sub-way.env"; _noflash sub-way.env; gatygo_way_save mixed "$M/sub-file" 1
+    assert_eq "$_w1
+GATYGO_WAY_LINKS='1' " "$(cat "$GATYGO_STATE/sub-way.env") $(ls "$GATYGO_RUN" "$GATYGO_STATE" | grep 'sub-way.*tmp')$(ls "$GATYGO_RUN" | grep sub-way)" "a full flash, the note '$_x': it goes from the file, the rest stays"
+    rm -f "$GATYGO_RUN/sub-way.env"; assert_eq 72 "$(_held)" "the next outage: 3 days"
+done
+cp "$tmp/way.out" "$GATYGO_STATE/sub-way.env"; _noflash sub-way.env; gatygo_way_save streisand "$M/sub-file"
+assert_eq "streisand $_w1" "$(gatygo_way_saved "$M/sub-file") $(cat "$GATYGO_STATE/sub-way.env")" "another way answered: the note of the one before goes, too"
+rm "$GATYGO_RUN/sub-way.env"; cp "$tmp/way.out" "$GATYGO_STATE/sub-way.env"; _noflash sub-way.env; ( dd() { return 1; }; gatygo_way_out )
+assert_eq "$_w1 $(cat "$tmp/way.out")" "$(cat "$GATYGO_RUN/sub-way.env") $(cat "$GATYGO_STATE/sub-way.env")" "it cannot be cut: told in RAM"; rm "$GATYGO_RUN/sub-way.env"
+_noflash sub-way.env; gatygo_way_out '1 0 1800000001'; assert_eq "$(cat "$tmp/way.out")" "$(cat "$GATYGO_STATE/sub-way.env")" "an outage that goes on: the file on the flash stays"; rm "$GATYGO_RUN/sub-way.env"
 # /tmp is full too: what is on the flash goes on, an empty note does not take its place
 printf() { if [ "$1" = '%s\n' ]; then return 1; fi; command printf "$@"; }
 gatygo_way_out 1 2>>"$tmp/stderr.log"; unset -f printf

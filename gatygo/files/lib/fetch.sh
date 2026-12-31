@@ -126,8 +126,15 @@ _gatygo_way_write() {
         && chmod 600 "$_gatygo_wfile.tmp" && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"; } 2>/dev/null; then
         rm -f "$GATYGO_RUN/sub-way.env"
     else
-        # a full flash: an outage that is over must not go on in the file there
+        # a full flash: an outage that is over must not go on in the file there, nor after a reboot, which loses
+        # what is in the run dir. Its note is the last line: it is cut off, which needs no room
         rm -f "$_gatygo_wfile.tmp"
+        _gatygo_wold=$(cat "$_gatygo_wfile" 2>/dev/null)
+        _gatygo_wcut=${_gatygo_wold%%?GATYGO_WAY_OUT=*}
+        case $_gatygo_wnew in *GATYGO_WAY_OUT=*) ;; *)
+            [ "$_gatygo_wcut" = "$_gatygo_wold" ] || dd if=/dev/null of="$_gatygo_wfile" bs=1 seek=$((${#_gatygo_wcut} + 1)) 2>/dev/null
+            if [ "$(cat "$_gatygo_wfile" 2>/dev/null)" = "$_gatygo_wnew" ]; then rm -f "$GATYGO_RUN/sub-way.env"; return; fi ;;
+        esac
         _gatygo_wfile="$GATYGO_RUN/sub-way.env"
         { mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_wnew" > "$_gatygo_wfile.tmp" \
             && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"; } 2>/dev/null || rm -f "$_gatygo_wfile.tmp"
