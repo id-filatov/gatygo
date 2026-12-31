@@ -1230,6 +1230,18 @@ gatygo_update_lock; ( sleep 3; gatygo_update_unlock ) & _held=$!
 _mark; sh "$CLI" update settings 2>>"$tmp/stderr.log"
 assert_exit 0 "settings, off, a new link while an update runs: waits, then downloads" test -n "$(_asked)"
 wait "$_held"
+# a new link while there is a config: its update runs in the background, after the shell that started it. It holds the
+# lock by a pid of its own, to the end or till it is killed
+mkdir -p "$tmp/held"; printf '#!/bin/sh\n: > "%s"\nwhile [ -e "%s" ]; do sleep 0.1; done\nexec /usr/bin/curl "$@"\n' "$tmp/held/asks" "$tmp/held/hold" > "$tmp/held/curl"; chmod +x "$tmp/held/curl"
+_until() { for _ in $(seq 1 150); do ! "$@" || return 0; sleep 0.2; done; return 1; }
+_free() { ! sh "$CLI" updating; }
+_bg() { rm -f "$tmp/held/asks"; : > "$tmp/held/hold"; PATH="$tmp/held:$PATH" GATYGO_INIT=/bin/true sh "$CLI" connect "$M/$1" bg; _until test -e "$tmp/held/asks"; }
+_bg sub-nohwid; assert_exit 0 "a new link: its update is seen to run" sh "$CLI" updating
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq 2 "$?" "nothing else takes its lock"
+rm "$tmp/held/hold"; _until _free; assert_exit 1 "it ends: the lock is free" test -e "$GATYGO_RUN/update.lock"
+_bg sub; kill -9 "$(cat "$GATYGO_RUN/update.lock/pid")"; assert_exit 0 "killed: it is not taken to run" _until _free
+sh "$CLI" apply 2>>"$tmp/stderr.log"; assert_eq 0 "$?" "and its lock is taken over"; rm "$tmp/held/hold"
+uci set gatygo.main.sub_url=$M/sub; gatygo_update 2>>"$tmp/stderr.log"
 # settings that fail on the cached subscription: no download follows to show it, so the failure
 # is the page's result; the next good apply puts the last update's result back
 _lu=$(sha256sum < "$GATYGO_STATE/last-update.env")

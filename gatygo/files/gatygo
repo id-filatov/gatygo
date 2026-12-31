@@ -43,8 +43,9 @@ usage() {
 }
 
 # FUNCTION in the background. Not `FUNCTION >/dev/null 2>&1 &`: the shell keeps the caller's stdout and stderr open
-# beside a function's own, and rpcd reads those until the last who has them is through.
-_detached() { (exec </dev/null >/dev/null 2>&1; "$1") & }
+# beside a function's own, and rpcd reads those until the last who has them is through. A lock it takes names this
+# subshell, not the shell that started it, which is gone by then.
+_detached() { (exec </dev/null >/dev/null 2>&1; read -r GATYGO_LOCK_PID _gatygo_x < /proc/self/stat; "$1") & }
 
 # The first run from the page: store the link, turn autostart on, start the VPN. `start` downloads
 # the subscription when there is no config yet. Done here and not through a UCI apply: the
