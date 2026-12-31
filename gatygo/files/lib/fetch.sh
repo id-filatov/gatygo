@@ -89,7 +89,7 @@ _gatygo_way_for() {
 
 # gatygo_way_file — where the way is kept: on the flash, or, what did not fit there, in the run dir
 gatygo_way_file() {
-    if [ -f "$GATYGO_RUN/sub-way.env" ]; then echo "$GATYGO_RUN/sub-way.env"; else echo "$GATYGO_STATE/sub-way.env"; fi
+    if [ -s "$GATYGO_RUN/sub-way.env" ]; then echo "$GATYGO_RUN/sub-way.env"; else echo "$GATYGO_STATE/sub-way.env"; fi
 }
 
 # gatygo_way_saved URL — the way that worked last time for the link URL, or nothing
@@ -128,6 +128,8 @@ _gatygo_way_write() {
     else
         # a full flash: an outage that is over must not go on in the file there
         rm -f "$_gatygo_wfile.tmp"
-        mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_wnew" > "$GATYGO_RUN/sub-way.env"
+        _gatygo_wfile="$GATYGO_RUN/sub-way.env"
+        { mkdir -p "$GATYGO_RUN" && printf '%s\n' "$_gatygo_wnew" > "$_gatygo_wfile.tmp" \
+            && mv "$_gatygo_wfile.tmp" "$_gatygo_wfile"; } 2>/dev/null || rm -f "$_gatygo_wfile.tmp"
     fi
 }

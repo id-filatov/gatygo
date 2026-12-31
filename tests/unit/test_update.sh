@@ -1077,6 +1077,11 @@ assert_eq "1 mixed" "$(_later 864000)" "(it would end by what the others get now
 cp "$tmp/way.out" "$GATYGO_STATE/sub-way.env"; _noflash sub-way.env; gatygo_way_out 2>>"$tmp/stderr.log"
 _noflash sub-way.env; assert_eq "0 mixed" "$(_later 864000 2>>"$tmp/stderr.log")" "a full flash is no outage"
 rm -f "$GATYGO_STATE/sub-way.env.tmp"; gatygo_way_out; assert_eq "$_w1 " "$(cat "$GATYGO_STATE/sub-way.env") $(ls "$GATYGO_RUN" | grep sub-way)" "room again: noted on the flash"
+# /tmp is full too: what is on the flash goes on, an empty note does not take its place
+printf() { if [ "$1" = '%s\n' ]; then return 1; fi; command printf "$@"; }
+gatygo_way_out 1 2>>"$tmp/stderr.log"; unset -f printf
+assert_eq "mixed " "$(gatygo_way_saved "$M/sub-file") $(ls "$GATYGO_RUN" "$GATYGO_STATE" | grep 'sub-way.*tmp')" "no room anywhere: the way is still known"
+: > "$GATYGO_RUN/sub-way.env"; assert_eq "mixed" "$(gatygo_way_saved "$M/sub-file")" "nor does an empty one from before"; rm "$GATYGO_RUN/sub-way.env"
 # no room in /tmp: for the answer, for what is made of it, for the config, or xray was killed in the test. All stays, the
 # note of an outage too
 _to sub; _calls >/dev/null; _s0=$(_st); _w0=$(cat "$GATYGO_STATE/sub-way.env")
