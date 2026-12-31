@@ -1745,10 +1745,12 @@ return view.extend({
 		return false;
 	},
 
-	// The red notice that a change was not written, one at a time; without TEXT, after a success, it goes
-	failed: function(text) {
-		if (this.failNote) this.failNote.remove();
-		this.failNote = text ? ui.addNotification(null, E('p', {}, [ text ]), 'error') : null;
+	// The red notice that a change was not written, one at a time for each KIND (save: Save & Apply, apps: Allow and
+	// Forget); without TEXT, after a success of that kind, it goes
+	failed: function(kind, text) {
+		var notes = this.failNotes = this.failNotes || {};
+		if (notes[kind]) notes[kind].remove();
+		notes[kind] = text ? ui.addNotification(null, E('p', {}, [ text ]), 'error') : null;
 	},
 
 	handleSaveApply: function(ev, mode) {
@@ -1759,7 +1761,7 @@ return view.extend({
 		// stay there and in the fields; an engine that cannot tell does not stop the save
 		return this.handleSave(ev).then(function() { return L.resolveDefault(callRoom(rpc.getSessionID()), null); }).then(L.bind(function(r) {
 			var full = (r && r.room === false);
-			this.failed(full ? noRoom() : null);
+			this.failed('save', full ? noRoom() : null);
 			if (!full) ui.changes.apply(mode == '0');
 		}, this));
 	},
@@ -1863,9 +1865,9 @@ return view.extend({
 				return call(id).then(function(r) {
 					// (a Reject writes nothing to the flash)
 					if (r.ok ? call != callAppsReject : r.error != 'not_found')
-						self.failed(r.ok ? null : (r.error == 'no_room') ? noRoom() : _('The router could not save the change. Try again.'));
+						self.failed('apps', r.ok ? null : (r.error == 'no_room') ? noRoom() : _('The router could not save the change. Try again.'));
 				}, function(e) {
-					self.failed(_('The router did not answer: %s').format((e && e.message) || e));
+					self.failed('apps', _('The router did not answer: %s').format((e && e.message) || e));
 				}).then(function() {
 					self.appsBusy = false;
 					return self.refreshApps();

@@ -73,10 +73,14 @@ for (const [what, room, want] of [['room', async () => ({ room: true }), 'saved 
 		shown.push(text);
 		return { remove: () => shown.splice(shown.indexOf(text), 1) };
 	} } }) };
-	view.failed('one'); view.failed('two');
+	view.failed('apps', 'one'); view.failed('apps', 'two');
 	check('two', shown.join(), 'the second takes the place of the first');
-	view.failed(); view.failed();
+	view.failed('apps'); view.failed('apps');
 	check('', shown.join(), 'a success takes it off');
+	view.failed('save', 'rules'); view.failed('apps', 'allow'); view.failed('apps');
+	check('rules', shown.join(), 'a success of Allow leaves the refusal of Save & Apply');
+	view.failed('save');
+	check('', shown.join(), 'a success of Save & Apply takes it off');
 }
 
 // main.js: the first download came and did not fit
